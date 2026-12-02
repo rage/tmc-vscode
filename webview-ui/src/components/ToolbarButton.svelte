@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from "svelte/attachments"
   import type { SvelteHTMLElements } from "svelte/elements"
 
   import { reducedMotion } from "../utilities/a11y.svelte"
@@ -33,12 +34,31 @@
   }: Props = $props()
 
   const name = $derived(pending ? (pendingLabel ?? label) : label)
+  const isSpinning = $derived(pending && !reducedMotion.current)
+
+  /**
+   * Spins only the icon: rotating the whole button grows its box towards its neighbours mid-turn,
+   * which fails WCAG target spacing. The element exposes no part, so this reaches its shadow icon.
+   */
+  function spinIcon(spin: boolean): Attachment<HTMLElement> {
+    return (host) => {
+      const button = host as HTMLElement & { updateComplete?: Promise<unknown> }
+      void Promise.resolve(button.updateComplete).then(() => {
+        const iconElement = host.shadowRoot?.querySelector("vscode-icon") as
+          | (Element & { spin: boolean })
+          | null
+        if (iconElement) {
+          iconElement.spin = spin
+        }
+      })
+    }
+  }
 </script>
 
 <vscode-toolbar-button
   {...rest}
-  class={[rest.class, pending && !reducedMotion.current && "is-spinning"]}
   icon={pending ? "loading" : icon}
+  {@attach spinIcon(isSpinning)}
   label={name}
   title={title ?? name}
   aria-busy={pending ? "true" : rest["aria-busy"]}
@@ -48,14 +68,3 @@
     }
   }}>{@render children?.()}</vscode-toolbar-button
 >
-
-<style>
-  .is-spinning {
-    animation: tmc-toolbar-spin 1.5s linear infinite;
-  }
-  @keyframes tmc-toolbar-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-</style>
