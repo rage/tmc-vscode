@@ -481,6 +481,11 @@ export function resultsScreenOf(exercise: {
 export interface ReportedActionSpec extends ActionSpec {
   /** How a failure or refusal is reported; see `withOperation`. */
   failure: OperationOptions
+  /**
+   * Offers Try Again on a timed-out failure, which runs the action again as it was asked: only
+   * for a body that is safe to rerun as a second click would.
+   */
+  isRetryable?: boolean
 }
 
 /**
@@ -496,7 +501,11 @@ export function runAction<T>(
   registry: ActionRegistry = actionRegistry,
 ): Promise<Result<T, Error>> {
   const started = registry.startOrJoin(spec, body)
-  return started.isJoined
-    ? started.outcome
-    : withOperation(dialog, spec.failure, () => started.outcome)
+  if (started.isJoined) {
+    return started.outcome
+  }
+  const failure: OperationOptions = spec.isRetryable
+    ? { ...spec.failure, retry: () => void runAction(dialog, spec, body, registry) }
+    : spec.failure
+  return withOperation(dialog, failure, () => started.outcome)
 }

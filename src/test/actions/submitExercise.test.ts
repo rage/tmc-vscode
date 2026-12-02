@@ -14,6 +14,7 @@ import {
 } from "../../../shared/lib"
 import { exerciseResultsPanel } from "../../actions/exerciseResults"
 import { pendingGradings } from "../../actions/pendingGradings"
+import { refreshCourseFor } from "../../actions/refreshCourse"
 import {
   checkCanSubmit,
   keepWaitingForGrading,
@@ -67,6 +68,9 @@ vi.mock("../../window/exerciseDocuments", () => ({
 }))
 vi.mock("../../actions/updateCourse", () => ({
   updateCourse: vi.fn(async () => Ok({ isUpdated: false, warnings: [] })),
+}))
+vi.mock("../../actions/refreshLocalExercises", () => ({
+  refreshLocalExercises: vi.fn(async () => Ok.EMPTY),
 }))
 
 const openedPanels: ExerciseSubmissionPanel[] = []
@@ -616,6 +620,56 @@ suite("submitExercise action, mooc", () => {
       `You no longer have access to this course, so ${EXERCISE_SLUG} cannot be submitted.`,
     )
     expect(submit).not.toHaveBeenCalled()
+  })
+
+  test("waits for a background refresh of the course before refreshing it for the checks", async () => {
+    const lost = { ...moocCourse, accessLoss: { reason: "forbidden" as const, checkedAt: 0 } }
+    const { actionContext } = contextFor(makeMoocKind(lost), { submitMoocExercise: vi.fn() })
+    const background = Promise.withResolvers<void>()
+    const backgroundRefresh = actionRegistry.start(
+      {
+        key: ActionKeys.course(idOfMoocCourse(moocCourse.id), "backgroundRefresh"),
+        label: "Refreshing",
+        feedback: { kind: "background" },
+        whenRunning: "reject",
+      },
+      async () => {
+        await background.promise
+        return Ok.EMPTY
+      },
+    )
+
+    const checked = checkCanSubmit(actionContext, moocExercise)
+    await vi.waitFor(() =>
+      expect(
+        actionRegistry.holder(ActionKeys.course(idOfMoocCourse(moocCourse.id), "refresh")),
+      ).toBeDefined(),
+    )
+    expect(updateCourse).not.toHaveBeenCalled()
+    background.resolve()
+    await backgroundRefresh
+
+    expect((await checked).val).toBeInstanceOf(CourseAccessLostError)
+    expect(updateCourse).toHaveBeenCalledOnce()
+  })
+
+  test("shares a refresh of the course already running instead of fetching it again", async () => {
+    const lost = { ...moocCourse, accessLoss: { reason: "forbidden" as const, checkedAt: 0 } }
+    const { actionContext } = contextFor(makeMoocKind(lost), { submitMoocExercise: vi.fn() })
+    const fetched = Promise.withResolvers<void>()
+    vi.mocked(updateCourse).mockImplementationOnce(async () => {
+      await fetched.promise
+      return Ok({ isUpdated: false, warnings: [] })
+    })
+    const courseId = idOfMoocCourse(moocCourse.id)
+    const asked = refreshCourseFor(actionContext, courseId)
+
+    const checked = checkCanSubmit(actionContext, moocExercise)
+    fetched.resolve()
+    await asked
+
+    expect((await checked).val).toBeInstanceOf(CourseAccessLostError)
+    expect(updateCourse).toHaveBeenCalledOnce()
   })
 
   test("submits once the refresh finds the course served again", async () => {

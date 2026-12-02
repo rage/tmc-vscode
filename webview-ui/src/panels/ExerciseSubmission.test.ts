@@ -1350,6 +1350,9 @@ suite("ExerciseSubmission panel (acting on a click)", () => {
       "aria-busy",
       "true",
     )
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("announcer")).toHaveTextContent("Cancelling the submission"),
+    )
 
     showView(moocPanel.id, inProgressView("grading", { steps: [] }))
     showView(moocPanel.id, inProgressView("uploading", { steps: [] }))

@@ -10,11 +10,9 @@ import type {
   ExerciseIdentifier,
 } from "../../../shared/lib"
 import {
-  ActionKeys,
   assertUnreachable,
   courseHomeActionKey,
   CourseIdentifier,
-  isRefreshKey,
   LocalCourseData,
   makeMoocKind,
 } from "../../../shared/lib"
@@ -60,29 +58,18 @@ export const courseDetailsHandlers = {
         return Err(new Error("This panel no longer shows a course."))
       }
       const { courseId } = route
-      const course = actionContext.startup.userData.getCourse(courseId)
-      // One refresh of a course at a time, of every course included: a click meanwhile waits.
       const updateResult = await runAction(
         actionContext.dialog,
         {
-          key: ActionKeys.course(courseId, "refresh"),
-          label: `Refreshing ${course.ok ? LocalCourseData.getCourseTitle(course.val) : "the course"}`,
-          feedback: { kind: "screen", screen: { kind: "courseHome", courseId } },
-          whenRunning: "join",
-          conflictsWith: isRefreshKey,
+          ...actions.courseRefreshSpec(actionContext, courseId, {
+            kind: "screen",
+            screen: { kind: "courseHome", courseId },
+          }),
           doneLabel: "Course refreshed",
           // Silent: the panel that asked shows the failure, remedies included.
           failure: { failure: "Failed to update course.", silent: true },
         },
-        async () => {
-          const updated = await actions.updateCourse(actionContext, courseId)
-          // `updateCourse` does not rescan, and a course update can drop exercises still on disk.
-          const rescanResult = await actions.refreshLocalExercises(actionContext)
-          if (rescanResult.err) {
-            Logger.warn("Failed to rescan the local exercises", rescanResult.val)
-          }
-          return updated
-        },
+        () => actions.runCourseRefresh(actionContext, courseId),
       )
       // The panel that asked is on screen, so its notice is the whole announcement.
       if (updateResult.ok && updateResult.val.aiPolicyChange) {

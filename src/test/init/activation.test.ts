@@ -9,10 +9,12 @@ import * as vscode from "vscode"
 import type { BackendKind } from "../../../shared/lib"
 import { CourseWorkspaceSwitches } from "../../api/courseWorkspaceSwitches"
 import {
+  DEFERRED_AUTH_CHECK_DELAY,
   EXERCISE_CHECK_INTERVAL,
   EXTENSION_VERSION,
   FIRST_AUTH_RETRY_DELAY,
   FOCUS_REFRESH_INTERVAL,
+  STARTUP_AUTH_CHECK_TIMEOUT,
   STARTUP_AUTH_CHECK_WAIT,
   workspaceFileName,
 } from "../../config/constants"
@@ -60,6 +62,8 @@ const langsStub = vi.hoisted(() => ({
   authFailure: undefined as Error | undefined,
   /** When set, `getSession` answers only once this settles. */
   authAnswered: undefined as Promise<void> | undefined,
+  /** The timeout each `getSession` call was given. */
+  authTimeouts: [] as (number | undefined)[],
 }))
 
 /** The writer activation hands `WorkspaceManager`, so a test can drive it. */
@@ -204,8 +208,9 @@ vi.mock("../../api/workspaceManager", async (importOriginal) => {
 
 vi.mock("../../api/langs", () => ({
   default: class {
-    public getSession = async (): Promise<unknown> => {
+    public getSession = async (options?: { timeout?: number }): Promise<unknown> => {
       langsStub.authChecks += 1
+      langsStub.authTimeouts.push(options?.timeout)
       await langsStub.authAnswered
       const failure = langsStub.sharedFailure ?? langsStub.authFailure
       return failure ? Err(failure) : Ok(langsStub.authenticated ? { kind: "mooc" } : undefined)
@@ -388,6 +393,7 @@ function resetActivationRecording(): void {
   langsStub.sharedFailure = undefined
   langsStub.authFailure = undefined
   langsStub.authAnswered = undefined
+  langsStub.authTimeouts = []
   langsDownload.failure = undefined
   workspaceManagerStub.persistClosedExercises = undefined
   cliSettings.projectsDirectory = tmp.dirSync().name
@@ -885,6 +891,41 @@ suite("a slow startup login check", function () {
 
     expect(langsStub.authChecks).toBe(checksDuringActivation + 1)
     expect(recorded.contextKeys.get("test-my-code:CheckingLogin")).toBe(true)
+  })
+
+  test("retries with the startup check's timeout, waiting twice as long each time", async function () {
+    langsStub.authFailure = new TimeoutError("slow network")
+    await activate(createContext())
+    const checksDuringActivation = langsStub.authChecks
+
+    await vi.advanceTimersByTimeAsync(FIRST_AUTH_RETRY_DELAY)
+    await vi.advanceTimersByTimeAsync(2 * FIRST_AUTH_RETRY_DELAY - 1)
+    expect(langsStub.authChecks).toBe(checksDuringActivation + 1)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(langsStub.authChecks).toBe(checksDuringActivation + 2)
+    expect(langsStub.authTimeouts.slice(-2)).toEqual([
+      STARTUP_AUTH_CHECK_TIMEOUT,
+      STARTUP_AUTH_CHECK_TIMEOUT,
+    ])
+  })
+
+  test("retries at once when the window regains focus, then backs off afresh", async function () {
+    recorded.windowStateListeners.length = 0
+    langsStub.authFailure = new TimeoutError("slow network")
+    await activate(createContext())
+    await vi.advanceTimersByTimeAsync(FIRST_AUTH_RETRY_DELAY + 2 * FIRST_AUTH_RETRY_DELAY)
+    const checksBeforeFocus = langsStub.authChecks
+
+    langsStub.authFailure = undefined
+    langsStub.authenticated = true
+    focus()
+    await vi.waitFor(() => expect(courseRefresh.runs).toBe(1))
+
+    expect(langsStub.authChecks).toBe(checksBeforeFocus + 1)
+    expect(recorded.contextKeys.get("test-my-code:CheckingLogin")).toBe(false)
+    await vi.advanceTimersByTimeAsync(DEFERRED_AUTH_CHECK_DELAY)
+    expect(langsStub.authChecks).toBe(checksBeforeFocus + 1)
   })
 })
 

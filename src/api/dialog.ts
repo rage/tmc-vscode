@@ -166,8 +166,14 @@ export default class Dialog {
    * of the sentence and any buttons its class prescribes. Diagnostics sit behind "Show Details".
    * An error that only held the operation back, such as Restricted Mode, is a warning with the
    * error's sentence alone.
+   *
+   * @param extraButtons Offered before the error's own, e.g. Try Again.
    */
-  public async reportError(message: string, error: Error): Promise<void> {
+  public async reportError(
+    message: string,
+    error: Error,
+    ...extraButtons: NotificationButton[]
+  ): Promise<void> {
     if (this._reportSessionLost && isSessionLost(error)) {
       Logger.warn(message, error)
       if (!this._reportSessionLost(error)) {
@@ -179,10 +185,13 @@ export default class Dialog {
       return
     }
     const presentation = presentationFor(error)
-    const buttons = presentation.actions.map<NotificationButton>(({ label, command }) => [
-      label,
-      (): void => void vscode.commands.executeCommand(command),
-    ])
+    const buttons = [
+      ...extraButtons,
+      ...presentation.actions.map<NotificationButton>(({ label, command }) => [
+        label,
+        (): void => void vscode.commands.executeCommand(command),
+      ]),
+    ]
     if (presentation.isHeldBack) {
       Logger.info(message, error)
       return this.warningNotification(presentation.message, ...buttons)

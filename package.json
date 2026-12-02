@@ -914,7 +914,7 @@
       {
         "view": "tmcView",
         "when": "test-my-code:Degraded",
-        "contents": "TestMyCode could not start, so its courses and exercises are unavailable.\n[Show Details](command:tmc.viewInitializationErrorHelp)\n[Restart Extension Host](command:workbench.action.restartExtensionHost)\n[Show Logs](command:tmc.logs)"
+        "contents": "TestMyCode could not start, so its courses and exercises are unavailable.\n[Show Details](command:tmc.viewInitializationErrorHelp)\n[Try Again](command:workbench.action.restartExtensionHost)\n[Show Logs](command:tmc.logs)"
       },
       {
         "view": "tmcView",

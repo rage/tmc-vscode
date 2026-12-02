@@ -4,7 +4,12 @@ import * as vscode from "vscode"
 
 import type { ExerciseIdentifier } from "../../shared/lib"
 import { toError } from "../../shared/lib"
-import { AiUseRefusedError, BottleneckError, presentationFor } from "../errors"
+import {
+  AiUseRefusedError,
+  BottleneckError,
+  ConnectionTimeoutError,
+  presentationFor,
+} from "../errors"
 import { Logger } from "../utilities"
 import type Dialog from "./dialog"
 import type { NotificationButton } from "./dialog"
@@ -47,6 +52,11 @@ export interface OperationOptions {
    * its work) is only logged. Other failures still show.
    */
   isBackground?: boolean
+  /**
+   * Runs the operation again, offered as Try Again on a notification of a server that did not
+   * answer in time: slow, not down, so a second try may well succeed.
+   */
+  retry?: () => void
 }
 
 /** A failure an operation carried on past, shown as an error notification led by `headline`. */
@@ -213,7 +223,10 @@ function reportFailure(dialog: Dialog, options: OperationOptions, error: Error):
       Logger.error(headline, detail ?? error)
     }
   } else if (detail) {
-    void dialog.reportError(headline, detail)
+    const { retry } = options
+    const tryAgain: NotificationButton[] =
+      retry && detail instanceof ConnectionTimeoutError ? [["Try Again", retry]] : []
+    void dialog.reportError(headline, detail, ...tryAgain)
   } else {
     void dialog.errorNotification(headline, error)
   }

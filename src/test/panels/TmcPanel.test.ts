@@ -305,13 +305,22 @@ vi.mock("../../ui/courseHome", () => ({
   },
 }))
 
-vi.mock("../../actions", () => ({
+// The course refresh calls these through its own module rather than the index.
+const courseRefreshSteps = vi.hoisted(() => ({
+  refreshLocalExercises: vi.fn(),
+  updateCourse: vi.fn(),
+}))
+vi.mock("../../actions/updateCourse", () => ({ updateCourse: courseRefreshSteps.updateCourse }))
+vi.mock("../../actions/refreshLocalExercises", () => ({
+  refreshLocalExercises: courseRefreshSteps.refreshLocalExercises,
+}))
+vi.mock("../../actions", async () => ({
+  ...(await vi.importActual<object>("../../actions/refreshCourse")),
+  ...courseRefreshSteps,
   downloadAndOpenExercises: vi.fn(),
   keepWaitingForGrading: vi.fn(),
   pasteExercise: vi.fn(),
-  refreshLocalExercises: vi.fn(),
   sendSubmissionFeedback: vi.fn(),
-  updateCourse: vi.fn(),
 }))
 
 /** The actions the handlers call, each succeeding, plus the command-running `openWorkspace`. */

@@ -16,6 +16,7 @@ import type WorkspaceManager from "../../api/workspaceManager"
 import { UserData } from "../../config/userdata"
 import {
   ConnectionError,
+  ConnectionTimeoutError,
   ForbiddenError,
   InsufficientScopeError,
   InvalidTokenError,
@@ -331,6 +332,23 @@ suite("updateCourse action (mooc)", function () {
 
     expect(result.unwrap().isUpdated).toBe(false)
     expect(userData.getMoocCourses()[0]).toEqual(exam)
+  })
+
+  test("takes a CLI killed while waiting on a slow server as the server unreachable", async function () {
+    vi.spyOn(Logger, "warn").mockImplementation(() => {})
+    const context = actionContext()
+    const before = userData.getMoocCourses()[0]
+    tmcMockValues.getMoocCourseData = Err(
+      new ConnectionTimeoutError(
+        "The TestMyCode tools did not finish within 120 s and were stopped.",
+      ),
+    )
+
+    const result = await updateCourse(context, courseId)
+
+    expect(result.unwrap()).toEqual({ isUpdated: false, warnings: [] })
+    expect(userData.getMoocCourses()[0]).toEqual(before)
+    expect(vi.mocked(context.coursesTree.setBackendReachable).mock.calls).toEqual([["mooc", false]])
   })
 
   test("tells the Courses view whether the backend answered", async function () {

@@ -65,6 +65,7 @@ export async function updateExercises(
       failure: shownIn
         ? { failure: "Failed to check for exercise updates.", shownIn }
         : { failure: "Failed to check for exercise updates.", silent },
+      isRetryable: true,
     },
     async () => Ok(await checkForExerciseUpdates(actionContext, { forceRefresh: isRequested })),
   )

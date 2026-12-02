@@ -746,9 +746,9 @@ async function activateInner(
   let openCourseRefresh: OpenCourseRefresh | undefined
 
   /** @returns Whether the login check answered. */
-  async function runMaintenancePoll(): Promise<boolean> {
+  async function runMaintenancePoll(options?: { timeout: number }): Promise<boolean> {
     try {
-      const checked = await authState.refresh()
+      const checked = await authState.refresh(options)
       if (checked.err) {
         Logger.error("Failed to check if authenticated", checked.val)
       }
@@ -769,14 +769,25 @@ async function activateInner(
   // Until a check answers, the poll is not armed and the login shows as being checked.
   let authRetry: NodeJS.Timeout | undefined
   let isDisposed = false
+  const retryAuthCheck = (nextDelay: number): void => {
+    clearTimeout(authRetry)
+    // A login, or a check made meanwhile, may have answered already.
+    if (isDisposed || !authState.isLoginCheckRetrying) {
+      return
+    }
+    // The poll's two-minute CLI timeout would keep "Checking your login" up that long per retry.
+    void runMaintenancePoll({ timeout: STARTUP_AUTH_CHECK_TIMEOUT }).then((isAnswered) => {
+      if (!isAnswered) {
+        scheduleAuthRetry(nextDelay)
+      }
+    })
+  }
   const scheduleAuthRetry = (delay: number): void => {
-    authRetry = setTimeout(() => {
-      void runMaintenancePoll().then((isAnswered) => {
-        if (!isAnswered && !isDisposed && !authState.loggedIn) {
-          scheduleAuthRetry(Math.min(delay * 2, DEFERRED_AUTH_CHECK_DELAY))
-        }
-      })
-    }, delay)
+    clearTimeout(authRetry)
+    authRetry = setTimeout(
+      () => retryAuthCheck(Math.min(delay * 2, DEFERRED_AUTH_CHECK_DELAY)),
+      delay,
+    )
   }
   context.subscriptions.push({
     dispose: () => {
@@ -788,6 +799,11 @@ async function activateInner(
   // Another window may have logged in, out or as someone else since this one last looked.
   let lastFocusAuthCheckAt = Date.now()
   async function recheckLoginOnFocus(): Promise<void> {
+    // A student back at the window is waiting on the answer: retry now, the backoff reset.
+    if (authState.isLoginCheckRetrying) {
+      retryAuthCheck(FIRST_AUTH_RETRY_DELAY)
+      return
+    }
     if (Date.now() - lastFocusAuthCheckAt < FOCUS_AUTH_CHECK_INTERVAL) {
       return
     }

@@ -99,6 +99,7 @@ export async function refreshCourses(actionContext: ReadyActionContext): Promise
       waitingLabel: () => "Fetching course updates once the running refresh ends",
       doneLabel: "Courses refreshed",
       failure: { failure: REFRESH_FAILED },
+      isRetryable: true,
     },
     (run) => runRefresh(actionContext, { silent: false }, run),
   )

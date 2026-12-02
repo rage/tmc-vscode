@@ -173,6 +173,26 @@ suite("refreshEverything command", function () {
     expect(dialog.notification).not.toHaveBeenCalled()
   })
 
+  test("runs the refresh a login asks for after one already running, for the new session", async function () {
+    const running = Promise.withResolvers<void>()
+    vi.mocked(updateCourse).mockImplementationOnce(async () => {
+      await running.promise
+      return Ok({ isUpdated: true, warnings: [] })
+    })
+    const [actionContext, dialog] = contextWithCourses([tmcCourse(1, 0, [])])
+
+    const before = refreshEverything(actionContext, { silent: true })
+    // As `login` asks for it.
+    const afterLogin = refreshEverything(actionContext, { silent: true, isQueuedWhenBusy: true })
+    expect(updateCourse).toHaveBeenCalledOnce()
+    running.resolve()
+
+    expect((await before).ok).toBe(true)
+    expect((await afterLogin).ok).toBe(true)
+    expect(updateCourse).toHaveBeenCalledTimes(2)
+    expect(dialog.notification).not.toHaveBeenCalled()
+  })
+
   test("says nothing when a silent refresh is the one rejected", async function () {
     let release!: () => void
     const blocked = new Promise<void>((resolve) => {

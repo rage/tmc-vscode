@@ -386,6 +386,8 @@
     if (!isCancelRequested) {
       isCancelRequested = true
       runningActions.cancel(exerciseKey)
+      // A focused button's new name is not reliably read out.
+      announce("Cancelling the submission")
     }
   }
   function showInBrowser(url: string) {

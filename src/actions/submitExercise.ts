@@ -18,7 +18,6 @@ import {
   match,
   submitRefusalOf,
   submitRefusalSentence,
-  toError,
   unwrap,
 } from "../../shared/lib"
 import type { AuthState } from "../api/authState"
@@ -66,9 +65,9 @@ import { checkWorkspaceTrust } from "./checkWorkspaceTrust"
 import { recordMoocEnrollment } from "./courseAccess"
 import { fingerprintStudentFiles } from "./keptCopies"
 import { pendingGradings } from "./pendingGradings"
+import { refreshCourseFor } from "./refreshCourse"
 import { storedExerciseOf } from "./storedExercise"
 import type { ReadyActionContext } from "./types"
-import { updateCourse } from "./updateCourse"
 
 /** What a backend answered a submission with, reduced to what the shared flow acts on. */
 interface SubmissionOutcome {
@@ -474,9 +473,7 @@ export async function checkCanSubmit(
     // The teacher may have allowed AI since the course was last fetched.
     const courseId = LocalCourseData.getCourseId(current)
     // A refresh that fails leaves the refusal as it was.
-    const updated = await updateCourse(actionContext, courseId).catch((e: unknown) =>
-      Err(toError(e)),
-    )
+    const updated = await refreshCourseFor(actionContext, courseId)
     const fetched = userData.getCourse(courseId)
     if (updated.ok && updated.val.isUpdated && fetched.ok) {
       current = fetched.val
@@ -502,7 +499,7 @@ async function storedExerciseWithAccess(
     return stored
   }
   const courseId = LocalCourseData.getCourseId(stored.val.course)
-  const updated = await updateCourse(actionContext, courseId).catch((e: unknown) => Err(toError(e)))
+  const updated = await refreshCourseFor(actionContext, courseId)
   if (updated.err) {
     Logger.warn("Failed to recheck access to the course.", updated.val)
   }

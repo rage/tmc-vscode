@@ -139,6 +139,7 @@ export async function openCourseExercises(
     {
       ...folderOperation(ids, "opening", folderLabel("Opening", ids), feedback),
       failure: { failure: "Failed to open the exercises.", ...(shownIn ? { shownIn } : {}) },
+      isRetryable: true,
     },
     () => downloadAndOpenExercises(actionContext, ids, courseId, progressPlace, onDownloaded),
   )

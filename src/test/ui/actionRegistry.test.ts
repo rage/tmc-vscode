@@ -3,7 +3,7 @@ import { vi } from "vitest"
 
 import { ActionKeys } from "../../../shared/lib"
 import type Dialog from "../../api/dialog"
-import { BottleneckError } from "../../errors"
+import { BottleneckError, ConnectionTimeoutError } from "../../errors"
 import type { ActionSpec } from "../../ui/actionRegistry"
 import { ActionRegistry, exerciseOperation, runAction } from "../../ui/actionRegistry"
 import { idOfTmcExercise } from "../fixtures/identifiers"
@@ -290,5 +290,49 @@ suite("runAction", function () {
     await Promise.all([first, second])
 
     expect(vi.mocked(dialog.reportError)).toHaveBeenCalledOnce()
+  })
+
+  test("offers a retryable action that timed out waiting on the server again, and runs it again", async function () {
+    const registry = new ActionRegistry()
+    const [dialog] = createDialogMock()
+    const timedOut = new ConnectionTimeoutError("did not finish within 120 s")
+    const body = vi.fn().mockResolvedValueOnce(Err(timedOut)).mockResolvedValueOnce(Ok("done"))
+    const failure = { failure: "Failed to a." }
+
+    await runAction(
+      dialog as unknown as Dialog,
+      { ...spec({ key: "a" }), failure, isRetryable: true },
+      body,
+      registry,
+    )
+    const [headline, error, tryAgain] = vi.mocked(dialog.reportError).mock.calls[0] ?? []
+    expect([headline, error, tryAgain?.[0]]).toEqual(["Failed to a.", timedOut, "Try Again"])
+
+    tryAgain?.[1]()
+    await vi.waitFor(() => expect(registry.isRunning("a")).toBe(false))
+    expect(body).toHaveBeenCalledTimes(2)
+    expect(dialog.reportError).toHaveBeenCalledOnce()
+  })
+
+  test("offers no Try Again for a failure other than a timeout, or an action not retryable", async function () {
+    const registry = new ActionRegistry()
+    const [dialog] = createDialogMock()
+    const failure = { failure: "Failed to a." }
+    const timedOut = new ConnectionTimeoutError("did not finish within 120 s")
+
+    await runAction(
+      dialog as unknown as Dialog,
+      { ...spec({ key: "a" }), failure, isRetryable: true },
+      async () => Err(new Error("no")),
+      registry,
+    )
+    await runAction(
+      dialog as unknown as Dialog,
+      { ...spec({ key: "b" }), failure },
+      async () => Err(timedOut),
+      registry,
+    )
+
+    expect(vi.mocked(dialog.reportError).mock.calls.map((call) => call.length)).toEqual([2, 2])
   })
 })
