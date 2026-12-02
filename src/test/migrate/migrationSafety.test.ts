@@ -8,7 +8,7 @@ import { StoredDataMigrationError } from "../../errors"
 import Storage from "../../storage"
 import type { MoocLocalCourseData, TmcLocalCourseData } from "../../storage/data"
 import { v0, v1, v2, v3 } from "../../storage/data"
-import { SerializedMemento } from "../../storage/serializedMemento"
+import { SerializedMemento, WRITE_STAMP_KEY } from "../../storage/serializedMemento"
 import { Logger, LogLevel } from "../../utilities"
 import * as extensionSettings from "../fixtures/extensionSettings"
 import * as userData from "../fixtures/userData"
@@ -471,7 +471,8 @@ suite("Storage migration safety", function () {
 
       await storage.updateUserData({ courses: [tmcCourse(1, "tmc")], mooc_courses: [moocCourse] })
 
-      expect(update.mock.calls.map(([key]) => key)).toEqual([v3.USER_DATA_KEY])
+      const keys = update.mock.calls.map(([key]) => key).filter((key) => key !== WRITE_STAMP_KEY)
+      expect(keys).toEqual([v3.USER_DATA_KEY])
     })
 
     test("does no work on the copy for 3.x for a change said to touch only mooc courses", async function () {
@@ -483,7 +484,7 @@ suite("Storage migration safety", function () {
         { isMoocOnlyChange: true },
       )
 
-      expect(get).not.toHaveBeenCalled()
+      expect(get.mock.calls.filter(([key]) => key !== WRITE_STAMP_KEY)).toEqual([])
       expect(storage.getUserData()?.mooc_courses).toEqual([moocCourse])
     })
 
