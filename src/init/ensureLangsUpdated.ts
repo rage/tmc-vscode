@@ -358,12 +358,13 @@ async function downloadLangs(
     async (progress, token) => {
       const cancellation = new AbortController()
       const subscription = token.onCancellationRequested(() => cancellation.abort())
+      let shown = message
       const attempt = async (): Promise<Result<void, Error>> =>
         await downloadFile(cliUrl, tempPath, {
           signal: cancellation.signal,
           resume: true,
           onProgress: (percentDownloaded) =>
-            progress.report({ message, fraction: percentDownloaded / 100 }),
+            progress.report({ message: shown, fraction: percentDownloaded / 100 }),
         })
       try {
         let result = await attempt()
@@ -372,6 +373,8 @@ async function downloadLangs(
             break
           }
           Logger.warn("Download of TMC-langs failed, retrying in a moment:", result.val)
+          shown = `${message} The download failed; retrying (${retry}/${DOWNLOAD_RETRIES})…`
+          progress.report({ message: shown, fraction: 0 })
           await sleep(RETRY_BACKOFF_MS * retry)
           result = await attempt()
         }

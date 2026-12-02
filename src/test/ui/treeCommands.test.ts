@@ -195,6 +195,7 @@ suite("Courses view commands", function () {
         [makeTmcKind({ tmcExerciseId: 1 }), makeTmcKind({ tmcExerciseId: 3 })],
         tmcCourse,
         undefined,
+        expect.any(Function),
       ],
     ])
   })
@@ -229,11 +230,21 @@ suite("Courses view commands", function () {
       dialog: createDialogMock()[0],
     }
 
+    const opened = vi.fn()
+    // As the action does: the exercise is on disk, and its folder joins the workspace after.
+    vi.mocked(downloadAndOpenExercises).mockImplementationOnce(
+      async (_context, _ids, _courseId, _place, onDownloaded) => {
+        await onDownloaded?.()
+        opened()
+        return Ok({ ids: [], exceededOpenLimit: undefined, warnings: [] })
+      },
+    )
+
     await openExercises(actionContext, [row(tmcCourse, 1, "closed")])
 
     expect(showExerciseSourceFile).toHaveBeenCalledOnce()
     expect(vi.mocked(showExerciseSourceFile).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(downloadAndOpenExercises).mock.invocationCallOrder[0] ?? 0,
+      opened.mock.invocationCallOrder[0] ?? 0,
     )
   })
 
@@ -286,7 +297,13 @@ suite("Courses view commands", function () {
     ])
 
     expect(vi.mocked(downloadAndOpenExercises).mock.calls).toEqual([
-      [actionContext, [makeTmcKind({ tmcExerciseId: 1 })], tmcCourse, undefined],
+      [
+        actionContext,
+        [makeTmcKind({ tmcExerciseId: 1 })],
+        tmcCourse,
+        undefined,
+        expect.any(Function),
+      ],
     ])
   })
 
@@ -369,7 +386,7 @@ suite("Courses view commands", function () {
       await closeCompletedExercises(actionContext, tmcCourse)
 
       expect(closeExercisesAction).not.toHaveBeenCalled()
-      expect(actionContext.dialog.statusMessage).toHaveBeenCalledWith(
+      expect(actionContext.dialog.notification).toHaveBeenCalledWith(
         "No completed exercises are open.",
       )
     })

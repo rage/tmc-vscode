@@ -1,7 +1,11 @@
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
-import { LOGGED_OUT_MESSAGE } from "../../../shared/lib"
+import {
+  CHECKING_LOGIN_MESSAGE,
+  LOGGED_OUT_MESSAGE,
+  LOGIN_CHECK_RETRYING_MESSAGE,
+} from "../../../shared/lib"
 import Dialog from "../../api/dialog"
 import { AccountStatusBarItem, showAccountMenu } from "../../ui/statusBarAccount"
 import { fakeStatusBarItems, tooltipText } from "../mocks/statusBar"
@@ -14,6 +18,8 @@ function create(isLoggedIn: boolean): {
   const account = new AccountStatusBarItem({
     loggedIn: isLoggedIn,
     isSessionExpired: false,
+    isLoginUnknown: false,
+    isLoginCheckRetrying: false,
     session: isLoggedIn ? { kind: "mooc" } : undefined,
   })
   const [item] = items
@@ -66,17 +72,80 @@ suite("AccountStatusBarItem", function () {
   test("follows logins and logouts", function () {
     const { account, item } = create(false)
 
-    account.update({ loggedIn: true, isSessionExpired: false, session: undefined })
+    account.update({
+      loggedIn: true,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+      session: undefined,
+    })
     expect(item.text).toBe(shown.loggedIn)
-    account.update({ loggedIn: false, isSessionExpired: false, session: undefined })
+    account.update({
+      loggedIn: false,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+      session: undefined,
+    })
     expect(item.text).toBe(shown.loggedOut)
     expect(item.command).toBe("tmc.showMoocLogin")
+  })
+
+  test("while the login check has not answered, says so rather than offering a login", function () {
+    const { account, item } = create(false)
+
+    account.update({
+      loggedIn: false,
+      isSessionExpired: false,
+      isLoginUnknown: true,
+      isLoginCheckRetrying: false,
+      session: undefined,
+    })
+
+    expect(item.text).toBe("$(sync~spin) TestMyCode")
+    expect(item.accessibilityInformation?.label).toBe(`TestMyCode: ${CHECKING_LOGIN_MESSAGE}`)
+  })
+
+  test("while the login check cannot reach MOOC.fi, says that it is trying again", function () {
+    const { account, item } = create(false)
+
+    account.update({
+      loggedIn: false,
+      isSessionExpired: false,
+      isLoginUnknown: true,
+      isLoginCheckRetrying: true,
+      session: undefined,
+    })
+
+    expect(item.accessibilityInformation?.label).toBe(`TestMyCode: ${LOGIN_CHECK_RETRYING_MESSAGE}`)
+  })
+
+  test("spins while logging out, whatever the session", function () {
+    const { account, item } = create(true)
+
+    account.update({
+      loggedIn: true,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+      isLoggingOut: true,
+      session: { kind: "mooc" },
+    })
+
+    expect(item.text).toBe("$(sync~spin) TestMyCode: Logging Out")
+    expect(item.accessibilityInformation?.label).toBe("TestMyCode: logging out")
   })
 
   test("an expired session says so, in the words the course home uses", function () {
     const { account, item } = create(true)
 
-    account.update({ loggedIn: false, isSessionExpired: true, session: undefined })
+    account.update({
+      loggedIn: false,
+      isSessionExpired: true,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+      session: undefined,
+    })
     expect(item.text).toBe(shown.sessionExpired)
     expect(item.text).toBe("$(warning) TestMyCode: Logged Out")
     expect(item.command).toBe("tmc.showMoocLogin")
@@ -89,6 +158,8 @@ suite("AccountStatusBarItem", function () {
     account.update({
       loggedIn: true,
       isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
       session: { kind: "mooc", account: { id: "a", name: "Ada", email: "ada@example.com" } },
     })
 
@@ -101,7 +172,13 @@ suite("AccountStatusBarItem", function () {
   test("an old tmc.mooc.fi login is shown as one, offering the MOOC.fi login", function () {
     const { account, item } = create(true)
 
-    account.update({ loggedIn: true, isSessionExpired: false, session: { kind: "tmc" } })
+    account.update({
+      loggedIn: true,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+      session: { kind: "tmc" },
+    })
 
     expect(item.text).toBe("$(account) tmc.mooc.fi")
     expect(item.command).toBe("tmc.showMoocLogin")

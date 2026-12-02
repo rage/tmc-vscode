@@ -20,8 +20,8 @@ import type { FailureScreen } from "./screenFailures"
 import { screenFailureSink } from "./screenFailures"
 import { toWebviewError } from "./webviewError"
 
-/** A message addressed to one panel; `setPanel` is the transport's own. */
-export type PanelMessage = Exclude<ExtensionToWebview, { type: "setPanel" }>
+/** A message addressed to one panel; `setPanel` and `runningActions` are the transport's own. */
+export type PanelMessage = Exclude<ExtensionToWebview, { type: "setPanel" | "runningActions" }>
 
 /** One webview's side of the panel manager, as the message handlers see it. */
 export interface PanelHost {
@@ -110,6 +110,7 @@ export async function dispatch(
       void actionContext.dialog.reportError(headline, error)
     }
   }
+  const tracked = trackedActionOf(message)
   try {
     if (handler.requiresReady && !isReady(actionContext)) {
       fail(
@@ -133,12 +134,30 @@ export async function dispatch(
     Logger.error(`Failed to handle "${message.type}" from the webview`, error)
     fail("Something went wrong while handling that action.", toError(error))
   } finally {
-    // Its button shows as working until this, whether the action ran or not.
-    if (message.type === "courseAction" || message.type === "courseExerciseAction") {
-      const { id, type } = message.sourcePanel
-      host.post({ type: "courseActionSettled", target: { id, type }, actionId: message.actionId })
+    // Ends the button's wait on the host; what the message started shows in `runningActions`.
+    if (tracked) {
+      host.post({ type: "actionSettled", ...tracked })
     }
   }
+}
+
+/** The panel waiting for `message` to settle, and the id it waits under; none for most messages. */
+function trackedActionOf(
+  message: WebviewToExtension,
+): Pick<Extract<PanelMessage, { type: "actionSettled" }>, "target" | "actionId"> | undefined {
+  if (
+    message.type === "courseAction" ||
+    message.type === "courseExerciseAction" ||
+    message.type === "exerciseAction" ||
+    message.type === "installLanguageExtension" ||
+    (message.type === "runCommand" && message.actionId !== undefined)
+  ) {
+    const { sourcePanel, actionId } = message
+    if (sourcePanel && actionId !== undefined) {
+      return { target: { id: sourcePanel.id, type: sourcePanel.type }, actionId }
+    }
+  }
+  return undefined
 }
 
 /** `route`, if it is a screen that lists the failures of what it started. */

@@ -1,14 +1,30 @@
+import { ActionKeys } from "../../shared/lib"
 import * as actions from "../actions"
 import type { ReadyActionContext } from "../actions/types"
-import { withOperation } from "../api/withOperation"
+import { runAction } from "../ui/actionRegistry"
 
-/** Logs out, without asking: logging in again is one click. */
+/**
+ * Logs out, without asking: logging in again is one click. A call made while a logout runs
+ * joins that one instead of starting another.
+ */
 export async function logout(actionContext: ReadyActionContext): Promise<void> {
   const { dialog } = actionContext
-  const result = await withOperation(dialog, { failure: "Failed to log out." }, () =>
-    actions.logout(actionContext),
+  await runAction(
+    dialog,
+    {
+      key: ActionKeys.global("logout"),
+      label: "Logging out",
+      feedback: { kind: "notification" },
+      whenRunning: "join",
+      doneLabel: "Logged out",
+      failure: { failure: "Failed to log out." },
+    },
+    async () => {
+      const result = await actions.logout(actionContext)
+      if (result.ok) {
+        dialog.statusMessage("Logged out.")
+      }
+      return result
+    },
   )
-  if (result.ok) {
-    dialog.statusMessage("Logged out.")
-  }
 }

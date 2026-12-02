@@ -45,6 +45,7 @@ import {
   RateLimitedError,
   RuntimeError,
   ServerError,
+  SubmissionCancelledError,
   TmcLoginNotAcceptedError,
   UnknownUploadError,
   UploadExpiredError,
@@ -929,6 +930,32 @@ suite("Langs cross-backend independence", function () {
         true,
       )
       expect(calls).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("a submission cancelled while it waits its turn is never sent, and frees its turn", async function () {
+    vi.useFakeTimers()
+    try {
+      const langs = newLangs()
+      const calls = stubSpawn(langs, () =>
+        Ok(dataOutput("mooc-submission-finished", moocSubmitted)),
+      )
+      await langs.submitMoocExercise("ex-uuid", "/path/to/ex")
+      const cancel = new AbortController()
+
+      const cancelled = langs.submitMoocExercise("ex-uuid", "/path/to/ex", cancel.signal)
+      await vi.advanceTimersByTimeAsync(1)
+      cancel.abort()
+
+      expect((await cancelled).val).toBeInstanceOf(SubmissionCancelledError)
+      expect(calls).toHaveLength(1)
+      // The next submission waits only for the first one's interval, not the cancelled one's.
+      const next = langs.submitMoocExercise("ex-uuid", "/path/to/ex")
+      await vi.advanceTimersByTimeAsync(MINIMUM_SUBMISSION_INTERVAL)
+      expect((await next).ok).toBe(true)
+      expect(calls).toHaveLength(2)
     } finally {
       vi.useRealTimers()
     }

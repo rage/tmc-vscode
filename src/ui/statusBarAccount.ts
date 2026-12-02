@@ -1,12 +1,23 @@
 import * as vscode from "vscode"
 
-import { LOGGED_OUT_MESSAGE } from "../../shared/lib"
+import {
+  CHECKING_LOGIN_MESSAGE,
+  LOGGED_OUT_MESSAGE,
+  LOGIN_CHECK_RETRYING_MESSAGE,
+} from "../../shared/lib"
 import type { AuthState } from "../api/authState"
 import type Dialog from "../api/dialog"
 import type { Session } from "../api/langs"
 
 /** The courses.mooc.fi session as the account status bar item shows it. */
-type AccountStatus = "loggedIn" | "legacyLogin" | "loggedOut" | "sessionExpired"
+type AccountStatus =
+  | "loggedIn"
+  | "legacyLogin"
+  | "loggedOut"
+  | "sessionExpired"
+  | "checking"
+  | "retryingCheck"
+  | "loggingOut"
 
 interface AccountPresentation {
   text: string
@@ -15,12 +26,28 @@ interface AccountPresentation {
   command: string
 }
 
-/** What the item shows of `AuthState`. */
-type AccountState = Pick<AuthState, "loggedIn" | "isSessionExpired" | "session">
+/** What the item shows of `AuthState`, and whether a logout runs. */
+export type AccountStatusBarState = Pick<
+  AuthState,
+  "loggedIn" | "isSessionExpired" | "isLoginUnknown" | "isLoginCheckRetrying" | "session"
+> & { isLoggingOut?: boolean }
 
-function statusOf({ loggedIn, isSessionExpired, session }: AccountState): AccountStatus {
+function statusOf({
+  loggedIn,
+  isSessionExpired,
+  isLoginUnknown,
+  isLoginCheckRetrying,
+  isLoggingOut,
+  session,
+}: AccountStatusBarState): AccountStatus {
+  if (isLoggingOut) {
+    return "loggingOut"
+  }
   if (isSessionExpired) {
     return "sessionExpired"
+  }
+  if (isLoginUnknown) {
+    return isLoginCheckRetrying ? "retryingCheck" : "checking"
   }
   if (!loggedIn) {
     return "loggedOut"
@@ -59,6 +86,24 @@ const presentations: Record<AccountStatus, AccountPresentation> = {
     accessibilityLabel: "TestMyCode: not logged in. Log in",
     command: "tmc.showMoocLogin",
   },
+  checking: {
+    text: "$(sync~spin) TestMyCode",
+    tooltip: `**TestMyCode**\n\n${CHECKING_LOGIN_MESSAGE}`,
+    accessibilityLabel: `TestMyCode: ${CHECKING_LOGIN_MESSAGE}`,
+    command: "tmc.showMoocLogin",
+  },
+  retryingCheck: {
+    text: "$(sync~spin) TestMyCode",
+    tooltip: `**TestMyCode**\n\n${LOGIN_CHECK_RETRYING_MESSAGE}`,
+    accessibilityLabel: `TestMyCode: ${LOGIN_CHECK_RETRYING_MESSAGE}`,
+    command: "tmc.showMoocLogin",
+  },
+  loggingOut: {
+    text: "$(sync~spin) TestMyCode: Logging Out",
+    tooltip: "**TestMyCode**\n\nLogging out…",
+    accessibilityLabel: "TestMyCode: logging out",
+    command: "tmc.showAccountMenu",
+  },
   sessionExpired: {
     text: "$(warning) TestMyCode: Logged Out",
     tooltip: `**TestMyCode**\n\n${LOGGED_OUT_MESSAGE}`,
@@ -76,7 +121,7 @@ export class AccountStatusBarItem implements vscode.Disposable {
   private _status: AccountStatus
   private _label: string | undefined
 
-  public constructor(account: AccountState) {
+  public constructor(account: AccountStatusBarState) {
     this._item = vscode.window.createStatusBarItem("tmc.account", vscode.StatusBarAlignment.Left, 0)
     this._item.name = "TestMyCode Account"
     this._status = statusOf(account)
@@ -86,7 +131,7 @@ export class AccountStatusBarItem implements vscode.Disposable {
   }
 
   /** Follows `AuthState`. */
-  public update(account: AccountState): void {
+  public update(account: AccountStatusBarState): void {
     const label = accountLabel(account.session)
     const status = statusOf(account)
     if (label !== this._label || status !== this._status) {

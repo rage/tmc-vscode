@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte"
+import { tick } from "svelte"
+import { onTestFinished, vi } from "vitest"
 
 import type {
   AddCoursePanel,
@@ -312,5 +314,59 @@ suite("the add-course screen", () => {
     expect(screen.queryByRole("region", { name: "courses.mooc.fi" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "More Actions" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Show courses of MOOC" })).toBeInTheDocument()
+  })
+})
+
+/** The ids of the `type` requests posted so far, oldest first. */
+function requestIds(type: string): number[] {
+  return postedMessages.mock.calls
+    .map(([message]) => message)
+    .flatMap((message) =>
+      message.type === type && "requestId" in message ? [message.requestId] : [],
+    )
+}
+
+suite("the add-course screen listing again", () => {
+  test("a list checked again on return stays when the check fails, with a warning", async () => {
+    await renderScreen()
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000)
+    onTestFinished(() => {
+      visibility.mockRestore()
+      now.mockRestore()
+    })
+
+    window.dispatchEvent(new Event("focus"))
+    await vi.waitFor(() =>
+      expect(document.querySelector('vscode-toolbar-button[title="Refreshing…"]')).toHaveAttribute(
+        "aria-busy",
+        "true",
+      ),
+    )
+    replyToRequest("requestMoocCatalog", { ok: false, error: { message: "offline" } })
+
+    expect(await screen.findByText("Could not check for new courses.mooc.fi courses")).toBeVisible()
+    expect(cardNames(section("courses.mooc.fi"))).toEqual([
+      "Introduction to everything",
+      "Python Programming",
+    ])
+  })
+
+  test("an organization's courses asked for twice show the later answer", async () => {
+    await renderScreen()
+    const tmc = section("tmc.mooc.fi")
+    await fireEvent.click(within(tmc).getByRole("button", { name: "Show courses of MOOC" }))
+    await fireEvent.click(
+      document.querySelector('vscode-toolbar-button[title="Back to Organizations"]') as Element,
+    )
+    await fireEvent.click(within(tmc).getByRole("button", { name: "Show courses of MOOC" }))
+    const [first, second] = requestIds("requestTmcCourses")
+
+    replyToRequest("requestTmcCourses", { ok: true, value: [course("Newer")] }, second)
+    replyToRequest("requestTmcCourses", { ok: true, value: [course("Older")] }, first)
+
+    const courses = await within(tmc).findByRole("list", { name: "Courses of MOOC" })
+    await tick()
+    expect(cardNames(courses)).toEqual(["Newer"])
   })
 })

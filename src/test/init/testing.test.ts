@@ -23,19 +23,10 @@ function register(): {
   context: vscode.ExtensionContext
   exercises: WorkspaceExercise[]
   fireExercisesChanged: () => void
-  commands: Map<string, (...args: unknown[]) => unknown>
   controller: ExerciseTestController
 } {
   const exercises: WorkspaceExercise[] = []
   const listeners: (() => void)[] = []
-  const commands = new Map<string, (...args: unknown[]) => unknown>()
-  vi.spyOn(vscode.commands, "registerCommand").mockImplementation(((
-    id: string,
-    handler: (...args: unknown[]) => unknown,
-  ) => {
-    commands.set(id, handler)
-    return new vscode.Disposable(() => {})
-  }) as typeof vscode.commands.registerCommand)
   const workspaceManager = {
     activeCourse: "python-course",
     activeCourseBackend: "tmc",
@@ -55,7 +46,6 @@ function register(): {
     controller,
     exercises,
     fireExercisesChanged: () => listeners.forEach((listener) => listener()),
-    commands,
   }
 }
 
@@ -79,18 +69,6 @@ suite("registerTesting", function () {
     fireExercisesChanged()
 
     expect(controllerItems().get(exercise.uri.toString())?.label).toBe("part01-01_hello")
-  })
-
-  test("the test item command forwards the item's exercise folder", async function () {
-    const { exercises, fireExercisesChanged, commands } = register()
-    exercises.push(exercise)
-    fireExercisesChanged()
-    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
-    const item = controllerItems().get(exercise.uri.toString())
-
-    await commands.get("tmc.testing.pasteExercise")?.(item)
-
-    expect(executeCommand.mock.calls).toEqual([["tmc.pasteExercise", exercise.uri]])
   })
 
   test("disposing the activation disposes the controller", function () {

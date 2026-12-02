@@ -918,7 +918,12 @@
       },
       {
         "view": "tmcView",
-        "when": "test-my-code:Initialized && !test-my-code:LoggedIn",
+        "when": "test-my-code:Initialized && test-my-code:CheckingLogin",
+        "contents": "Checking your MOOC.fi login…"
+      },
+      {
+        "view": "tmcView",
+        "when": "test-my-code:Initialized && !test-my-code:CheckingLogin && !test-my-code:LoggedIn",
         "contents": "Log in with your MOOC.fi account to download and submit exercises.\n[Log In](command:tmc.showMoocLogin)\n[Read the Installation Guide](https://www.mooc.fi/en/installation/vscode)"
       },
       {

@@ -4,7 +4,7 @@ import type { Result } from "ts-results"
 import { Err, Ok } from "ts-results"
 import * as vscode from "vscode"
 
-import { LocalCourseData, LOGGED_OUT_MESSAGE, toError } from "../shared/lib"
+import { ActionKeys, LocalCourseData, LOGGED_OUT_MESSAGE, toError } from "../shared/lib"
 import { onDidFinishSubmission, refreshLocalExercises, scanLocalExercises } from "./actions"
 import { pendingGradings } from "./actions/pendingGradings"
 import type {
@@ -18,7 +18,7 @@ import { isReady } from "./actions/types"
 import { AccountHandover } from "./api/accountHandover"
 import AiRestriction, { closeChatSideBar, isActiveCourseAiAllowed } from "./api/aiRestriction"
 import { AiUseGate, warnOfUnwritableWorkspaceFile } from "./api/aiUseGate"
-import { createAuthState } from "./api/authState"
+import { createAuthState, isRetryableCheckFailure } from "./api/authState"
 import { CourseWorkspaceSwitches } from "./api/courseWorkspaceSwitches"
 import type { NotificationButton } from "./api/dialog"
 import Dialog from "./api/dialog"
@@ -44,9 +44,11 @@ import {
   EXERCISE_CHECK_INTERVAL,
   EXTENSION_ID,
   DEFERRED_AUTH_CHECK_DELAY,
+  FIRST_AUTH_RETRY_DELAY,
   FOCUS_AUTH_CHECK_INTERVAL,
   FOCUS_REFRESH_INTERVAL,
   STARTUP_AUTH_CHECK_TIMEOUT,
+  STARTUP_AUTH_CHECK_WAIT,
   EXTENSION_VERSION,
   TMC_LANGS_CONFIG_DIR,
   TMC_LANGS_CHECKSUMS,
@@ -57,14 +59,16 @@ import {
 } from "./config/constants"
 import Settings from "./config/settings"
 import { UserData } from "./config/userdata"
-import { ConnectionError, FileSystemError, InitializationError, TimeoutError } from "./errors"
+import { FileSystemError, InitializationError } from "./errors"
 import * as init from "./init"
+import { CommandTable, manifestCommandsOf } from "./init/commandTable"
 import { OpenCourseRefresh } from "./openCourseRefresh"
 import { TmcPanel } from "./panels/TmcPanel"
 import { createExpiryNotifier, createSessionExpiryTracker } from "./sessionExpiryTracker"
 import Storage from "./storage"
 import { SerializedMemento } from "./storage/serializedMemento"
-import { backgroundJobs } from "./ui/backgroundJobs"
+import { ActionProgress } from "./ui/actionProgress"
+import { actionRegistry } from "./ui/actionRegistry"
 import {
   trackActiveEditorExercise,
   trackActiveExerciseRemoved,
@@ -74,9 +78,9 @@ import {
 } from "./ui/contextKeys"
 import { openCourseId } from "./ui/courseHome"
 import { failedUpdates } from "./ui/failedUpdates"
-import { JobProgressNotifications } from "./ui/jobProgressNotifications"
 import { LanguageExtensionOffer } from "./ui/languageExtensionOffer"
 import { shownCourseHome } from "./ui/shownCourseHome"
+import type { AccountStatusBarState } from "./ui/statusBarAccount"
 import { AccountStatusBarItem, accountLabel } from "./ui/statusBarAccount"
 import { BackgroundStatusBarItem } from "./ui/statusBarBackground"
 import { ExerciseStatusBarItem } from "./ui/statusBarExercise"
@@ -188,6 +192,12 @@ interface Mementos {
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   setRedactedExtensionStorage(context.globalStorageUri.fsPath)
   startWalkthroughRegistration()
+  // Before anything runs: a command the student starts while TestMyCode starts shows at once.
+  const actionProgress = new ActionProgress(new Dialog(), actionRegistry)
+  context.subscriptions.push(
+    actionProgress,
+    new BackgroundStatusBarItem({ actions: actionRegistry, failedUpdates }),
+  )
   const mementos: Mementos = {
     globalState: new SerializedMemento(context.globalState),
     workspaceState: new SerializedMemento(context.workspaceState),
@@ -195,20 +205,39 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // `onStartupFinished` activates in every window; one TestMyCode has no part in yet stays light.
   if (await init.canDeferActivation(context, mementos.globalState)) {
     await init.deferActivation(context, mementos.globalState, () =>
-      activateFully(context, mementos),
+      activateFully(context, mementos, actionProgress),
     )
   } else {
-    await activateFully(context, mementos)
+    await activateFully(context, mementos, actionProgress)
   }
 }
 
-async function activateFully(context: vscode.ExtensionContext, mementos: Mementos): Promise<void> {
+async function activateFully(
+  context: vscode.ExtensionContext,
+  mementos: Mementos,
+  actionProgress: ActionProgress,
+): Promise<void> {
   const startupContext: StartupContext = { isApplied: false }
+  // Registered first, so a tab restored from before a reload says TestMyCode is starting.
+  const panelContext = Promise.withResolvers<ActionContext | undefined>()
+  context.subscriptions.push(TmcPanel.registerSerializers(context, panelContext.promise))
+  const dialog = new Dialog()
+  // Every command exists from here on: one run before activation defines it waits for it.
+  const commandTable = new CommandTable(
+    context,
+    dialog,
+    manifestCommandsOf(context.extension.packageJSON),
+  )
   try {
     // The Courses view shows "Starting TestMyCode…" until activation settles; this gives it
     // a progress bar too.
     await vscode.window.withProgress({ location: { viewId: COURSES_VIEW_ID } }, () =>
-      activateInner(context, mementos, startupContext),
+      activateInner(context, mementos, startupContext, {
+        dialog,
+        commandTable,
+        actionProgress,
+        onPanelContext: panelContext.resolve,
+      }),
     )
   } catch (e) {
     // this should never occur, we always want to activate the extension even if only partially
@@ -221,6 +250,22 @@ async function activateFully(context: vscode.ExtensionContext, mementos: Memento
       "TestMyCode could not start. Show Details says what failed.",
       error,
     )
+  } finally {
+    panelContext.resolve(undefined)
+    commandTable.markActivated()
+  }
+}
+
+/** What `promise` resolves to if it does within `ms`, else `undefined`. */
+async function settledWithin<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: NodeJS.Timeout | undefined
+  const timedOut = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms)
+  })
+  try {
+    return await Promise.race([promise, timedOut])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -246,10 +291,20 @@ function refreshInBackground(
   }).catch((e) => Logger.error("Background refresh failed", e))
 }
 
+/** What activation runs on that exists before it, and stays when it fails. */
+interface ActivationShell {
+  dialog: Dialog
+  commandTable: CommandTable
+  actionProgress: ActionProgress
+  /** Hands panels restored after a reload the context they run in. */
+  onPanelContext: (actionContext: ActionContext) => void
+}
+
 async function activateInner(
   context: vscode.ExtensionContext,
   { globalState, workspaceState }: Mementos,
   startupContext: StartupContext,
+  { dialog, commandTable, actionProgress, onPanelContext }: ActivationShell,
 ): Promise<void> {
   const storage = new Storage(globalState)
   const settings = new Settings()
@@ -271,10 +326,9 @@ async function activateInner(
   // Gates the developer-only palette entries (e.g. "Show Debug View").
   await vscode.commands.executeCommand("setContext", "test-my-code:DebugMode", DEBUG_MODE)
 
-  const dialog = new Dialog()
   const coursesTree = new CoursesTree()
   context.subscriptions.push(coursesTree)
-  init.registerServiceFreeCommands(context, dialog)
+  init.registerServiceFreeCommands(commandTable)
   const initializationErrors = makeInitializationErrorReporter(dialog)
   const reportInitializationError = initializationErrors.record
   const cliPathResult = await init.ensureLangsUpdated(cliFolder(context), dialog, {
@@ -308,6 +362,7 @@ async function activateInner(
   pendingGradings.attach(globalState)
   const authState = createAuthState(langs)
   authState.subscribe(() => coursesTree.setAccount(authState))
+  coursesTree.setAccount(authState)
   context.subscriptions.push(trackWalkthroughActive())
   restoreWalkthroughMilestones(globalState)
   // Awaited only after the migration: it can refresh a token over the network, and nothing
@@ -339,20 +394,14 @@ async function activateInner(
   const unmigratedUserData =
     migration.kind !== "done" && !migration.hasMigratedUserData ? migrationFailure : undefined
 
-  // After the migration, which can move the exercises and the projects-dir setting.
-  const [authChecked, startupScan] = await Promise.all([
-    initialAuthCheck,
+  // After the migration, which can move the exercises and the projects-dir setting. A slow login
+  // check finishes after activation, which shows the login as being checked meanwhile.
+  const [earlyAuthCheck, startupScan] = await Promise.all([
+    settledWithin(initialAuthCheck, STARTUP_AUTH_CHECK_WAIT),
     langs.ok ? scanLocalExercises(langs.val) : undefined,
   ])
-  // A slow network or a first-run antivirus scan is no startup failure: the check is retried
-  // until it answers.
-  const isAuthCheckDeferred =
-    authChecked.err &&
-    (authChecked.val instanceof TimeoutError || authChecked.val instanceof ConnectionError)
-  if (authChecked.err && !isAuthCheckDeferred) {
-    reportInitializationError("Checking your login", authChecked.val)
-  } else if (authChecked.err) {
-    Logger.warn("Could not check the login at startup; checking again later", authChecked.val)
+  if (earlyAuthCheck?.err && !isRetryableCheckFailure(earlyAuthCheck.val)) {
+    reportInitializationError("Checking your login", earlyAuthCheck.val)
   }
 
   let tmcDataPath: string | undefined
@@ -574,17 +623,26 @@ async function activateInner(
   }
 
   const testController = readyContext && init.registerTesting(context, readyContext)
-  init.registerCommands(context, actionContext, testController)
+  init.registerCommands(commandTable, context, actionContext, testController)
   canOfferLogin = readyContext !== undefined
+  onPanelContext(actionContext)
   context.subscriptions.push(
-    TmcPanel.registerSerializers(context, actionContext),
     TmcPanel.showSubmissionViews(context, actionContext),
     TmcPanel.showLoginScreens(context, actionContext),
   )
   if (readyContext) {
     init.registerSettingsCallbacks(readyContext)
-    const account = new AccountStatusBarItem(authState)
-    authState.subscribe(() => account.update(authState))
+    const accountState = (): AccountStatusBarState => ({
+      loggedIn: authState.loggedIn,
+      isSessionExpired: authState.isSessionExpired,
+      isLoginUnknown: authState.isLoginUnknown,
+      isLoginCheckRetrying: authState.isLoginCheckRetrying,
+      session: authState.session,
+      isLoggingOut: actionRegistry.isRunning(ActionKeys.global("logout")),
+    })
+    const account = new AccountStatusBarItem(accountState())
+    authState.subscribe(() => account.update(accountState()))
+    context.subscriptions.push(actionRegistry.onDidChange(() => account.update(accountState())))
     // Only on a login or logout: a session naming its account changes no listing.
     let isAddCourseLoggedIn = authState.loggedIn
     authState.subscribe((loggedIn) => {
@@ -612,8 +670,7 @@ async function activateInner(
         workspaceManager: readyContext.startup.workspaceManager,
         userData: readyContext.startup.userData,
       }),
-      new BackgroundStatusBarItem({ jobs: backgroundJobs, failedUpdates }),
-      new JobProgressNotifications(readyContext.dialog, backgroundJobs, {
+      actionProgress.watchScreens({
         isCourseHomeVisible: (courseId) => shownCourseHome.isShowing(courseId),
         isResultsVisible: (exerciseId) => submissionViews.shownFor(exerciseId) !== undefined,
         isCoursesViewVisible: () => coursesTree.isVisible,
@@ -658,6 +715,14 @@ async function activateInner(
 
   // The palette and the explorer menus uncover their entries on this key, and VS Code
   // rejects a command it cannot find: nothing may set it before the registration above.
+  const setCheckingLogin = (): Thenable<unknown> =>
+    vscode.commands.executeCommand(
+      "setContext",
+      "test-my-code:CheckingLogin",
+      authState.isLoginUnknown,
+    )
+  authState.subscribe(() => void setCheckingLogin())
+  await setCheckingLogin()
   await vscode.commands.executeCommand(
     "setContext",
     "test-my-code:Initialized",
@@ -679,9 +744,6 @@ async function activateInner(
 
   // Created further down, once the listeners it must follow are registered.
   let openCourseRefresh: OpenCourseRefresh | undefined
-  if (readyContext && authState.loggedIn) {
-    refreshInBackground(readyContext, openCourseRefresh, isOpenedBySwitch)
-  }
 
   /** @returns Whether the login check answered. */
   async function runMaintenancePoll(): Promise<boolean> {
@@ -704,27 +766,24 @@ async function activateInner(
 
   setMaintenancePollArmed(authState.loggedIn)
 
-  if (isAuthCheckDeferred) {
-    // Until a check answers, the poll is not armed and the student is shown as logged out.
-    let retry: NodeJS.Timeout | undefined
-    let isDisposed = false
-    const scheduleAuthRetry = (): void => {
-      retry = setTimeout(() => {
-        void runMaintenancePoll().then((isAnswered) => {
-          if (!isAnswered && !isDisposed && !authState.loggedIn) {
-            scheduleAuthRetry()
-          }
-        })
-      }, DEFERRED_AUTH_CHECK_DELAY)
-    }
-    scheduleAuthRetry()
-    context.subscriptions.push({
-      dispose: () => {
-        isDisposed = true
-        clearTimeout(retry)
-      },
-    })
+  // Until a check answers, the poll is not armed and the login shows as being checked.
+  let authRetry: NodeJS.Timeout | undefined
+  let isDisposed = false
+  const scheduleAuthRetry = (delay: number): void => {
+    authRetry = setTimeout(() => {
+      void runMaintenancePoll().then((isAnswered) => {
+        if (!isAnswered && !isDisposed && !authState.loggedIn) {
+          scheduleAuthRetry(Math.min(delay * 2, DEFERRED_AUTH_CHECK_DELAY))
+        }
+      })
+    }, delay)
   }
+  context.subscriptions.push({
+    dispose: () => {
+      isDisposed = true
+      clearTimeout(authRetry)
+    },
+  })
 
   // Another window may have logged in, out or as someone else since this one last looked.
   let lastFocusAuthCheckAt = Date.now()
@@ -769,23 +828,17 @@ async function activateInner(
 
   if (readyContext) {
     const handoverContext = readyContext
-    authState.subscribe(() => {
+    const checkWhoseExercises = (): void => {
       const session = authState.session
       if (session?.kind === "mooc" && session.account) {
         void handOverExercisesOnAccountChange(handoverContext, session.account.id).catch((e) =>
           Logger.error("Checking whose the exercises are failed", e),
         )
       }
-    })
-    // Stored courses with no login and no logout is a session that ended while VS Code was closed.
-    if (
-      authChecked.ok &&
-      !authState.loggedIn &&
-      !globalState.get<boolean>(LOGGED_OUT_KEY) &&
-      handoverContext.startup.userData.getCourses().length > 0
-    ) {
-      authState.markSessionExpired()
     }
+    authState.subscribe(checkWhoseExercises)
+    // A startup check that answered before the listener did not run it; one answering later will.
+    checkWhoseExercises()
   }
 
   // Created after the listener above, so that a full refresh due on the same focus runs first and
@@ -801,6 +854,58 @@ async function activateInner(
         }).catch((e) => Logger.error("Open course refresh failed", e)),
     })
     context.subscriptions.push(openCourseRefresh)
+  }
+
+  /**
+   * Acts on the startup login check's answer.
+   *
+   * @param reportFailure Reports a failure that is not only a slow network.
+   */
+  function onInitialAuthCheck(
+    authChecked: Result<boolean, Error>,
+    reportFailure: (error: Error) => void,
+  ): void {
+    if (authChecked.err) {
+      // A slow network or a first-run antivirus scan is no startup failure: the check is retried
+      // until it answers.
+      if (isRetryableCheckFailure(authChecked.val)) {
+        Logger.warn("Could not check the login at startup; checking again soon", authChecked.val)
+        scheduleAuthRetry(FIRST_AUTH_RETRY_DELAY)
+      } else {
+        reportFailure(authChecked.val)
+      }
+      return
+    }
+    sessionExpiry.onAuthChecked(authState.loggedIn)
+    if (readyContext && authState.loggedIn) {
+      refreshInBackground(readyContext, openCourseRefresh, isOpenedBySwitch)
+    }
+    // Stored courses with no login and no logout is a session that ended while VS Code was closed.
+    if (
+      readyContext &&
+      !authState.loggedIn &&
+      !globalState.get<boolean>(LOGGED_OUT_KEY) &&
+      readyContext.startup.userData.getCourses().length > 0
+    ) {
+      authState.markSessionExpired()
+    }
+  }
+
+  if (earlyAuthCheck) {
+    // Its failure is among the initialization errors already.
+    onInitialAuthCheck(earlyAuthCheck, () => {})
+  } else {
+    void initialAuthCheck
+      .then((authChecked) =>
+        onInitialAuthCheck(authChecked, (error) => {
+          Logger.error("Checking your login failed.", error)
+          void dialog.errorNotification(
+            "TestMyCode started with a problem. Checking your login failed.",
+            error,
+          )
+        }),
+      )
+      .catch((e) => Logger.error("Acting on the startup login check failed", e))
   }
 
   if (readyContext && openingSwitch) {

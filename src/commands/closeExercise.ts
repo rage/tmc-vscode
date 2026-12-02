@@ -1,6 +1,7 @@
 import { Ok } from "ts-results"
 import type * as vscode from "vscode"
 
+import { ActionKeys } from "../../shared/lib"
 import * as actions from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { failure } from "../api/withOperation"
@@ -12,13 +13,26 @@ export async function closeExercise(
   actionContext: ReadyActionContext,
   resource: vscode.Uri | undefined,
 ): Promise<void> {
-  await runForExercise(actionContext, resource, "Closing the exercise", async (exercise) => {
-    const result = await actions.closeExercises(actionContext, [exercise.id], exercise.courseId)
-    if (result.err) {
-      return failure("Error when closing exercise.", result.val)
-    }
-
-    await closeExerciseEditors(exercise)
-    return Ok.EMPTY
-  })
+  await runForExercise(
+    actionContext,
+    resource,
+    "Closing the exercise",
+    async (exercise) => {
+      const result = await actions.closeExercises(actionContext, [exercise.id], exercise.courseId)
+      if (result.err) {
+        return failure("Error when closing exercise.", result.val)
+      }
+      await closeExerciseEditors(exercise)
+      return Ok.EMPTY
+    },
+    {
+      action: (exercise) => ({
+        key: ActionKeys.exerciseFolder(exercise.id),
+        operation: "closing",
+        label: `Closing ${exercise.exerciseSlug}`,
+        feedback: { kind: "statusBar" },
+        whenRunning: "join",
+      }),
+    },
+  )
 }

@@ -217,13 +217,19 @@
               <!-- Opening it would download it, which the notices say cannot happen now. -->
               <span class="name-text" {lang} title={exercise.name}>{exercise.name}</span>
             {:else}
+              {@const isHeld = isPending || exercise.status === "downloading"}
+              <!-- aria-disabled, not disabled: the pressed button keeps the keyboard focus. -->
               <button
                 type="button"
                 class="name-text name-button"
                 {lang}
                 title={exercise.name}
-                disabled={isPending || exercise.status === "downloading"}
-                onclick={() => onaction(exercise, "open")}
+                aria-disabled={isHeld}
+                onclick={() => {
+                  if (!isHeld) {
+                    onaction(exercise, "open")
+                  }
+                }}
               >
                 {exercise.name}
               </button>
@@ -262,14 +268,16 @@
               <ToolbarButton
                 icon="cloud-download"
                 label="Download {exercise.name}"
-                aria-disabled={isPending}
+                pending={isPending}
+                pendingLabel="{stateLabel(exercise)} {exercise.name}"
                 onclick={() => onaction(exercise, "download")}
               />
             {:else if isOnDisk(exercise)}
               <ToolbarButton
                 icon="edit"
                 label="Open {exercise.name}"
-                aria-disabled={isPending}
+                pending={isPending}
+                pendingLabel="{stateLabel(exercise)} {exercise.name}"
                 onclick={() => onaction(exercise, "open")}
               />
             {/if}
@@ -421,7 +429,7 @@
     text-align: start;
     cursor: pointer;
   }
-  .name-button:hover:not(:disabled) {
+  .name-button:hover:not([aria-disabled="true"]) {
     text-decoration: underline;
   }
   .is-passive .name-text {

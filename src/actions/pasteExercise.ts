@@ -4,7 +4,7 @@ import { Err, Ok } from "ts-results"
 import type { ExerciseIdentifier } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
 import { CourseAccessLostError } from "../errors"
-import { exerciseOperations } from "../ui/exerciseOperations"
+import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
 import { checkAiUse } from "./checkAiUse"
 import { checkWorkspaceTrust } from "./checkWorkspaceTrust"
@@ -36,37 +36,40 @@ export async function pasteExercise(
   if (!exercise) {
     return Err(new Error("The exercise is not downloaded."))
   }
-  const course = userData.getCourse(exercise.courseId)
-  switch (course.ok ? LocalCourseData.getAccessLoss(course.val) : undefined) {
-    case "forbidden":
-      return Err(
-        new CourseAccessLostError(
-          `You no longer have access to this course, so ${exercise.exerciseSlug} cannot be sent for help.`,
-        ),
-      )
-    case "notFound":
-      return Err(
-        new CourseAccessLostError(
-          `This course no longer exists, so ${exercise.exerciseSlug} cannot be sent for help.`,
-        ),
-      )
-  }
-  if (course.ok && LocalCourseData.isMoocExam(course.val)) {
-    return Err(new Error("Get Help is not available in an exam."))
-  }
-  const trusted = checkWorkspaceTrust(actionContext)
-  if (trusted.err) {
-    return trusted
-  }
-  const allowed = await checkAiUse(actionContext, exercise)
-  if (allowed.err) {
-    return allowed
-  }
-
-  return exerciseOperations.run(
-    exerciseId,
-    "pasting",
+  // Claimed before the checks, which can wait on the network, so the screen shows it at once.
+  return actionRegistry.start(
+    exerciseOperation(exerciseId, "pasting", `Getting a link to ${exercise.exerciseSlug}`, {
+      kind: "screen",
+      screen: resultsScreenOf(exercise),
+    }),
     async (): Promise<Result<PasteLink, Error>> => {
+      const course = userData.getCourse(exercise.courseId)
+      switch (course.ok ? LocalCourseData.getAccessLoss(course.val) : undefined) {
+        case "forbidden":
+          return Err(
+            new CourseAccessLostError(
+              `You no longer have access to this course, so ${exercise.exerciseSlug} cannot be sent for help.`,
+            ),
+          )
+        case "notFound":
+          return Err(
+            new CourseAccessLostError(
+              `This course no longer exists, so ${exercise.exerciseSlug} cannot be sent for help.`,
+            ),
+          )
+      }
+      if (course.ok && LocalCourseData.isMoocExam(course.val)) {
+        return Err(new Error("Get Help is not available in an exam."))
+      }
+      const trusted = checkWorkspaceTrust(actionContext)
+      if (trusted.err) {
+        return trusted
+      }
+      const allowed = await checkAiUse(actionContext, exercise)
+      if (allowed.err) {
+        return allowed
+      }
+
       const saved = await saveExerciseDocuments(exercise)
       if (saved.err) {
         return saved

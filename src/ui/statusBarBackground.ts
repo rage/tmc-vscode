@@ -1,13 +1,13 @@
 import * as vscode from "vscode"
 
-import type { BackgroundJob, JobScreen } from "./backgroundJobs"
+import type { ActionScreen, RunningAction } from "./actionRegistry"
 import type { FailedUpdate } from "./failedUpdates"
 import { tooltipOf } from "./tooltip"
 import { COURSES_VIEW_ID } from "./treeview/treeview"
 
 /** What the background status bar item reads. */
 export interface BackgroundSources {
-  jobs: { running: readonly BackgroundJob[]; onDidChange: vscode.Event<void> }
+  actions: { running: readonly RunningAction[]; onDidChange: vscode.Event<void> }
   failedUpdates: { all: () => FailedUpdate[]; onDidChange: vscode.Event<void> }
 }
 
@@ -15,9 +15,9 @@ export interface BackgroundSources {
 const TEST_RESULTS_VIEW_ID = "workbench.panel.testResults.view"
 
 /**
- * The one status bar item for what goes on out of sight: a spinner naming the job started last,
- * and how many more run, while any does; otherwise the exercises whose update failed. Clicking it
- * opens the screen that shows the job, or the course home of the first failed update, which says
+ * The one status bar item for running work: a spinner naming the action started last, and how
+ * many more run, while any does; otherwise the exercises whose update failed. Clicking it opens
+ * the screen that shows the action, or the course home of the first failed update, which says
  * why and offers Try Again. Hidden while there is neither.
  */
 export class BackgroundStatusBarItem implements vscode.Disposable {
@@ -33,17 +33,17 @@ export class BackgroundStatusBarItem implements vscode.Disposable {
     this._item.name = "TestMyCode Background Jobs"
     const render = (): void => this.render()
     this._subscriptions = [
-      _sources.jobs.onDidChange(render),
+      _sources.actions.onDidChange(render),
       _sources.failedUpdates.onDidChange(render),
     ]
     this.render()
   }
 
   public render(): void {
-    const jobs = this._sources.jobs.running
-    const latest = jobs.at(-1)
+    const actions = this._sources.actions.running
+    const latest = actions.at(-1)
     if (latest) {
-      this._renderJobs(latest, jobs)
+      this._renderActions(latest, actions)
       return
     }
     const failed = this._sources.failedUpdates.all()
@@ -60,11 +60,11 @@ export class BackgroundStatusBarItem implements vscode.Disposable {
     this._item.dispose()
   }
 
-  private _renderJobs(latest: BackgroundJob, jobs: readonly BackgroundJob[]): void {
-    const more = jobs.length > 1 ? ` (+${jobs.length - 1})` : ""
+  private _renderActions(latest: RunningAction, actions: readonly RunningAction[]): void {
+    const more = actions.length > 1 ? ` (+${actions.length - 1})` : ""
     this._item.text = `$(sync~spin) TestMyCode: ${latest.label}${more}`
-    this._item.command = { title: "Show", ...commandFor(latest.screen) }
-    const labels = jobs.map((job) => job.label).toReversed()
+    this._item.command = { title: "Show", ...commandFor(latest.screen ?? { kind: "coursesView" }) }
+    const labels = actions.map((action) => action.label).toReversed()
     this._item.tooltip = tooltipOf(["TestMyCode", ...labels, "Click to show it."])
     this._item.accessibilityInformation = { label: `TestMyCode: ${labels.join(", ")}. Show it` }
     this._item.show()
@@ -90,7 +90,7 @@ export class BackgroundStatusBarItem implements vscode.Disposable {
   }
 }
 
-function commandFor(screen: JobScreen): { command: string; arguments?: unknown[] } {
+function commandFor(screen: ActionScreen): { command: string; arguments?: unknown[] } {
   switch (screen.kind) {
     case "courseHome":
       return { command: "tmc.courseDetails", arguments: [screen.courseId] }

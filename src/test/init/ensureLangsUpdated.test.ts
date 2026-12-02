@@ -4,6 +4,8 @@ import * as path from "path"
 
 import * as fs from "fs-extra"
 import * as tmp from "tmp"
+import { vi } from "vitest"
+import * as vscode from "vscode"
 
 import type Dialog from "../../api/dialog"
 import { CliVerificationError, InitializationError } from "../../errors"
@@ -517,6 +519,13 @@ suite("ensureLangsUpdated end-to-end", function () {
       res.end(cli)
     })
     const [dialog] = createDialogMock()
+    const reported: (string | undefined)[] = []
+    vi.mocked(dialog.progressNotification).mockImplementation((_message, task) =>
+      task(
+        { report: ({ message }) => void reported.push(message) },
+        new vscode.CancellationTokenSource().token,
+      ),
+    )
     const folder = path.join(tmpDir.name, "cli")
 
     const result = await ensureLangsUpdated(folder, dialog, {
@@ -526,6 +535,7 @@ suite("ensureLangsUpdated end-to-end", function () {
 
     expect(result.ok).toBe(true)
     expect(cliAttempts).toBe(2)
+    expect(reported).toContainEqual(expect.stringMatching(/retrying \(1\/\d\)…$/))
   })
 
   test("a cancelled download is not retried", async function () {

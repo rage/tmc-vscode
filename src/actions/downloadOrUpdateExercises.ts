@@ -6,6 +6,7 @@ import * as vscode from "vscode"
 import type { Kind, MoocDownloadFailure, TmcDownloadFailure } from "../../shared/langsSchema"
 import type { BackendKind, BaseError } from "../../shared/lib"
 import {
+  ActionKeys,
   backendName,
   CourseIdentifier,
   ExerciseIdentifier,
@@ -15,8 +16,6 @@ import {
   match,
   partition,
 } from "../../shared/lib"
-import type Dialog from "../api/dialog"
-import type { FractionProgress } from "../api/dialog"
 import type Langs from "../api/langs"
 import type {
   ClosedChapterOfExercise,
@@ -34,12 +33,9 @@ import {
   isSessionLost,
   presentationFor,
 } from "../errors"
-import type { JobOptions } from "../ui/backgroundJobs"
-import { backgroundJobs } from "../ui/backgroundJobs"
+import type { ActionFeedback, ActionRun, ActionScreen, ActionSpec } from "../ui/actionRegistry"
+import { actionRegistry } from "../ui/actionRegistry"
 import { downloadFailures } from "../ui/downloadFailures"
-import type { ExerciseClaim } from "../ui/exerciseOperations"
-import { exerciseOperations } from "../ui/exerciseOperations"
-import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
 import { countOf, Logger, mapConcurrently, proseDateTime } from "../utilities"
 import { describeExercises, exerciseName } from "./exerciseNames"
 import { forgetExerciseSourceFiles } from "./findExerciseSourceFile"
@@ -103,28 +99,25 @@ export async function downloadOrUpdateExercises(
   if (requested.length === 0) {
     return Ok(withRefusal({ successful: [], failed: [], warnings: [] }, refusal, options))
   }
-  const claim = exerciseOperations.claim(requested, "downloading")
-  if (claim.err) {
-    return claim
-  }
-  const running = download(actionContext, requested, courseId, claim.val, options)
-  runningDownloads.add(running)
-  try {
-    const results = await running
-    return Ok(withRefusal(results, refusal, options))
-  } finally {
-    runningDownloads.delete(running)
-    claim.val.releaseAll()
-    forgetExerciseSourceFiles()
-  }
+  const downloaded = await actionRegistry.start(
+    downloadSpec(actionContext, requested, courseId, options),
+    async (run) => {
+      try {
+        return Ok(await download(actionContext, requested, courseId, run, options))
+      } finally {
+        forgetExerciseSourceFiles()
+      }
+    },
+  )
+  return downloaded.map((results) => withRefusal(results, refusal, options))
 }
 
-const runningDownloads = new Set<Promise<unknown>>()
-
-/** Settles once every download or update running now has ended, its downloaded copies recorded. */
-export async function downloadsSettled(): Promise<void> {
-  await Promise.allSettled(runningDownloads)
+/** Whether `key` is a download's or an update's, which holds until its copies are recorded. */
+export function isDownloadKey(key: string): boolean {
+  return key.startsWith(DOWNLOAD_KEY_PREFIX)
 }
+
+const DOWNLOAD_KEY_PREFIX = "download/"
 
 /** Exercises whose course's backend last refused the course, and why, in a sentence. */
 interface CourseAccessRefusal {
@@ -178,10 +171,10 @@ async function download(
   actionContext: ReadyActionContext,
   exerciseIds: ExerciseIdentifier[],
   courseId: CourseIdentifier | undefined,
-  claim: ExerciseClaim,
+  run: ActionRun,
   options: DownloadOptions,
 ): Promise<DownloadResults & Warned> {
-  const { authState, dialog, settings } = actionContext
+  const { authState, settings } = actionContext
   const { langs } = actionContext.startup
   const isLoggedOut = !authState.loggedIn && !authState.isSessionExpired
 
@@ -202,91 +195,83 @@ async function download(
   let cancelled = false
   const unrestored: ExerciseIdentifier[] = []
   const fresh: ExerciseDownload[] = []
-  const legs = await backgroundJobs.run(
-    jobOf(actionContext, exerciseIds, courseId, options),
-    (job) =>
-      withProgress(dialog, options, async (progress, token) => {
-        // Cancelling kills the CLI download process; already-written exercises stay downloaded.
-        let interruptDownload: (() => void) | undefined
-        token.onCancellationRequested(() => {
-          cancelled = true
-          interruptDownload?.()
-        })
-        // A leg that was still starting up when the user cancelled gets killed as
-        // soon as the CLI hands back its handle.
-        const registerInterrupt = (interrupt: () => void): void => {
-          if (cancelled) {
-            interrupt()
-            return
-          }
-          interruptDownload = interrupt
-        }
+  const legs = await (async (): Promise<DownloadLeg[]> => {
+    // Cancelling kills the CLI download process; already-written exercises stay downloaded.
+    let interruptDownload: (() => void) | undefined
+    run.signal.addEventListener("abort", () => {
+      cancelled = true
+      interruptDownload?.()
+    })
+    // A leg that was still starting up when the user cancelled gets killed as
+    // soon as the CLI hands back its handle.
+    const registerInterrupt = (interrupt: () => void): void => {
+      if (cancelled) {
+        interrupt()
+        return
+      }
+      interruptDownload = interrupt
+    }
 
-        // Each backend reports its own completion fraction, so counting finished
-        // exercises is the only measure that keeps rising across both.
-        const onDownloaded = (downloaded: ExerciseDownloadProgress): void => {
-          succeeded.add(ExerciseIdentifier.key(downloaded.id))
-          const fraction = succeeded.size / exerciseIds.length
-          progress.report({ fraction, message: downloaded.message })
-          job.report(fraction)
-          downloadFailures.record([], [downloaded.id])
-          // An update holds its exercises to the end, lest a check that began before it ends
-          // update them again under a second progress notification.
-          if (!options.isUpdate) {
-            claim.release(downloaded.id)
-          }
-        }
+    // Each backend reports its own completion fraction, so counting finished
+    // exercises is the only measure that keeps rising across both.
+    const onDownloaded = (downloaded: ExerciseDownloadProgress): void => {
+      succeeded.add(ExerciseIdentifier.key(downloaded.id))
+      run.report(succeeded.size / exerciseIds.length)
+      downloadFailures.record([], [downloaded.id])
+      // An update holds its exercises to the end, lest a check that began before it ends
+      // update them again under a second progress notification.
+      if (!options.isUpdate) {
+        run.release(ActionKeys.exercise(downloaded.id))
+      }
+    }
 
-        // One backend after the other, so a cancel stops the second before it starts.
-        const finished: DownloadLeg[] = []
-        const runLeg = async (
-          backend: BackendKind,
-          count: number,
-          run: () => Promise<Result<ExerciseDownloads, Error>>,
-        ): Promise<void> => {
-          if (count > 0 && !cancelled) {
-            finished.push({ backend, result: await run() })
-            interruptDownload = undefined
-          }
-        }
-        const alreadyLocal = await localExerciseKeys(langs)
-        const freshDownloads = (downloads: Result<ExerciseDownloads, Error>): ExerciseDownload[] =>
-          alreadyLocal && downloads.ok
-            ? downloads.val.downloaded.filter(
-                ({ id }) => !alreadyLocal.has(ExerciseIdentifier.key(id)),
-              )
-            : []
-        await runLeg("tmc", tmcIds.length, async () => {
-          const downloads = await langs.downloadTmcExercises(
-            tmcIds,
-            downloadTemplate,
-            onDownloaded,
-            registerInterrupt,
-          )
-          fresh.push(...freshDownloads(downloads))
-          return downloads
-        })
-        await runLeg("mooc", moocIds.length, async () => {
-          const downloads = await langs.downloadMoocExercises(
-            moocIds,
-            moocCourseId,
-            onDownloaded,
-            registerInterrupt,
-            isExam,
-          )
-          const freshMooc = freshDownloads(downloads)
-          if (!downloadTemplate && !cancelled) {
-            unrestored.push(...(await restoreLatestSubmissions(langs, freshMooc)))
-          }
-          fresh.push(...freshMooc)
-          return downloads
-        })
-        if (!options.isUpdate) {
-          await recordDownloadedCopies(actionContext, fresh)
-        }
-        return finished
-      }),
-  )
+    // One backend after the other, so a cancel stops the second before it starts.
+    const finished: DownloadLeg[] = []
+    const runLeg = async (
+      backend: BackendKind,
+      count: number,
+      fetchLeg: () => Promise<Result<ExerciseDownloads, Error>>,
+    ): Promise<void> => {
+      if (count > 0 && !cancelled) {
+        finished.push({ backend, result: await fetchLeg() })
+        interruptDownload = undefined
+      }
+    }
+    const alreadyLocal = await localExerciseKeys(langs)
+    const freshDownloads = (downloads: Result<ExerciseDownloads, Error>): ExerciseDownload[] =>
+      alreadyLocal && downloads.ok
+        ? downloads.val.downloaded.filter(({ id }) => !alreadyLocal.has(ExerciseIdentifier.key(id)))
+        : []
+    await runLeg("tmc", tmcIds.length, async () => {
+      const downloads = await langs.downloadTmcExercises(
+        tmcIds,
+        downloadTemplate,
+        onDownloaded,
+        registerInterrupt,
+      )
+      fresh.push(...freshDownloads(downloads))
+      return downloads
+    })
+    await runLeg("mooc", moocIds.length, async () => {
+      const downloads = await langs.downloadMoocExercises(
+        moocIds,
+        moocCourseId,
+        onDownloaded,
+        registerInterrupt,
+        isExam,
+      )
+      const freshMooc = freshDownloads(downloads)
+      if (!downloadTemplate && !cancelled) {
+        unrestored.push(...(await restoreLatestSubmissions(langs, freshMooc)))
+      }
+      fresh.push(...freshMooc)
+      return downloads
+    })
+    if (!options.isUpdate) {
+      await recordDownloadedCopies(actionContext, fresh)
+    }
+    return finished
+  })()
   const failedLegs: Error[] = []
   const failures: ExerciseFailure[] = []
   for (const { backend, result } of legs) {
@@ -319,6 +304,12 @@ async function download(
   }
 
   const results = sortResults(exerciseIds, succeeded)
+  const verb = options.isUpdate ? "Updated" : "Downloaded"
+  run.setDoneLabel(
+    results.failed.length === 0
+      ? `${verb} ${countOf(results.successful.length, "exercise")}`
+      : `${verb} ${countOf(results.successful.length, "exercise")}, ${results.failed.length} failed`,
+  )
   // Refused for want of a login the user knows they lack, the exercises were never really tried.
   const isRefusedForLogin =
     isLoggedOut &&
@@ -354,43 +345,17 @@ async function download(
   return { ...results, failureCause: cause, warnings }
 }
 
-type DownloadTask<T> = (
-  progress: vscode.Progress<FractionProgress>,
-  token: vscode.CancellationToken,
-) => Promise<T>
-
 /**
- * Runs `task` under the progress a download of its kind shows: a cancellable notification for a
- * requested one, the Courses view's bar for one started from a screen, and only the status bar
+ * The action a download is: with a cancellable notification when requested from a command, drawn
+ * by the course home or the Courses view when started from there, and only the status bar
  * spinner for one the student did not start.
  */
-function withProgress<T>(
-  dialog: Dialog,
-  options: DownloadOptions,
-  task: DownloadTask<T>,
-): Promise<T> {
-  if (options.isUnrequested || options.progressPlace === "statusBar") {
-    return task({ report: () => {} }, new vscode.CancellationTokenSource().token)
-  }
-  return dialog.progressNotification(
-    "Downloading exercises…",
-    task,
-    options.progressPlace === "coursesView"
-      ? { location: { viewId: COURSES_VIEW_ID } }
-      : { cancellable: true, location: vscode.ProgressLocation.Notification },
-  )
-}
-
-/**
- * The background job a download is. It is long, and notified while its screen is hidden, when it
- * updates or downloads several exercises without a cancellable notification of its own.
- */
-function jobOf(
+function downloadSpec(
   actionContext: ReadyActionContext,
   exerciseIds: readonly ExerciseIdentifier[],
   courseId: CourseIdentifier | undefined,
   options: DownloadOptions,
-): JobOptions {
+): ActionSpec {
   const [only] = exerciseIds
   const what =
     only && exerciseIds.length === 1
@@ -406,17 +371,34 @@ function jobOf(
         (id) => CourseIdentifier.key(id),
       )
   const [onlyCourse] = courseIds
-  const hasOwnNotification =
-    !options.isUnrequested &&
-    options.progressPlace !== "statusBar" &&
-    options.progressPlace !== "coursesView"
+  const screen: ActionScreen =
+    onlyCourse && courseIds.length === 1
+      ? { kind: "courseHome", courseId: onlyCourse }
+      : { kind: "coursesView" }
+  const isLong = options.isUpdate === true || exerciseIds.length > 1
+  const feedback = ((): ActionFeedback => {
+    if (options.isUnrequested) {
+      return { kind: "background" }
+    }
+    switch (options.progressPlace) {
+      case undefined:
+      case "notification":
+        return { kind: "notification" }
+      case "coursesView":
+      case "statusBar":
+        return isLong ? { kind: "screen", screen } : { kind: "statusBar" }
+    }
+  })()
+  const holds = exerciseIds.map((id) => ActionKeys.exercise(id))
   return {
+    key: `${DOWNLOAD_KEY_PREFIX}${holds.join(",")}`,
+    holds,
+    operation: "downloading",
     label: `${options.isUpdate ? "Updating" : "Downloading"} ${what}`,
-    screen:
-      onlyCourse && courseIds.length === 1
-        ? { kind: "courseHome", courseId: onlyCourse }
-        : { kind: "coursesView" },
-    isLong: (options.isUpdate === true || exerciseIds.length > 1) && !hasOwnNotification,
+    feedback,
+    screen,
+    whenRunning: "reject",
+    isCancellable: !options.isUnrequested,
   }
 }
 

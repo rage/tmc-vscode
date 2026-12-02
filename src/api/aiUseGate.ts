@@ -85,9 +85,18 @@ export class AiUseGate {
     return refusal?.error
   }
 
-  /** Opens where the cause of the latest refusal can be fixed; nothing when there is none. */
-  public async showProblem(): Promise<void> {
-    await this._lastRefusal?.showProblem?.()
+  /**
+   * Opens where the cause of the latest refusal can be fixed.
+   *
+   * @returns `false` when there is no such place to open.
+   */
+  public async showProblem(): Promise<boolean> {
+    const show = this._lastRefusal?.showProblem
+    if (!show) {
+      return false
+    }
+    await show()
+    return true
   }
 }
 

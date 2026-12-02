@@ -3,13 +3,14 @@
   import { tick } from "svelte"
 
   import type {
+    ExerciseAction,
     ExerciseSection,
     ExerciseSubmissionPanel,
     FeedbackAnswer,
     SubmissionView,
     WebviewError,
   } from "../../../shared/lib"
-  import { withoutLogIn } from "../../../shared/lib"
+  import { ActionKeys, withoutLogIn } from "../../../shared/lib"
   import type { BarAction } from "../components/ActionBar.svelte"
   import ActionBar from "../components/ActionBar.svelte"
   import type { MenuAction } from "../components/ActionMenu.svelte"
@@ -27,6 +28,8 @@
   import TestResults from "../components/TestResults.svelte"
   import ToolbarButton from "../components/ToolbarButton.svelte"
   import { announce } from "../utilities/a11y.svelte"
+  import { provideCommandRunner } from "../utilities/commands.svelte"
+  import { runningActions } from "../utilities/runningActions.svelte"
   import { listenForFailures } from "../utilities/screenFailures.svelte"
   import { addMessageListener, createRequester } from "../utilities/script"
   import { restoreScroll, uiState } from "../utilities/uiState.svelte"
@@ -55,9 +58,14 @@
   )
   let feedbackError = $state<WebviewError | undefined>(undefined)
   let isKeepWaitingRequested = $state(false)
+  // Until the upload ends one way or the other: the host only stops it.
+  let isCancelRequested = $state(false)
+  // svelte-ignore state_referenced_locally -- the panel identity never changes: a new one remounts
+  const exerciseKey = ActionKeys.exercise(panel.exerciseId)
   let keepWaitingError = $state<WebviewError | undefined>(undefined)
   let isHistoryOpen = $state(false)
   let history = $state<ReturnType<typeof SubmissionHistory> | undefined>(undefined)
+  let isHistoryLoading = $state(false)
   let isGetHelpOpen = $state(false)
   // Get help stays for a student who asked for it where the result would not offer it, until
   // the result changes.
@@ -81,37 +89,88 @@
     view?.phase === "testedLocally" && !view.isLoggedOut ? undefined : view?.explanation,
   )
 
-  const isInProgress = $derived(
-    view === undefined || view.phase === "uploading" || view.phase === "grading",
-  )
+  const isInProgress = $derived(view?.phase === "uploading" || view?.phase === "grading")
   const canRetry = $derived(
     (view?.phase === "finished" || view?.phase === "failed") && !view.isExercisePassed,
   )
 
-  const runTests: BarAction = {
-    label: "Run Tests",
-    icon: "beaker",
-    onclick: () => runExerciseAction("runTests"),
+  /** The key `action` runs under, which its button shows as pending while it runs. */
+  function keyOf(action: ExerciseAction): string {
+    switch (action) {
+      case "runTests":
+        return ActionKeys.testRequest(panel.exerciseId)
+      case "submit":
+        return exerciseKey
+      case "logInToSubmit":
+        return ActionKeys.screen(panel.id, action)
+      case "openNextExercise":
+        return view?.nextExercise
+          ? ActionKeys.exerciseFolder(view.nextExercise.id)
+          : ActionKeys.screen(panel.id, action)
+      case "openExercise":
+        return ActionKeys.exerciseFolder(panel.exerciseId)
+    }
   }
-  const logInToSubmit: BarAction = {
-    label: "Log In to Submit",
-    icon: "sign-in",
-    onclick: () => runExerciseAction("logInToSubmit"),
+
+  /** Whether `action` runs: under its own key, or as what runs on the exercise's files. */
+  function isRunning(action: ExerciseAction): boolean {
+    const operation = runningActions.get(exerciseKey)?.operation
+    switch (action) {
+      case "runTests":
+        return operation === "testing" || runningActions.isPending(keyOf(action))
+      case "submit":
+        // Clicked and not yet taken up, or submitting however it was started.
+        return (
+          runningActions.isPending(exerciseKey) &&
+          (operation === undefined || operation === "submitting")
+        )
+      case "logInToSubmit":
+      case "openNextExercise":
+      case "openExercise":
+        return runningActions.isPending(keyOf(action))
+    }
   }
+
+  const EXERCISE_ACTIONS: ExerciseAction[] = [
+    "runTests",
+    "submit",
+    "logInToSubmit",
+    "openNextExercise",
+    "openExercise",
+  ]
+  // At most one at a time from this panel: each of them reads or writes the exercise.
+  const runningAction = $derived(EXERCISE_ACTIONS.find((action) => isRunning(action)))
+
+  /** A bar button that runs `action`, shown as working while it runs and held while another does. */
+  function exerciseActionButton(action: ExerciseAction, label: string, icon?: string): BarAction {
+    const isPending = runningAction === action
+    const runningLabel = isPending ? runningActions.labelOf(keyOf(action), exerciseKey) : undefined
+    return {
+      key: action,
+      // e.g. "Checking hello before submitting…"
+      label: runningLabel ? `${runningLabel}…` : label,
+      icon,
+      pending: isPending,
+      disabled: runningAction !== undefined && !isPending,
+      onclick: () => runExerciseAction(action),
+    }
+  }
+  const runTests: BarAction = $derived(exerciseActionButton("runTests", "Run Tests", "beaker"))
+  const logInToSubmit: BarAction = $derived(
+    exerciseActionButton("logInToSubmit", "Log In to Submit", "sign-in"),
+  )
   const submitAgain: BarAction = $derived(
     view?.isLoggedOut
       ? logInToSubmit
-      : { label: "Submit Again", icon: "cloud-upload", onclick: () => runExerciseAction("submit") },
+      : exerciseActionButton("submit", "Submit Again", "cloud-upload"),
   )
   const submit: BarAction = $derived(
     view?.isLoggedOut ? logInToSubmit : { ...submitAgain, label: "Submit" },
   )
 
-  const openExercise: BarAction = {
-    label: "Open Exercise",
-    icon: "go-to-file",
-    onclick: () => runExerciseAction("openExercise"),
-  }
+  const openExercise: BarAction = $derived(
+    exerciseActionButton("openExercise", "Open Exercise", "go-to-file"),
+  )
   const exerciseStateNote = $derived(
     view?.exerciseState === "notOnDisk"
       ? "This exercise is no longer on this computer. Open it to download it again."
@@ -140,29 +199,39 @@
   const shownError = $derived(
     view?.error && view.isLoggedOut ? withoutLogIn(view.error) : view?.error,
   )
+  // svelte-ignore state_referenced_locally -- the panel identity never changes: a new one remounts
+  const commands = provideCommandRunner(panel)
   const remedies = $derived(
     (shownError?.actions ?? []).map(({ label, command }): BarAction => ({
       label,
-      onclick: () => vscode.postMessage({ type: "runCommand", command }),
+      pending: commands.isPending(command),
+      onclick: () => commands.run(command),
     })),
   )
 
   /** The state's one suggested next step and its alternative; the rest is in `menuActions`. */
   const barActions = $derived.by((): ComponentProps<typeof ActionBar> => {
+    if (view === undefined) {
+      const running = runningActions.get(exerciseKey)
+      return running
+        ? { primary: { label: `${running.label}…`, pending: true, onclick: () => {} } }
+        : {}
+    }
     if (isInProgress) {
       const runInBackground: BarAction = { label: "Run in Background", onclick: closePanel }
       const cancel: BarAction = {
-        label: "Cancel",
-        onclick: () => void vscode.postMessage({ type: "cancelSubmission", sourcePanel }),
+        key: "cancel",
+        label: isCancelRequested ? "Cancelling…" : "Cancel",
+        pending: isCancelRequested,
+        onclick: cancelUpload,
       }
-      return {
-        secondary: view?.phase === "uploading" ? [cancel, runInBackground] : [runInBackground],
-      }
+      const canCancel = runningActions.get(exerciseKey)?.isCancellable === true
+      return { secondary: canCancel ? [cancel, runInBackground] : [runInBackground] }
     }
     const [remedy] = remedies
     if (view?.canKeepWaiting) {
       return {
-        primary: { label: "Keep Waiting", disabled: isKeepWaitingRequested, onclick: keepWaiting },
+        primary: { label: "Keep Waiting", pending: isKeepWaitingRequested, onclick: keepWaiting },
         secondary: remedy ? [remedy] : [],
       }
     }
@@ -172,7 +241,7 @@
       // A failing submission after the pass: the student may want to fix what they broke.
       const isThisOneFailed = view.tone !== "passed" && !view.exerciseState
       return {
-        primary: { label: `Next: ${next}`, onclick: () => runExerciseAction("openNextExercise") },
+        primary: exerciseActionButton("openNextExercise", `Next: ${next}`),
         secondary: isThisOneFailed
           ? view.submitRefusal
             ? [runTests]
@@ -273,6 +342,9 @@
     }
     const previous = view
     view = message.view
+    if (previous?.phase !== view.phase) {
+      isCancelRequested = false
+    }
     // Help asked for on a result that did not pass stays with it, not with the next one.
     if (previous?.canPaste && !view.canPaste) {
       isGetHelpRequested.current = false
@@ -299,10 +371,22 @@
   function closePanel() {
     vscode.postMessage({ type: "closeSidePanel" })
   }
-  function runExerciseAction(
-    action: "runTests" | "submit" | "logInToSubmit" | "openNextExercise" | "openExercise",
-  ) {
-    vscode.postMessage({ type: "exerciseAction", sourcePanel, action })
+  function runExerciseAction(action: ExerciseAction) {
+    if (runningAction !== undefined) {
+      return
+    }
+    runningActions.start(keyOf(action), (actionId) => ({
+      type: "exerciseAction",
+      sourcePanel,
+      actionId,
+      action,
+    }))
+  }
+  function cancelUpload() {
+    if (!isCancelRequested) {
+      isCancelRequested = true
+      runningActions.cancel(exerciseKey)
+    }
   }
   function showInBrowser(url: string) {
     vscode.postMessage({ type: "openLinkInBrowser", url })
@@ -323,7 +407,11 @@
     }
   }
   async function keepWaiting() {
+    if (isKeepWaitingRequested) {
+      return
+    }
     isKeepWaitingRequested = true
+    runningActions.watch(exerciseKey)
     keepWaitingError = undefined
     const outcome = await request("keepWaitingForGrading", { sourcePanel })
     isKeepWaitingRequested = false
@@ -338,11 +426,10 @@
   async function sendFeedback(answers: FeedbackAnswer[]) {
     isFeedbackSending = true
     feedbackError = undefined
+    runningActions.watch(ActionKeys.screen(panel.id, "feedback"))
     const outcome = await request("sendFeedback", { sourcePanel, answers })
     isFeedbackSending = false
-    if (outcome.ok) {
-      announce("Feedback sent")
-    } else {
+    if (!outcome.ok) {
       feedbackError = outcome.error
     }
   }
@@ -360,10 +447,10 @@
   {/snippet}
 </PanelHeader>
 
-<StatusBanner tone={view?.tone ?? "progress"} title={view?.headline ?? "Preparing the submission…"}>
-  {#if isInProgress}
+<StatusBanner tone={view?.tone ?? "progress"} title={view?.headline ?? "Loading…"}>
+  {#if isInProgress || view === undefined}
     <vscode-progress-bar
-      aria-label="Processing submission"
+      aria-label={view ? "Processing submission" : "Loading"}
       indeterminate={view?.progressFraction === undefined}
       value={(view?.progressFraction ?? 0) * 100}
     ></vscode-progress-bar>
@@ -484,11 +571,18 @@
             <ToolbarButton
               icon="refresh"
               label="Refresh History"
+              pending={isHistoryLoading}
+              pendingLabel="Refreshing History…"
               onclick={() => void history?.load()}
             />
           {/snippet}
           {#if isHistoryOpen}
-            <SubmissionHistory bind:this={history} {sourcePanel} {restoreRefusal} />
+            <SubmissionHistory
+              bind:this={history}
+              bind:isLoading={isHistoryLoading}
+              {sourcePanel}
+              {restoreRefusal}
+            />
           {/if}
         </Disclosure>
       {/if}

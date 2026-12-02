@@ -7,7 +7,7 @@ import { toError } from "../../shared/lib"
 import { AiUseRefusedError, BottleneckError, presentationFor } from "../errors"
 import { Logger } from "../utilities"
 import type Dialog from "./dialog"
-import type { FractionProgress, NotificationButton, ProgressLocation } from "./dialog"
+import type { NotificationButton } from "./dialog"
 
 /**
  * The screen an operation started from, showing its failure in place of a notification.
@@ -47,10 +47,6 @@ export interface OperationOptions {
    * its work) is only logged. Other failures still show.
    */
   isBackground?: boolean
-  /** Runs `body` under a progress notification with this message. */
-  progress?: string
-  /** Shows {@link progress} there instead of in a notification. */
-  progressLocation?: ProgressLocation
 }
 
 /** A failure an operation carried on past, shown as an error notification led by `headline`. */
@@ -123,25 +119,17 @@ export function failure(headline: string, cause?: Error): Err<Error> {
  *
  * Resolves to what `body` resolved to; a throw becomes an `Err`. Never rejects or waits on the
  * notification it shows. Success is the caller's to announce, but {@link Warned} warnings are
- * shown here. A busy rejection (`BottleneckError`) shows as information, not an error.
- *
- * @param body The operation. `report` feeds the progress bar when `options.progress` is set,
- * and does nothing otherwise.
+ * shown here. A busy rejection (`BottleneckError`) shows as information, not an error. What
+ * shows that the operation runs is the action registry's: see `runAction`.
  */
 export async function withOperation<T>(
   dialog: Dialog,
   options: OperationOptions,
-  body: (report: (progress: FractionProgress) => void) => Promise<Result<T, Error>>,
+  body: () => Promise<Result<T, Error>>,
 ): Promise<Result<T, Error>> {
   let result: Result<T, Error>
   try {
-    result = options.progress
-      ? await dialog.progressNotification(
-          options.progress,
-          (progress) => body((fraction) => progress.report(fraction)),
-          options.progressLocation ? { location: options.progressLocation } : undefined,
-        )
-      : await body(() => {})
+    result = await body()
   } catch (thrown) {
     result = Err(toError(thrown))
   }

@@ -204,12 +204,14 @@ suite("the course home's exercise actions", function () {
   })
 })
 
-const install = (extensionId: string): Promise<void> =>
-  courseDetailsHandlers.installLanguageExtension.handle({
-    type: "installLanguageExtension",
-    sourcePanel: SOURCE,
-    extensionId,
-  })
+async function install(extensionId: string): Promise<PanelHost> {
+  const shownHost = host()
+  await courseDetailsHandlers.installLanguageExtension.handle(
+    { type: "installLanguageExtension", sourcePanel: SOURCE, actionId: 1, extensionId },
+    { host: shownHost, actionContext: context() },
+  )
+  return shownHost
+}
 
 suite("the course home's course actions", function () {
   beforeEach(function () {
@@ -355,5 +357,32 @@ suite("the course home's course actions", function () {
     expect(executeCommand.mock.calls).toEqual([
       ["workbench.extensions.installExtension", "ms-python.python"],
     ])
+  })
+
+  test("an install that fails says so in the screen", async function () {
+    const executeCommand = vi
+      .spyOn(vscode.commands, "executeCommand")
+      .mockRejectedValue(new Error("offline"))
+    onTestFinished(() => executeCommand.mockRestore())
+
+    const shownHost = await install("ms-python.python")
+
+    expect(shownHost.post).toHaveBeenCalledExactlyOnceWith({
+      type: "operationFailed",
+      target: SOURCE,
+      failure: expect.objectContaining({
+        title: "Failed to install the Python extension.",
+        error: expect.objectContaining({ message: "Offline." }),
+      }),
+    })
+  })
+
+  test("Open Course Workspace opens the shown course's workspace", async function () {
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    onTestFinished(() => executeCommand.mockRestore())
+
+    await courseAction(context(), "openCourseWorkspace")
+
+    expect(executeCommand).toHaveBeenCalledExactlyOnceWith("tmc.openCourseWorkspace", COURSE)
   })
 })

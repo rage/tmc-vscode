@@ -1,8 +1,9 @@
 import * as vscode from "vscode"
 
+import { ActionKeys } from "../../shared/lib"
 import { wipeExtensionData } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
-import { withOperation } from "../api/withOperation"
+import { runAction } from "../ui/actionRegistry"
 import { Logger } from "../utilities"
 
 export async function wipe(
@@ -48,10 +49,17 @@ Please close the workspace and any related files before running this command aga
   // Change to Explorer view to avoid instant restart
   await vscode.commands.executeCommand("workbench.files.action.focusFilesExplorer")
 
-  const wipeResult = await withOperation(
+  const wipeResult = await runAction(
     dialog,
-    { failure: "Failed to wipe extension data.", progress: "Removing extension data…" },
-    (report) => wipeExtensionData(actionContext, projectsDirectory, report),
+    {
+      key: ActionKeys.global("wipe"),
+      label: "Removing extension data",
+      feedback: { kind: "notification" },
+      whenRunning: "join",
+      failure: { failure: "Failed to wipe extension data." },
+    },
+    (run) =>
+      wipeExtensionData(actionContext, projectsDirectory, ({ fraction }) => run.report(fraction)),
   )
   if (wipeResult.err) {
     return

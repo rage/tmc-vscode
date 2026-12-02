@@ -27,7 +27,7 @@ import {
 import { testedLocallyView } from "../../panels/submissionView"
 import { CheckstyleDiagnostics } from "../../testing/checkstyleDiagnostics"
 import { ExerciseTestController } from "../../testing/exerciseTestController"
-import { exerciseOperations } from "../../ui/exerciseOperations"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { submissionViews } from "../../ui/submissionViews"
 import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
 import { idOfTmcExercise } from "../fixtures/identifiers"
@@ -490,14 +490,14 @@ suite("ExerciseTestController", function () {
     const exercise = exerciseAt(s)
     let during: unknown
     s.runTests.mockImplementation(() => {
-      during = exerciseOperations.current(idOfTmcExercise(1))
+      during = actionRegistry.operationOn(idOfTmcExercise(1))
       return { process: Promise.resolve(Ok(passingRun)), interrupt: vi.fn() }
     })
 
     await s.controller.runExercise(exercise)
 
     expect(during).toBe("testing")
-    expect(exerciseOperations.current(idOfTmcExercise(1))).toBeUndefined()
+    expect(actionRegistry.operationOn(idOfTmcExercise(1))).toBeUndefined()
   })
 
   test("running one test runs its whole exercise once", async function () {

@@ -14,13 +14,14 @@ function document(uri: vscode.Uri, languageId = "python"): vscode.TextDocument {
 
 suite("LanguageExtensionOffer", function () {
   let notification: ReturnType<typeof vi.fn>
+  let reportError: ReturnType<typeof vi.fn>
   let installed: string[]
   let globalState: vscode.Memento
   let offer: LanguageExtensionOffer
 
   function createOffer(openDocuments: vscode.TextDocument[] = []): LanguageExtensionOffer {
     return new LanguageExtensionOffer(
-      { notification } as unknown as Pick<Dialog, "notification">,
+      { notification, reportError, noteSessionLost: () => false } as unknown as Dialog,
       {
         getExerciseContaining: (uri: vscode.Uri) =>
           uri.path.startsWith("/tmc/projects/") ? { uri } : undefined,
@@ -33,6 +34,7 @@ suite("LanguageExtensionOffer", function () {
 
   beforeEach(function () {
     notification = vi.fn(async () => {})
+    reportError = vi.fn(async () => {})
     installed = []
     vi.mocked(vscode.extensions.getExtension).mockImplementation(((id: string) =>
       installed.includes(id) ? { id } : undefined) as typeof vscode.extensions.getExtension)
@@ -103,6 +105,24 @@ suite("LanguageExtensionOffer", function () {
     expect(executeCommand).toHaveBeenCalledWith(
       "workbench.extensions.installExtension",
       "ms-python.python",
+    )
+  })
+
+  test("Install says so when the install fails", async function () {
+    const executeCommand = vi
+      .spyOn(vscode.commands, "executeCommand")
+      .mockRejectedValue(new Error("offline"))
+    onTestFinished(() => executeCommand.mockRestore())
+    await offer.consider(document(EXERCISE_FILE))
+
+    const [, [, install]] = notification.mock.calls[0] as [string, [string, () => void]]
+    install()
+
+    await vi.waitFor(() =>
+      expect(reportError).toHaveBeenCalledWith(
+        "Failed to install the Python extension.",
+        expect.objectContaining({ message: "offline" }),
+      ),
     )
   })
 })

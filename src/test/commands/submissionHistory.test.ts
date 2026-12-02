@@ -18,13 +18,13 @@ import { ExerciseStatus } from "../../api/workspaceManager"
 import { downloadOldSubmission } from "../../commands/downloadOldSubmission"
 import type { UserData } from "../../config/userdata"
 import { restoreSubmission } from "../../panels/restoreSubmission"
-import { exerciseOperations } from "../../ui/exerciseOperations"
 import { submissionViews } from "../../ui/submissionViews"
 import { revertExerciseDocuments, saveExerciseDocuments } from "../../window/exerciseDocuments"
 import { moocCourseData, moocCourseExercise } from "../fixtures/courses"
 import { idOfMoocCourse, idOfMoocExercise, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
+import { holdExercise } from "../support/actions"
 
 vi.mock("../../window/exerciseDocuments", () => ({
   revertExerciseDocuments: vi.fn(async () => {}),
@@ -383,9 +383,7 @@ suite("Restoring a submission from the History", function () {
   test("refuses to restore while a submission of the same exercise is in flight", async function () {
     const context = actionContext({ answer: "Back Up and Restore" })
     const submission = await firstListed(context)
-    const inFlight = exerciseOperations
-      .claim([idOfMoocExercise("mooc-ex-uuid")], "submitting")
-      .unwrap()
+    const inFlight = holdExercise(idOfMoocExercise("mooc-ex-uuid"), "submitting")
     try {
       const restored = await restoreSubmission(context, moocExercise, submission)
       expect(restored.val).toEqual(
@@ -394,7 +392,7 @@ suite("Restoring a submission from the History", function () {
         }),
       )
     } finally {
-      inFlight.releaseAll()
+      await inFlight.finish()
     }
     expect(restoreInLangs).not.toHaveBeenCalled()
   })

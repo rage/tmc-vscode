@@ -17,6 +17,11 @@ if (typeof vscode.FileDecoration !== "function") {
   }
 }
 
+// jest-mock-vscode ships no `env`; a local window has no `remoteName`.
+if (vscode.env === undefined) {
+  vscode.env = {}
+}
+
 if (vscode.QuickPickItemKind === undefined) {
   vscode.QuickPickItemKind = { Separator: -1, Default: 0 }
 }

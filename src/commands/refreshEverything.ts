@@ -1,23 +1,24 @@
 import type { Result } from "ts-results"
 import { Err, Ok } from "ts-results"
 
-import { CourseIdentifier, LocalCourseData } from "../../shared/lib"
+import { ActionKeys, isRefreshKey, LocalCourseData } from "../../shared/lib"
 import type { AiPolicyChange, CourseUpdateOptions } from "../actions"
 import { checkForCourseUpdates } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import type { OperationWarning } from "../api/withOperation"
-import { reportFailureIn, reportWarnings, withOperation } from "../api/withOperation"
-import { BottleneckError } from "../errors"
-import { backgroundJobs } from "../ui/backgroundJobs"
+import { reportFailureIn, reportWarnings } from "../api/withOperation"
+import type { ActionRun, ActionSpec } from "../ui/actionRegistry"
+import { runAction } from "../ui/actionRegistry"
 import { recentPolicyChanges } from "../ui/recentPolicyChanges"
 import { shownCourseHome } from "../ui/shownCourseHome"
 import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
-import { Logger } from "../utilities"
 import { offerNewExercises } from "./offerNewExercises"
 import { showCourseHomeButton } from "./showCourseHome"
 import { updateExercises } from "./updateExercises"
 
 const REFRESH_FAILED = "Failed to check for course updates."
+
+const REFRESH_BUSY = "A refresh is already in progress."
 
 /** How a refresh runs; see {@link refreshEverything}. */
 type RefreshOptions = {
@@ -31,10 +32,8 @@ type RefreshOptions = {
  * The extension's one background refresh: course data first, then the exercise
  * update check.
  *
- * Activation, the maintenance poll, the Courses view's refresh button and the tail
- * of each submit all want this, and two passes overlapping would interleave
- * writes to `UserData` and prompt twice about the same exercises. A call made while
- * another is running comes back as a `BottleneckError`, unless it asks to be queued.
+ * Activation, the maintenance poll and the tail of each submit all want this. A call made while
+ * another refresh runs comes back as a `BottleneckError`, unless it asks to be queued.
  *
  * @param courseId Refresh only that course's data; the exercise update check
  * always covers every course.
@@ -43,8 +42,8 @@ type RefreshOptions = {
  * that check quietly either way: its own failure is the one report, and stale course
  * data cannot vouch for "All exercises are up to date." A refresh that is not silent
  * bypasses the CLI's cached update check.
- * @param isQueuedWhenBusy While another refresh runs, runs this one silently once that one
- * ends, and returns `Ok` at once. Calls queued meanwhile run together, as one refresh.
+ * @param isQueuedWhenBusy While another refresh runs, runs this one once that one ends. Calls
+ * queued meanwhile for the same course run together, as one refresh.
  * @param offersNewExercises `false` keeps the new exercises found for a later refresh to
  * act on, e.g. while a submission's result is what the student is reading.
  * @param isPromptless Offers neither new exercises nor exercise updates, for a window that
@@ -54,101 +53,69 @@ export async function refreshEverything(
   actionContext: ReadyActionContext,
   options: RefreshOptions,
 ): Promise<Result<void, Error>> {
-  return withOperation(
+  const course = options.courseId && actionContext.startup.userData.getCourse(options.courseId)
+  const whenRunning = options.isQueuedWhenBusy ? "queue" : "reject"
+  const spec: ActionSpec = course?.ok
+    ? {
+        key: ActionKeys.course(LocalCourseData.getCourseId(course.val), "backgroundRefresh"),
+        label: `Refreshing ${LocalCourseData.getCourseTitle(course.val)}`,
+        feedback: { kind: "background" },
+        screen: { kind: "courseHome", courseId: LocalCourseData.getCourseId(course.val) },
+        whenRunning,
+        conflictsWith: isRefreshKey,
+        busyMessage: REFRESH_BUSY,
+      }
+    : {
+        key: ActionKeys.global("backgroundRefresh"),
+        label: "Refreshing courses",
+        feedback: { kind: "background" },
+        screen: { kind: "coursesView" },
+        whenRunning,
+        conflictsWith: isRefreshKey,
+        busyMessage: REFRESH_BUSY,
+      }
+  return runAction(
     actionContext.dialog,
-    { failure: REFRESH_FAILED, silent: options.silent },
-    () => refresh(actionContext, options),
+    { ...spec, failure: { failure: REFRESH_FAILED, silent: options.silent } },
+    (run) => runRefresh(actionContext, options, run),
   )
 }
 
 /**
- * {@link refreshEverything} for the Courses view's refresh button: loud, with each finished
- * course advancing the view's progress bar. One already running is waited for, not refused.
+ * {@link refreshEverything} for the Courses view's refresh button: loud, with each finished course
+ * advancing the view's progress bar. A refresh the student did not ask for is waited for first;
+ * clicks made meanwhile share this refresh.
  */
 export async function refreshCourses(actionContext: ReadyActionContext): Promise<void> {
-  // A refresh queued behind the running one starts as it ends, so wait until none runs.
-  for (let busy = running; busy; busy = running) {
-    await busy
-  }
-  await withOperation(
+  await runAction(
     actionContext.dialog,
     {
-      failure: REFRESH_FAILED,
-      progress: "Fetching course updates…",
-      progressLocation: { viewId: COURSES_VIEW_ID },
+      key: ActionKeys.global("refresh"),
+      label: "Fetching course updates",
+      feedback: { kind: "view", viewId: COURSES_VIEW_ID },
+      screen: { kind: "coursesView" },
+      whenRunning: "join",
+      conflictsWith: isRefreshKey,
+      waitingLabel: () => "Fetching course updates once the running refresh ends",
+      doneLabel: "Courses refreshed",
+      failure: { failure: REFRESH_FAILED },
     },
-    (report) =>
-      refresh(actionContext, {
-        silent: false,
-        onProgress: (done, total) => report({ fraction: total === 0 ? 1 : done / total }),
-      }),
+    (run) => runRefresh(actionContext, { silent: false }, run),
   )
-}
-
-/** The refresh in progress; settles, never rejecting, once it ends. */
-let running: Promise<unknown> | undefined
-
-/** The refresh to run once the one in progress ends; no `courseId` means every course. */
-let queued: { courseId?: CourseIdentifier | undefined; offersNewExercises: boolean } | undefined
-
-function refresh(
-  actionContext: ReadyActionContext,
-  options: RefreshOptions,
-): Promise<Result<void, Error>> {
-  const { courseId, isQueuedWhenBusy } = options
-  const offersNewExercises = (options.offersNewExercises ?? true) && !options.isPromptless
-  if (running) {
-    if (isQueuedWhenBusy) {
-      const isSameCourse =
-        queued === undefined ||
-        (queued.courseId !== undefined &&
-          courseId !== undefined &&
-          CourseIdentifier.equals(queued.courseId, courseId))
-      queued = {
-        courseId: isSameCourse ? courseId : undefined,
-        offersNewExercises: offersNewExercises || (queued?.offersNewExercises ?? false),
-      }
-      return Promise.resolve(Ok.EMPTY)
-    }
-    Logger.info("Rejected a refresh, one is already in flight")
-    return Promise.resolve(Err(new BottleneckError("A refresh is already in progress.")))
-  }
-  const result = runRefresh(actionContext, { ...options, offersNewExercises })
-  running = result.catch(() => undefined)
-  return result.finally(() => {
-    running = undefined
-    const next = queued
-    queued = undefined
-    if (next) {
-      void refreshEverything(actionContext, {
-        silent: true,
-        isQueuedWhenBusy: true,
-        ...next,
-      }).catch((e) => Logger.error("Queued refresh failed", e))
-    }
-  })
 }
 
 async function runRefresh(
   actionContext: ReadyActionContext,
   options: RefreshOptions,
+  run: ActionRun,
 ): Promise<Result<void, Error>> {
-  const { silent, courseId, onProgress, offersNewExercises, isPromptless } = options
-  const course = courseId && actionContext.startup.userData.getCourse(courseId)
-  const refreshed = await backgroundJobs.run(
-    course?.ok
-      ? {
-          label: `Refreshing ${LocalCourseData.getCourseTitle(course.val)}`,
-          screen: { kind: "courseHome", courseId: LocalCourseData.getCourseId(course.val) },
-        }
-      : { label: "Refreshing courses", screen: { kind: "coursesView" } },
-    () =>
-      checkForCourseUpdates(actionContext, {
-        courseId,
-        onProgress,
-        skipsRecentlyLostCourses: options.skipsRecentlyLostCourses,
-      }),
-  )
+  const { silent, courseId, isPromptless } = options
+  const offersNewExercises = (options.offersNewExercises ?? true) && !isPromptless
+  const refreshed = await checkForCourseUpdates(actionContext, {
+    courseId,
+    onProgress: (done, total) => run.report(total === 0 ? 1 : done / total),
+    skipsRecentlyLostCourses: options.skipsRecentlyLostCourses,
+  })
   if (refreshed.ok) {
     reportRefreshWarnings(actionContext, refreshed.val.warnings)
     announceAiPolicyChanges(actionContext, refreshed.val.aiPolicyChanges)

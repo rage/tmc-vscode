@@ -18,10 +18,12 @@
     sourcePanel: TargetPanel<ExerciseSubmissionPanel>
     /** Why nothing can be restored now, as a sentence; restoring is offered when absent. */
     restoreRefusal?: string | undefined
+    /** Whether a listing is under way, for a refresh control outside this component. */
+    isLoading?: boolean
   }
 
   /** The body of the History section: an exercise's earlier submissions, to restore one. */
-  let { sourcePanel, restoreRefusal }: Props = $props()
+  let { sourcePanel, restoreRefusal, isLoading = $bindable(false) }: Props = $props()
 
   const request = createRequester()
 
@@ -53,16 +55,17 @@
     }
   })
 
-  let isLoading = false
-
-  /** Lists the submissions again, e.g. for a refresh control outside this component. */
+  /**
+   * Lists the submissions again, e.g. for a refresh control outside this component. The list
+   * shown stays until the new one replaces it.
+   */
   export async function load() {
     if (isLoading) {
       return
     }
     isLoading = true
     loadError = undefined
-    entries = undefined
+    announce("Loading submissions")
     const outcome = await request("requestSubmissionHistory", { sourcePanel })
     isLoading = false
     if (outcome.ok) {
@@ -186,8 +189,9 @@
       <Button secondary onclick={load}>Try Again</Button>
     {/snippet}
   </ErrorNotice>
-{:else if entries === undefined}
-  <Spinner label="Loading submissions…" />
+{/if}
+{#if entries === undefined}
+  {#if !loadError}<Spinner label="Loading submissions…" isAnnounced={false} />{/if}
 {:else if entries.length === 0}
   <p>No earlier submissions yet.</p>
 {:else if graded.length === 0 || ungraded.length === 0}

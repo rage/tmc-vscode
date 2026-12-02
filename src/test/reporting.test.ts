@@ -33,6 +33,7 @@ import { moocCourseData, moocCourseExercise } from "./fixtures/courses"
 import { idOfMoocCourse, idOfMoocExercise } from "./fixtures/identifiers"
 import { createMockActionContext } from "./mocks/actionContext"
 import { createMockContext } from "./mocks/vscode"
+import { commandTableFor } from "./support/commandTable"
 import { autoMock } from "./support/mock"
 import { createFakeWebviewPanel } from "./support/webviewPanel"
 
@@ -205,11 +206,14 @@ async function harness(
   const extensionContext = new Proxy(createMockContext(), {
     get: (target, prop) => (prop === "subscriptions" ? subscriptions : Reflect.get(target, prop)),
   })
+  const table = commandTableFor(extensionContext, dialog)
   registerCommands(
+    table,
     extensionContext,
     actionContext,
     registerTesting(extensionContext, actionContext),
   )
+  table.markActivated()
   registerCommand.mockRestore()
   // The panel runs a command through VS Code, which dispatches to the registered handler.
   vi.mocked(vscode.commands.executeCommand).mockImplementation(async (id, ...args) =>
@@ -620,7 +624,7 @@ suite("reported once: course administration", function () {
   })
 
   test("a course workspace that fails to open is one notification", async function () {
-    const { post, shown } = await harness({
+    const { post, shown, shownPanel } = await harness({
       workspaceManager: {
         prepareWorkspaceFileToOpen: async () => {
           throw offline()
@@ -628,7 +632,12 @@ suite("reported once: course administration", function () {
       },
     })
 
-    await post({ type: "openCourseWorkspace", courseId: COURSE_ID })
+    await post({
+      type: "courseAction",
+      sourcePanel: shownPanel(),
+      actionId: 1,
+      action: "openCourseWorkspace",
+    })
 
     expect(shown).toEqual(["error: Failed to open the course workspace."])
   })

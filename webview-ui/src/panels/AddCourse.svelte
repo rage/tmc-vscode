@@ -65,13 +65,36 @@
       : undefined,
   )
 
-  /** @param isQuiet Keeps the current list on screen while the new one loads. */
+  // Each load's number, so only the latest one's answer is shown, however the replies interleave.
+  let moocLoads = 0
+  let organizationLoads = 0
+  let organizationCourseLoads = 0
+  let isMoocReloading = $state(false)
+  // Why a reload that kept the list on screen failed.
+  let moocReloadError = $state<WebviewError | undefined>(undefined)
+
+  /** @param isQuiet Keeps the current list on screen while the new one loads, and if it fails. */
   async function loadMooc(isQuiet = false) {
-    if (!isQuiet) {
+    const load = ++moocLoads
+    moocReloadError = undefined
+    const isListKept = isQuiet && mooc.state === "loaded"
+    if (isListKept) {
+      isMoocReloading = true
+    } else {
       mooc = { state: "loading" }
     }
     const outcome = await request("requestMoocCatalog", { sourcePanel })
-    mooc = outcome.ok ? { state: "loaded", value: outcome.value } : failed(outcome.error)
+    if (load !== moocLoads) {
+      return
+    }
+    isMoocReloading = false
+    if (outcome.ok) {
+      mooc = { state: "loaded", value: outcome.value }
+    } else if (isListKept) {
+      moocReloadError = outcome.error
+    } else {
+      mooc = failed(outcome.error)
+    }
   }
 
   // A student sent to enroll on the website comes back to this screen expecting the course.
@@ -95,8 +118,12 @@
   }
 
   async function loadOrganizations() {
+    const load = ++organizationLoads
     organizations = { state: "loading" }
     const outcome = await request("requestTmcOrganizations", { sourcePanel })
+    if (load !== organizationLoads) {
+      return
+    }
     organizations = outcome.ok ? { state: "loaded", value: outcome.value } : failed(outcome.error)
     if (browsedOrganization) {
       void loadOrganizationCourses(browsedOrganization.slug)
@@ -106,9 +133,10 @@
   }
 
   async function loadOrganizationCourses(organizationSlug: string) {
+    const load = ++organizationCourseLoads
     organizationCourses = { state: "loading" }
     const outcome = await request("requestTmcCourses", { sourcePanel, organizationSlug })
-    if (browsed.current === organizationSlug) {
+    if (load === organizationCourseLoads && browsed.current === organizationSlug) {
       organizationCourses = outcome.ok
         ? { state: "loaded", value: outcome.value }
         : failed(outcome.error)
@@ -235,7 +263,13 @@
 {/snippet}
 
 {#snippet toolbar()}
-  <ToolbarButton icon="refresh" label="Refresh" onclick={refresh} />
+  <ToolbarButton
+    icon="refresh"
+    label="Refresh"
+    pending={isMoocReloading || mooc.state === "loading" || organizations.state === "loading"}
+    pendingLabel="Refreshing…"
+    onclick={refresh}
+  />
   {#if isMoocListed}
     <ActionMenu actions={[{ label: `Find a Course on ${MOOC}`, onselect: findCourse }]} />
   {/if}
@@ -343,6 +377,15 @@
           {@render noMatches()}
         {:else}
           {@render courseList(shownMoocCourses, `${MOOC} courses`)}
+        {/if}
+        {#if moocReloadError}
+          <ErrorNotice
+            kind="warning"
+            error={moocReloadError}
+            title="Could not check for new {MOOC} courses"
+            ondismiss={() => (moocReloadError = undefined)}
+            dismissLabel="Dismiss this warning"
+          />
         {/if}
         {#if mooc.state === "loaded" && mooc.value.kind === "listed" && mooc.value.items.length > 0}
           <p class="muted">

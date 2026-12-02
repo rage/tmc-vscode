@@ -23,6 +23,7 @@ import { moocCourseExercise } from "../fixtures/courses"
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
+import { runningLabels } from "../support/actions"
 import { restrictedTrustGate } from "../support/trustGate"
 
 vi.mock("../../actions", () => ({
@@ -78,7 +79,10 @@ suite("Submit exercise command", function () {
 
     const result = await submitExercise(context, uri)
 
-    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(context, exercise, READY)
+    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(context, exercise, {
+      checked: READY,
+      run: expect.anything(),
+    })
     expect(actions.checkCanSubmit).toHaveBeenCalledOnce()
     expect(result.ok).toBe(true)
   })
@@ -101,11 +105,38 @@ suite("Submit exercise command", function () {
     const lastTry = contextWith(exercise, 1)
     await submitExercise(lastTry, uri)
     // The answer took the student a while, so the submit checks again.
-    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(lastTry, exercise, undefined)
+    expect(actions.checkCanSubmit).toHaveBeenCalledTimes(2)
+    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(lastTry, exercise, {
+      checked: READY,
+      run: expect.anything(),
+    })
 
     const moreLeft = contextWith(exercise, 2)
     await submitExercise(moreLeft, uri)
     expect(moreLeft.dialog.confirm).not.toHaveBeenCalled()
+  })
+
+  test("shows the checks as a job, and refuses a second click while they run", async function () {
+    const checks = Promise.withResolvers<void>()
+    vi.mocked(actions.checkCanSubmit).mockImplementationOnce(async () => {
+      await checks.promise
+      return Ok(READY)
+    })
+    const context = contextWith(exercise)
+
+    const first = submitExercise(context, uri)
+    await vi.waitFor(() => expect(actions.checkCanSubmit).toHaveBeenCalledOnce())
+    expect(runningLabels()).toEqual(["Checking ex-1 before submitting"])
+    const second = await submitExercise(context, uri)
+    checks.resolve()
+    await first
+
+    expect(second.err).toBe(true)
+    expect(actions.checkCanSubmit).toHaveBeenCalledOnce()
+    expect(context.dialog.notification).toHaveBeenCalledExactlyOnceWith(
+      "A submission for this exercise is already in progress.",
+    )
+    expect(actions.submitExercise).toHaveBeenCalledOnce()
   })
 
   test("refuses for AI assistance before asking about the last try", async function () {

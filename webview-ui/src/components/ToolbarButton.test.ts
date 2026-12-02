@@ -25,4 +25,25 @@ suite("ToolbarButton component", () => {
     await fireEvent.click((await withinShadowRoot(host)).getByRole("button"))
     expect(onclick).toHaveBeenCalledOnce()
   })
+
+  test("while pending, is named for the work, spins, ignores clicks and stays focusable", async () => {
+    const onclick = vi.fn()
+    const { container } = render(ToolbarButton, {
+      props: {
+        icon: "refresh",
+        label: "Refresh",
+        pending: true,
+        pendingLabel: "Refreshing…",
+        onclick,
+      },
+    })
+    const host = container.querySelector("vscode-toolbar-button")!
+    const button = (await withinShadowRoot(host)).getByRole("button", { name: "Refreshing…" })
+    expect(host).toHaveAttribute("aria-busy", "true")
+    expect(host.icon).toBe("loading")
+    expect(button).not.toHaveAttribute("disabled")
+
+    await fireEvent.click(button)
+    expect(onclick).not.toHaveBeenCalled()
+  })
 })

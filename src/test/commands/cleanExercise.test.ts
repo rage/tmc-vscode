@@ -9,11 +9,13 @@ import type WorkspaceManager from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import { cleanExercise } from "../../commands"
 import { WorkspaceUntrustedError } from "../../errors"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createTMCMock } from "../mocks/tmc"
 import type { WorkspaceManagerMockValues } from "../mocks/workspaceManager"
 import { createWorkspaceMangerMock } from "../mocks/workspaceManager"
+import { holdExercise } from "../support/actions"
 import { restrictedTrustGate } from "../support/trustGate"
 
 suite("Clean exercise command", function () {
@@ -86,6 +88,38 @@ suite("Clean exercise command", function () {
     retries.at(-1)?.()
 
     expect(executeCommand).toHaveBeenCalledWith("tmc.cleanExercise", uri)
+  })
+
+  test("shows progress while cleaning", async function () {
+    workspaceManagerMockValues.activeExercise = exercise
+    const context = actionContext()
+
+    const cleaning = cleanExercise(context, undefined)
+
+    expect(actionRegistry.running).toMatchObject([
+      {
+        label: "Deleting the generated files of part01-01_passing_exercise",
+        operation: "cleaning",
+        feedback: { kind: "notification" },
+      },
+    ])
+    await cleaning
+  })
+
+  test("is refused while another operation runs on the exercise", async function () {
+    workspaceManagerMockValues.activeExercise = exercise
+    const context = actionContext()
+    const testing = holdExercise(exercise.id, "testing")
+    try {
+      await cleanExercise(context, undefined)
+    } finally {
+      await testing.finish()
+    }
+
+    expect(tmcMock.clean).not.toHaveBeenCalled()
+    expect(context.dialog.notification).toHaveBeenCalledWith(
+      "Tests are already running for this exercise.",
+    )
   })
 
   test("should tell the user when no exercise is active", async function () {

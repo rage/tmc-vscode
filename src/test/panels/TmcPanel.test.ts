@@ -14,7 +14,7 @@ import type {
   SubmissionView,
   CourseIdentifier,
 } from "../../../shared/lib"
-import { LocalCourseData, makeMoocKind, makeTmcKind } from "../../../shared/lib"
+import { ActionKeys, LocalCourseData, makeMoocKind, makeTmcKind } from "../../../shared/lib"
 import * as actions from "../../actions"
 import type { ActionContext } from "../../actions/types"
 import type WorkspaceManager from "../../api/workspaceManager"
@@ -35,6 +35,7 @@ import { standingView, submitFailedView } from "../../panels/submissionView"
 import {
   MAIN_PANEL_VIEW_TYPE,
   READY_TIMEOUT_MS,
+  REMOTE_READY_TIMEOUT_MS,
   SIDE_PANEL_VIEW_TYPE,
   TmcPanel,
 } from "../../panels/TmcPanel"
@@ -53,6 +54,7 @@ import {
 import { idOfMoocExercise, idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createDegradedContext, createMockActionContext } from "../mocks/actionContext"
 import { createMockContext } from "../mocks/vscode"
+import { holdAction } from "../support/actions"
 import { createFakeWebviewPanel } from "../support/webviewPanel"
 
 // Mounts a fresh side panel (resetting leftover panel state) and returns the fake webview
@@ -184,7 +186,12 @@ suite("TmcPanel initialization guards", () => {
     const actionContext = createDegradedContext()
     const { listener } = await mountSidePanel(actionContext)
 
-    await listener({ type: "openCourseWorkspace", courseId: idOfTmcCourse(1) })
+    await listener({
+      type: "exerciseAction",
+      sourcePanel: { id: 1, type: "ExerciseSubmission" },
+      actionId: 1,
+      action: "runTests",
+    })
 
     expect(actionContext.dialog.reportError).toHaveBeenCalledWith(
       "This action is unavailable.",
@@ -364,16 +371,33 @@ suite("TmcPanel handler dispatch", () => {
     // The webview host discards listener rejections; nothing else would tell the user.
     const handlers = stubHandlers()
     handlers.openWorkspace.mockRejectedValue(new Error("handler exploded"))
+    const shown = { ...exerciseSubmissionPanel(), exerciseId: idOfTmcExercise(7) }
     const actionContext = createMockActionContext({
-      startup: { userData: storedCourses(() => Ok(courseWith(0))) },
+      startup: {
+        userData: storedCourses(() => Ok(courseWith(0))),
+        workspaceManager: {
+          getExercise: () => ({ uri: vscode.Uri.file("/exercises/loops") }),
+        } as unknown as WorkspaceManager,
+      },
     })
-    const { listener } = await mountSidePanel(actionContext)
+    const { panel, listener } = await mountSidePanel(actionContext, createMockContext(), shown)
 
-    await listener({ type: "openCourseWorkspace", courseId: idOfTmcCourse(42) })
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "runTests",
+    })
 
-    expect(actionContext.dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Something went wrong while handling that action.",
-      expect.objectContaining({ message: "handler exploded" }),
+    // The screen that asked is on screen, so the failure shows there.
+    expect(postedMessages(panel)).toContainEqual(
+      expect.objectContaining({
+        type: "operationFailed",
+        failure: expect.objectContaining({
+          title: "Something went wrong while handling that action.",
+          error: expect.objectContaining({ message: "Handler exploded." }),
+        }),
+      }),
     )
   })
 
@@ -441,10 +465,10 @@ suite("TmcPanel handler dispatch", () => {
     const settled = vi
       .mocked(panel.webview.postMessage)
       .mock.calls.map(([message]) => message)
-      .filter((message) => message.type === "courseActionSettled")
+      .filter((message) => message.type === "actionSettled")
     expect(settled).toEqual([
-      { type: "courseActionSettled", target: source, actionId: 1 },
-      { type: "courseActionSettled", target: source, actionId: 2 },
+      { type: "actionSettled", target: source, actionId: 1 },
+      { type: "actionSettled", target: source, actionId: 2 },
     ])
   })
 
@@ -548,14 +572,21 @@ suite("TmcPanel handler dispatch", () => {
     })
     const { listener } = await mountSidePanel(actionContext, createMockContext(), shown)
 
-    await listener({ type: "exerciseAction", sourcePanel: targetOf(shown), action: "submit" })
     await listener({
       type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "submit",
+    })
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
       sourcePanel: targetOf(shown),
       action: "openNextExercise",
     })
     await listener({
       type: "exerciseAction",
+      actionId: 1,
       sourcePanel: { id: 9999, type: "ExerciseSubmission" },
       action: "runTests",
     })
@@ -584,6 +615,7 @@ suite("TmcPanel handler dispatch", () => {
 
     await listener({
       type: "exerciseAction",
+      actionId: 1,
       sourcePanel: targetOf(shown),
       action: "logInToSubmit",
     })
@@ -600,7 +632,12 @@ suite("TmcPanel handler dispatch", () => {
     const actionContext = createMockActionContext()
     const { panel, listener } = await mountSidePanel(actionContext, createMockContext(), shown)
 
-    await listener({ type: "exerciseAction", sourcePanel: targetOf(shown), action: "runTests" })
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "runTests",
+    })
 
     expect(postedMessages(panel)).toEqual([
       {
@@ -613,6 +650,7 @@ suite("TmcPanel handler dispatch", () => {
           error: { message: "This exercise is no longer downloaded." },
         },
       },
+      { type: "actionSettled", target: targetOf(shown), actionId: 1 },
     ])
     expectNoNotification(actionContext)
   })
@@ -630,6 +668,7 @@ suite("TmcPanel handler dispatch", () => {
 
     await fake.getMessageListener()({
       type: "exerciseAction",
+      actionId: 1,
       sourcePanel: targetOf(shown),
       action: "runTests",
     })
@@ -650,7 +689,7 @@ suite("TmcPanel handler dispatch", () => {
     )
   })
 
-  test("Open Exercise downloads the shown exercise into its course", async () => {
+  test("Open Exercise downloads the shown exercise into its course, then shows its file", async () => {
     stubHandlers()
     const download = vi
       .mocked(actions.downloadAndOpenExercises)
@@ -668,16 +707,23 @@ suite("TmcPanel handler dispatch", () => {
     })
     const { listener } = await mountSidePanel(actionContext, createMockContext(), shown)
 
-    await listener({ type: "exerciseAction", sourcePanel: targetOf(shown), action: "openExercise" })
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "openExercise",
+    })
 
     expect(download).toHaveBeenCalledExactlyOnceWith(
       actionContext,
       [idOfTmcExercise(7)],
       idOfTmcCourse(3),
+      "coursesView",
+      expect.any(Function),
     )
   })
 
-  test("Next closes the submission result before the next exercise opens", async () => {
+  test("Next keeps the submission result until the next exercise is open", async () => {
     const handlers = stubHandlers()
     const shown = { ...exerciseSubmissionPanel(), exerciseId: idOfTmcExercise(7) }
     const actionContext = createMockActionContext({
@@ -688,18 +734,20 @@ suite("TmcPanel handler dispatch", () => {
       },
     })
     const { panel, listener } = await mountSidePanel(actionContext, createMockContext(), shown)
-    let wasClosedFirst: boolean | undefined
+    let isOpenWhileOpening: boolean | undefined
     handlers.openWorkspace.mockImplementation(async () => {
-      wasClosedFirst = vi.mocked(panel.dispose).mock.calls.length > 0
+      isOpenWhileOpening = vi.mocked(panel.dispose).mock.calls.length === 0
     })
 
     await listener({
       type: "exerciseAction",
+      actionId: 1,
       sourcePanel: targetOf(shown),
       action: "openNextExercise",
     })
 
-    expect(wasClosedFirst).toBe(true)
+    expect(isOpenWhileOpening).toBe(true)
+    expect(panel.dispose).toHaveBeenCalled()
   })
 
   test("Run Tests and Submit Again keep the submission result open", async () => {
@@ -714,8 +762,18 @@ suite("TmcPanel handler dispatch", () => {
     })
     const { panel, listener } = await mountSidePanel(actionContext, createMockContext(), shown)
 
-    await listener({ type: "exerciseAction", sourcePanel: targetOf(shown), action: "runTests" })
-    await listener({ type: "exerciseAction", sourcePanel: targetOf(shown), action: "submit" })
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "runTests",
+    })
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "submit",
+    })
 
     expect(panel.dispose).not.toHaveBeenCalled()
   })
@@ -838,7 +896,7 @@ suite("TmcPanel handler dispatch, degraded startup", () => {
     })
 
     expect(panel.webview.postMessage).toHaveBeenCalledWith({
-      type: "courseActionSettled",
+      type: "actionSettled",
       target: source,
       actionId: 3,
     })
@@ -888,29 +946,31 @@ suite("TmcPanel inbound message guard", () => {
   })
 
   test("ignores a known message that is missing a required field", async () => {
-    const { handlers, posted } = await drive({ type: "openCourseWorkspace" })
+    const { handlers, posted } = await drive({ type: "runCommand" })
 
     expect(handlers.openWorkspace).not.toHaveBeenCalled()
     expect(posted).not.toHaveBeenCalled()
   })
 
   test("acts on the same message once it carries the field", async () => {
-    const { handlers } = await drive({ type: "openCourseWorkspace", courseId })
+    const { handlers } = await drive({ type: "runCommand", command: "tmc.logs" })
 
-    expect(handlers.openWorkspace).toHaveBeenCalledWith("tmc.openCourseWorkspace", courseId)
+    expect(handlers.openWorkspace).toHaveBeenCalledWith("tmc.logs")
   })
 })
 
 suite("TmcPanel webview-supplied paths and links", () => {
-  test("hands the command only the course id, which it resolves from storage", async () => {
+  test("opens the workspace of the course the host shows, by its id", async () => {
     // The slug becomes a `.code-workspace` path, so a webview-chosen name must never reach it.
     const handlers = stubHandlers()
-    const actionContext = createMockActionContext({
-      startup: { userData: storedCourses(() => Ok(courseWith(0))) },
-    })
-    const { listener } = await mountSidePanel(actionContext)
+    const { listener, shown } = await mountCourseDetails(courseDetailsContext())
 
-    await listener({ type: "openCourseWorkspace", courseId: idOfTmcCourse(42) })
+    await listener({
+      type: "courseAction",
+      sourcePanel: { id: shown.id, type: shown.type },
+      actionId: 1,
+      action: "openCourseWorkspace",
+    })
 
     expect(handlers.openWorkspace).toHaveBeenCalledExactlyOnceWith(
       "tmc.openCourseWorkspace",
@@ -1142,11 +1202,12 @@ suite("TmcPanel hidden webviews", () => {
     expect(TmcPanel.isAnyScreenVisible()).toBe(true)
   })
 
-  test("does not keep a hidden side panel's document alive", () => {
+  test("keeps a hidden side panel's document alive, so its replies still arrive", () => {
     mountHideable(exerciseSubmissionPanel())
 
-    expect(vi.mocked(vscode.window.createWebviewPanel).mock.calls[0]?.[3]).not.toHaveProperty(
+    expect(vi.mocked(vscode.window.createWebviewPanel).mock.calls[0]?.[3]).toHaveProperty(
       "retainContextWhenHidden",
+      true,
     )
   })
 
@@ -1186,7 +1247,7 @@ suite("TmcPanel hidden webviews", () => {
   test("drops the reply to a request its hidden document made", async () => {
     const copied = Promise.withResolvers<void>()
     const writeText = vi.fn(() => copied.promise)
-    ;(vscode as unknown as { env: unknown }).env = { clipboard: { writeText } }
+    Object.assign(vscode.env, { clipboard: { writeText } })
     const shown = exerciseSubmissionPanel()
     const { panel, sendReady, getMessageListener, hide, reveal } = mountHideable(shown)
     await sendReady()
@@ -1293,6 +1354,21 @@ suite("TmcPanel webviews that never say ready", () => {
     expect(fake.dispose).toHaveBeenCalled()
   })
 
+  test("over a remote connection, a slow screen is given longer before it is replaced", () => {
+    Object.defineProperty(vscode.env, "remoteName", { value: "ssh-remote", configurable: true })
+    onTestFinished(() => {
+      Object.defineProperty(vscode.env, "remoteName", { value: undefined, configurable: true })
+    })
+    const slow = nextFakePanel()
+    renderSidePanel(exerciseSubmissionPanel())
+    nextFakePanel()
+
+    vi.advanceTimersByTime(READY_TIMEOUT_MS)
+    expect(slow.dispose).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(REMOTE_READY_TIMEOUT_MS - READY_TIMEOUT_MS)
+    expect(slow.dispose).toHaveBeenCalled()
+  })
+
   test("a screen that said ready, or is hidden, is left alone", async () => {
     const fake = nextFakePanel()
     renderSidePanel(exerciseSubmissionPanel())
@@ -1375,8 +1451,20 @@ function refreshRequest(sourcePanel: { id: number }): {
   }
 }
 
+/** The running actions `panel`'s webview was sent. */
+function runningActionMessages(panel: vscode.WebviewPanel): unknown[] {
+  return vi
+    .mocked(panel.webview.postMessage)
+    .mock.calls.map(([m]) => m as { type: string })
+    .filter(({ type }) => type === "runningActions")
+}
+
+/** What `panel`'s webview was sent, besides the running actions every webview is sent. */
 function postedMessages(panel: vscode.WebviewPanel): { type: string }[] {
-  return vi.mocked(panel.webview.postMessage).mock.calls.map(([m]) => m as { type: string })
+  return vi
+    .mocked(panel.webview.postMessage)
+    .mock.calls.map(([m]) => m as { type: string })
+    .filter(({ type }) => type !== "runningActions")
 }
 
 suite("TmcPanel refreshCourseDetails", () => {
@@ -1388,7 +1476,7 @@ suite("TmcPanel refreshCourseDetails", () => {
     await listener(refreshRequest(shown))
 
     // A new panel id would remount it, losing the student's scroll.
-    expect(postedMessages(panel)).toEqual([
+    expect(postedMessages(panel).filter(({ type }) => type === "reply")).toEqual([
       {
         type: "reply",
         target: targetOf(shown),
@@ -1398,14 +1486,41 @@ suite("TmcPanel refreshCourseDetails", () => {
     ])
   })
 
-  test("checks the exercises for updates, skipping the cached answer", async () => {
+  test("checks the exercises for updates in the course home, skipping the cached answer, without waiting", async () => {
     const { openWorkspace: executeCommand } = stubHandlers()
+    executeCommand.mockReturnValue(new Promise(() => {}))
     const actionContext = courseDetailsContext()
     const { panel, listener, shown } = await mountCourseDetails(actionContext)
 
     await listener(refreshRequest(shown))
 
-    expect(executeCommand).toHaveBeenCalledWith("tmc.updateExercises", "silent", true)
+    expect(executeCommand).toHaveBeenCalledWith(
+      "tmc.updateExercises",
+      "silent",
+      true,
+      shown.courseId,
+    )
+    expect(replyTo(panel, 1)).toMatchObject({ outcome: { ok: true } })
+  })
+
+  test("waits for a refresh of every course instead of racing it", async () => {
+    const handlers = stubHandlers()
+    const actionContext = courseDetailsContext()
+    const { panel, listener, shown } = await mountCourseDetails(actionContext)
+    const everyCourse = holdAction({
+      key: ActionKeys.global("backgroundRefresh"),
+      label: "Refreshing courses",
+      feedback: { kind: "background" },
+      whenRunning: "reject",
+    })
+
+    const refreshing = listener(refreshRequest(shown))
+    await Promise.resolve()
+    expect(handlers.updateCourse).not.toHaveBeenCalled()
+    await everyCourse.finish()
+    await refreshing
+
+    expect(handlers.updateCourse).toHaveBeenCalledOnce()
     expect(replyTo(panel, 1)).toMatchObject({ outcome: { ok: true } })
   })
 
@@ -1481,19 +1596,18 @@ suite("TmcPanel refreshCourseDetails", () => {
   })
 })
 
-// `jest-mock-vscode` ships no `env` namespace; install one for the link-opening tests.
 const vscodeMock = vscode as unknown as { env: { openExternal: (uri: vscode.Uri) => void } }
 
 function stubOpenExternal(): ReturnType<typeof vi.fn> {
   const openExternal = vi.fn()
-  vscodeMock.env = { openExternal }
+  Object.assign(vscodeMock.env, { openExternal })
   return openExternal
 }
 
 suite("TmcPanel host services for the webview", () => {
   test("copies text through VS Code's clipboard and tells the panel it did", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
-    ;(vscode as unknown as { env: unknown }).env = { clipboard: { writeText } }
+    Object.assign(vscode.env, { clipboard: { writeText } })
     const shown = exerciseSubmissionPanel()
     const { panel, listener } = await mountSidePanel(
       createMockActionContext(),
@@ -1519,7 +1633,7 @@ suite("TmcPanel host services for the webview", () => {
 
   test("says so when the clipboard refuses the text", async () => {
     const writeText = vi.fn().mockRejectedValue(new Error("no clipboard"))
-    ;(vscode as unknown as { env: unknown }).env = { clipboard: { writeText } }
+    Object.assign(vscode.env, { clipboard: { writeText } })
     const shown = exerciseSubmissionPanel()
     const { panel, listener } = await mountSidePanel(
       createMockActionContext(),
@@ -1554,6 +1668,33 @@ suite("TmcPanel host services for the webview", () => {
       target: targetOf(shown),
       requestId: 1,
       outcome: { ok: true },
+    })
+  })
+
+  test("sends feedback once when the form sends it twice before the first send finishes", async () => {
+    const handlers = stubHandlers()
+    const sent = Promise.withResolvers<Ok<void>>()
+    handlers.sendSubmissionFeedback.mockReturnValue(sent.promise)
+    const shown = exerciseSubmissionPanel()
+    const { panel, listener } = await mountSidePanel(
+      createMockActionContext(),
+      createMockContext(),
+      shown,
+    )
+    const request = (requestId: number): Promise<void> =>
+      listener({ type: "sendFeedback", requestId, sourcePanel: targetOf(shown), answers: [] })
+
+    const first = request(1)
+    await request(2)
+    sent.resolve(Ok.EMPTY)
+    await first
+
+    expect(handlers.sendSubmissionFeedback).toHaveBeenCalledOnce()
+    expect(replyTo(panel, 2)).toMatchObject({
+      outcome: {
+        ok: false,
+        error: { message: "This submission's feedback is already being sent." },
+      },
     })
   })
 
@@ -1934,7 +2075,7 @@ suite("TmcPanel login screens", () => {
 
   test("copies the login code for the screen", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
-    ;(vscode as unknown as { env: unknown }).env = { clipboard: { writeText } }
+    Object.assign(vscode.env, { clipboard: { writeText } })
     const fake = showLogins()
     const panel = loginScreens.open({}, { phase: "requestingCode" })
     await fake.sendReady()
@@ -2489,7 +2630,7 @@ suite("TmcPanel side panel placement", () => {
         ...submissionViewFor(shown, "Passed").view,
         phase: "finished",
         isExercisePassed: true,
-        nextExercise: { name: "lists" },
+        nextExercise: { id: makeTmcKind({ tmcExerciseId: 2 }), name: "lists" },
       },
       shouldReopen: false,
     })
@@ -2548,7 +2689,7 @@ suite("TmcPanel side panel placement", () => {
         ...submissionViewFor(shown, "Passed").view,
         phase: "finished",
         isExercisePassed: true,
-        nextExercise: { name: "lists" },
+        nextExercise: { id: makeTmcKind({ tmcExerciseId: 2 }), name: "lists" },
       },
       shouldReopen: false,
     })
@@ -3071,6 +3212,40 @@ suite("TmcPanel main panel restore after a window reload", () => {
     ])
   })
 
+  test("a tab restored while activation runs says TestMyCode is starting, then shows its screen", async () => {
+    const register = vi.mocked(vscode.window.registerWebviewPanelSerializer)
+    register.mockClear()
+    const activation = Promise.withResolvers<ActionContext | undefined>()
+    TmcPanel.registerSerializers(createMockContext(), activation.promise)
+    const serializer = register.mock.calls.find(
+      ([viewType]) => viewType === MAIN_PANEL_VIEW_TYPE,
+    )?.[1]
+    const fake = createFakeWebviewPanel()
+
+    const restoring = serializer?.deserializeWebviewPanel(fake.panel, savedCourseDetails)
+    expect(fake.panel.webview.html).toContain("Starting TestMyCode…")
+    activation.resolve(courseDetailsContext())
+    await restoring
+
+    expect(TmcPanel.mainPanel).toBeDefined()
+    expect(fake.panel.webview.html).toContain("Loading TestMyCode…")
+  })
+
+  test("a tab restored while activation fails is closed", async () => {
+    const register = vi.mocked(vscode.window.registerWebviewPanelSerializer)
+    register.mockClear()
+    TmcPanel.registerSerializers(createMockContext(), Promise.resolve(undefined))
+    const serializer = register.mock.calls.find(
+      ([viewType]) => viewType === MAIN_PANEL_VIEW_TYPE,
+    )?.[1]
+    const fake = createFakeWebviewPanel()
+
+    await serializer?.deserializeWebviewPanel(fake.panel, savedCourseDetails)
+
+    expect(fake.dispose).toHaveBeenCalled()
+    expect(TmcPanel.mainPanel).toBeUndefined()
+  })
+
   test("is activated for by package.json", () => {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(__dirname, "..", "..", "..", "package.json"), "utf8"),
@@ -3418,5 +3593,146 @@ suite("TmcPanel results the student asks for", () => {
         view: expect.objectContaining({ phase: "standing", headline: "Passed" }),
       }),
     )
+  })
+})
+
+/** A new course home of course 42. */
+function home(): CourseDetailsRoute {
+  return { id: nextPanelId(), type: "CourseDetails", courseId: idOfTmcCourse(42) }
+}
+
+/** The screen `TmcPanel.mainPanel` shows. */
+function mainRoute(): Panel | undefined {
+  return (TmcPanel.mainPanel as unknown as { _route: Panel } | undefined)?._route
+}
+
+suite("TmcPanel feedback on what runs", () => {
+  beforeEach(resetPanels)
+  afterEach(resetPanels)
+
+  test("acknowledges a button's action once handled, however long it runs on", async () => {
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand")
+    onTestFinished(() => executeCommand.mockRestore())
+    const removal = Promise.withResolvers<undefined>()
+    executeCommand.mockReturnValue(removal.promise)
+    const { panel, listener, shown } = await mountCourseDetails(courseDetailsContext())
+    const target = { id: shown.id, type: shown.type }
+
+    const handled = listener({
+      type: "courseAction",
+      sourcePanel: target,
+      actionId: 5,
+      action: "removeCourse",
+    })
+    expect(postedMessages(panel)).toEqual([])
+    removal.resolve(undefined)
+    await handled
+
+    expect(postedMessages(panel)).toEqual([{ type: "actionSettled", target, actionId: 5 }])
+  })
+
+  test("acknowledges Log In to Submit once the login has started, not once it ends", async () => {
+    const handlers = stubHandlers()
+    const login = Promise.withResolvers<unknown>()
+    handlers.openWorkspace.mockReturnValue(login.promise)
+    const shown = { ...exerciseSubmissionPanel(), exerciseId: idOfTmcExercise(7) }
+    const actionContext = createMockActionContext({
+      loggedIn: false,
+      startup: {
+        workspaceManager: {
+          getExercise: () => ({ uri: vscode.Uri.file("/exercises/loops") }),
+        } as unknown as WorkspaceManager,
+      },
+    })
+    const { panel, listener } = await mountSidePanel(actionContext, createMockContext(), shown)
+
+    await listener({
+      type: "exerciseAction",
+      actionId: 3,
+      sourcePanel: targetOf(shown),
+      action: "logInToSubmit",
+    })
+
+    expect(handlers.openWorkspace).toHaveBeenCalledWith("tmc.showMoocLogin")
+    expect(postedMessages(panel)).toContainEqual({
+      type: "actionSettled",
+      target: targetOf(shown),
+      actionId: 3,
+    })
+    login.resolve("loggedIn")
+    await vi.waitFor(() =>
+      expect(handlers.openWorkspace).toHaveBeenCalledWith(
+        "tmc.submitExercise",
+        expect.objectContaining({ path: "/exercises/loops" }),
+      ),
+    )
+  })
+
+  test("tells every screen what runs, and a reloaded one again", async () => {
+    const fake = createFakeWebviewPanel()
+    vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel)
+    const shown = home()
+    TmcPanel.renderMain(createMockContext(), courseDetailsContext(), shown)
+    await fake.sendReady()
+    vi.mocked(fake.panel.webview.postMessage).mockClear()
+
+    const refresh = holdAction({
+      key: ActionKeys.global("backgroundRefresh"),
+      label: "Refreshing courses",
+      feedback: { kind: "background" },
+      whenRunning: "reject",
+      doneLabel: "Courses refreshed",
+    })
+    const running = runningActionMessages(fake.panel)
+    vi.mocked(fake.panel.webview.postMessage).mockClear()
+    await fake.sendReady()
+    const resent = runningActionMessages(fake.panel)
+    await refresh.finish()
+
+    const refreshing = {
+      key: "backgroundRefresh",
+      label: "Refreshing courses",
+      isCancellable: false,
+    }
+    expect(running).toEqual([{ type: "runningActions", actions: [refreshing], finished: [] }])
+    expect(resent).toEqual([{ type: "runningActions", actions: [refreshing], finished: [] }])
+    expect(runningActionMessages(fake.panel).at(-1)).toEqual({
+      type: "runningActions",
+      actions: [],
+      finished: [{ key: "backgroundRefresh", announcement: "Courses refreshed" }],
+    })
+  })
+
+  test("showing the course home it shows again keeps the screen, and what runs on it", async () => {
+    const fake = createFakeWebviewPanel()
+    vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel)
+    const shown = home()
+    renderMainPanel(shown)
+    await fake.sendReady()
+    vi.mocked(fake.panel.webview.postMessage).mockClear()
+
+    renderMainPanel({ ...shown, id: nextPanelId() })
+
+    expect(postedMessages(fake.panel)).toEqual([])
+    expect(mainRoute()?.id).toBe(shown.id)
+    expect(fake.panel.reveal).toHaveBeenCalled()
+  })
+
+  test("a login started over a course home goes back to that course once done", async () => {
+    const fake = createFakeWebviewPanel()
+    vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel)
+    const actionContext = courseDetailsContext()
+    const subscription = TmcPanel.showLoginScreens(createMockContext(), actionContext)
+    onTestFinished(() => subscription.dispose())
+    const shown = home()
+    TmcPanel.renderMain(createMockContext(), actionContext, shown)
+
+    const login = loginScreens.open({}, { phase: "requestingCode" })
+    expect(mainRoute()?.type).toBe("Login")
+    loginScreens.close(login)
+
+    expect(fake.dispose).not.toHaveBeenCalled()
+    expect(mainRoute()).toEqual({ ...shown, id: expect.any(Number) })
+    expect(mainRoute()?.id).not.toBe(shown.id)
   })
 })

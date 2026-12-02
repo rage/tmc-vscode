@@ -1,8 +1,8 @@
-import { Ok } from "ts-results"
 import * as vscode from "vscode"
 
 import type { CourseIdentifier, ExerciseIdentifier } from "../../../shared/lib"
 import {
+  ActionKeys,
   CourseIdentifier as CourseIdentifierNs,
   ExerciseIdentifier as ExerciseIdentifierNs,
   LocalCourseData,
@@ -20,10 +20,13 @@ import { withOperation } from "../../api/withOperation"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import { downloadUpdates } from "../../commands/updateExercises"
 import { countOf, openWebLink } from "../../utilities"
+import type { ActionFeedback } from "../actionRegistry"
+import { folderOperation, runAction } from "../actionRegistry"
 import { showExerciseSourceFile } from "../exerciseSourceFile"
 import { updateablesRegistry } from "../updateablesRegistry"
 import type { CoursesTreeItem, CoursesViewRow } from "./treeview"
 import {
+  COURSES_VIEW_ID,
   ExerciseTreeItem,
   exerciseItems,
   isDownloadable,
@@ -84,13 +87,31 @@ export async function openExercises(
       : item.status !== "opened" && item.status !== "downloading",
   )
   // Before the folder joins the workspace, which can keep VS Code busy for seconds.
-  const isShownFirst = await showSourceFileOfOnlyExercise(actionContext, rows)
-  for (const { courseId, ids } of selected) {
-    await openCourseExercises(actionContext, courseId, ids)
+  let isShown = false
+  const showOnceDownloaded = async (): Promise<void> => {
+    isShown ||= await showSourceFileOfOnlyExercise(actionContext, rows)
   }
-  if (!isShownFirst) {
+  for (const { courseId, ids } of selected) {
+    await openCourseExercises(
+      actionContext,
+      courseId,
+      ids,
+      undefined,
+      undefined,
+      showOnceDownloaded,
+    )
+  }
+  if (!isShown) {
     await showSourceFileOfOnlyExercise(actionContext, rows)
   }
+}
+
+/** Where an open or close started from the Courses view shows: its progress bar and its rows. */
+const COURSES_VIEW_FEEDBACK: ActionFeedback = { kind: "view", viewId: COURSES_VIEW_ID }
+
+/** What opening or closing `ids` is called while it runs, e.g. "Opening 3 exercises". */
+function folderLabel(verb: "Opening" | "Closing", ids: readonly ExerciseIdentifier[]): string {
+  return ids.length === 1 ? `${verb} the exercise` : `${verb} ${countOf(ids.length, "exercise")}`
 }
 
 /**
@@ -99,6 +120,7 @@ export async function openExercises(
  *
  * @param progressPlace See `DownloadProgressPlace`.
  * @param shownIn The screen the student opened them from, which shows the failure and the warning.
+ * @param onDownloaded See `downloadAndOpenExercises`.
  */
 export async function openCourseExercises(
   actionContext: ReadyActionContext,
@@ -106,14 +128,20 @@ export async function openCourseExercises(
   ids: ExerciseIdentifier[],
   progressPlace?: DownloadProgressPlace,
   shownIn?: FailureSink,
+  onDownloaded?: () => Promise<void>,
 ): Promise<void> {
   const { dialog } = actionContext
-  const failure = "Failed to open the exercises."
-  const open = (): ReturnType<typeof downloadAndOpenExercises> =>
-    downloadAndOpenExercises(actionContext, ids, courseId, progressPlace)
-  const opened = await (shownIn
-    ? withOperation(dialog, { failure, shownIn }, open)
-    : withOperation(dialog, { failure }, open))
+  const feedback: ActionFeedback = shownIn
+    ? { kind: "screen", screen: { kind: "courseHome", courseId } }
+    : COURSES_VIEW_FEEDBACK
+  const opened = await runAction(
+    dialog,
+    {
+      ...folderOperation(ids, "opening", folderLabel("Opening", ids), feedback),
+      failure: { failure: "Failed to open the exercises.", ...(shownIn ? { shownIn } : {}) },
+    },
+    () => downloadAndOpenExercises(actionContext, ids, courseId, progressPlace, onDownloaded),
+  )
   const openLimit = opened.ok ? opened.val.exceededOpenLimit : undefined
   if (openLimit === undefined) {
     return
@@ -156,8 +184,13 @@ export async function closeExercises(
   rows: CoursesTreeItem[],
 ): Promise<void> {
   for (const { courseId, ids } of byCourse(rows, isOpenRow)) {
-    await withOperation(actionContext.dialog, { failure: "Failed to close the exercises." }, () =>
-      closeExercisesAction(actionContext, ids, courseId),
+    await runAction(
+      actionContext.dialog,
+      {
+        ...folderOperation(ids, "closing", folderLabel("Closing", ids), COURSES_VIEW_FEEDBACK),
+        failure: { failure: "Failed to close the exercises." },
+      },
+      () => closeExercisesAction(actionContext, ids, courseId),
     )
   }
 }
@@ -176,34 +209,49 @@ export async function closeCompletedExercises(
 ): Promise<void> {
   const { dialog } = actionContext
   const { userData, workspaceManager } = actionContext.startup
-  await withOperation(dialog, { failure: "Failed to close the completed exercises." }, async () => {
-    const course = userData.getCourse(courseId)
-    if (course.err) {
-      return course
-    }
-    const courseName = LocalCourseData.getCourseName(course.val)
-    const passed = new Set(
-      LocalCourseData.getExercises(course.val)
-        .filter((ex) => ex.data.passed)
-        .map((ex) => ExerciseIdentifierNs.key(LocalCourseExercise.getId(ex))),
+  const failure = "Failed to close the completed exercises."
+  const course = userData.getCourse(courseId)
+  if (course.err) {
+    void dialog.reportError(failure, course.val)
+    return
+  }
+  const courseName = LocalCourseData.getCourseName(course.val)
+  const passed = new Set(
+    LocalCourseData.getExercises(course.val)
+      .filter((ex) => ex.data.passed)
+      .map((ex) => ExerciseIdentifierNs.key(LocalCourseExercise.getId(ex))),
+  )
+  const ids: ExerciseIdentifier[] = workspaceManager
+    .getExercisesByCourseSlug(course.val.kind, courseName)
+    .filter(
+      (ex) => ex.status === ExerciseStatus.Open && passed.has(ExerciseIdentifierNs.key(ex.id)),
     )
-    const ids: ExerciseIdentifier[] = workspaceManager
-      .getExercisesByCourseSlug(course.val.kind, courseName)
-      .filter(
-        (ex) => ex.status === ExerciseStatus.Open && passed.has(ExerciseIdentifierNs.key(ex.id)),
-      )
-      .map((ex) => ex.id)
-    if (ids.length === 0) {
-      dialog.statusMessage("No completed exercises are open.")
-      return Ok.EMPTY
-    }
-    const closed = await closeExercisesAction(actionContext, ids, courseId)
-    if (closed.err) {
+    .map((ex) => ex.id)
+  if (ids.length === 0) {
+    void dialog.notification("No completed exercises are open.")
+    return
+  }
+  await runAction(
+    dialog,
+    {
+      ...folderOperation(
+        ids,
+        "closing",
+        `Closing ${countOf(ids.length, "completed exercise")}`,
+        COURSES_VIEW_FEEDBACK,
+      ),
+      key: ActionKeys.course(courseId, "closeCompleted"),
+      holds: ids.map((id) => ActionKeys.exerciseFolder(id)),
+      failure: { failure },
+    },
+    async () => {
+      const closed = await closeExercisesAction(actionContext, ids, courseId)
+      if (closed.ok) {
+        dialog.statusMessage(`Closed ${countOf(closed.val.length, "completed exercise")}.`)
+      }
       return closed
-    }
-    dialog.statusMessage(`Closed ${countOf(closed.val.length, "completed exercise")}.`)
-    return Ok.EMPTY
-  })
+    },
+  )
 }
 
 /**
@@ -228,9 +276,15 @@ export async function dismissNewExercises(
   actionContext: ReadyActionContext,
   courseId: CourseIdentifier,
 ): Promise<void> {
-  await withOperation(
+  await runAction(
     actionContext.dialog,
-    { failure: "Failed to dismiss the new exercises." },
+    {
+      key: ActionKeys.course(courseId, "dismiss"),
+      label: "Dismissing the new exercises",
+      feedback: { kind: "statusBar" },
+      whenRunning: "join",
+      failure: { failure: "Failed to dismiss the new exercises." },
+    },
     () => actionContext.startup.userData.clearFromNewExercises(courseId),
   )
 }

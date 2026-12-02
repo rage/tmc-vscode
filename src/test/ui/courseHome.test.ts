@@ -13,7 +13,6 @@ import type WorkspaceManager from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import type { UserData } from "../../config/userdata"
 import { buildCourseHomeView } from "../../ui/courseHome"
-import { exerciseOperations } from "../../ui/exerciseOperations"
 import { failedUpdates } from "../../ui/failedUpdates"
 import { recentUpdates } from "../../ui/recentUpdates"
 import type CoursesTree from "../../ui/treeview/treeview"
@@ -32,6 +31,7 @@ import {
   idOfTmcExercise,
 } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
+import { holdExercise } from "../support/actions"
 
 const NOW = new Date("2026-06-01T12:00:00Z")
 
@@ -322,16 +322,10 @@ suite("buildCourseHomeView", function () {
 
   test("shows an exercise downloading while its download runs", async function () {
     const course = tmcLocalCourse({ exercises: [tmcCourseExercise({ id: 1 })] })
-    const download = Promise.withResolvers<Ok<undefined>>()
-    const running = exerciseOperations.run(
-      idOfTmcExercise(1),
-      "downloading",
-      () => download.promise,
-    )
+    const download = holdExercise(idOfTmcExercise(1), "downloading")
 
     const view = buildCourseHomeView(contextFor(course), idOfTmcCourse(42), NOW).unwrap()
-    download.resolve(Ok(undefined))
-    await running
+    await download.finish()
 
     expect(view.parts[0]?.exercises[0]?.status).toBe("downloading")
   })

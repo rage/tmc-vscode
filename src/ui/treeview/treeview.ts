@@ -6,6 +6,8 @@ import {
   ExerciseIdentifier,
   backendName,
   LocalCourseData,
+  CHECKING_LOGIN_MESSAGE,
+  LOGIN_CHECK_RETRYING_MESSAGE,
   LOGGED_OUT_MESSAGE,
   NOT_LOGGED_IN_MESSAGE,
   SOFT_DEADLINE_PENALTY,
@@ -24,8 +26,8 @@ import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { ExerciseStatus as WorkspaceExerciseStatus } from "../../api/workspaceManager"
 import { TRUST_COURSE_WORKSPACE_COMMAND } from "../../errors"
 import { countOf, formatDeadline, formatDeadlineBriefly, PROSE_LOCALE } from "../../utilities"
+import { actionRegistry } from "../actionRegistry"
 import { downloadFailures } from "../downloadFailures"
-import { exerciseOperations } from "../exerciseOperations"
 import { pointsText } from "../points"
 import { tooltipOf } from "../tooltip"
 import { updateablesRegistry } from "../updateablesRegistry"
@@ -319,7 +321,8 @@ export class ExerciseTreeItem extends vscode.TreeItem {
     this.exerciseId = exercise.id
     this.exerciseUri = exercise.onDisk?.uri
     this.status = exercise.status
-    this.iconPath = exerciseIcon(exercise)
+    const folderOperation = actionRegistry.folderOperationOn(exercise.id)
+    this.iconPath = folderOperation ? new vscode.ThemeIcon("sync~spin") : exerciseIcon(exercise)
     this.materialUrl = exercise.materialUrl
     this.onDiskStatus = exercise.onDisk?.status
     this.contextValue = [
@@ -344,8 +347,9 @@ export class ExerciseTreeItem extends vscode.TreeItem {
     const tries =
       !exercise.submitRefusal && !exercise.passed ? triesLeftText(exercise.triesLeft) : undefined
     const points = pointsText(exercise.awardedPoints, exercise.availablePoints)
-    const status =
-      exercise.status === "opened"
+    const status = folderOperation
+      ? `${folderOperation}…`
+      : exercise.status === "opened"
         ? context.isCourseWorkspace
           ? "in workspace"
           : "downloaded"
@@ -358,7 +362,7 @@ export class ExerciseTreeItem extends vscode.TreeItem {
         tooltip: exercise.passed ? "Passed" : "Not passed",
       },
       {
-        description: exercise.status === "opened" ? undefined : status,
+        description: exercise.status === "opened" && !folderOperation ? undefined : status,
         spoken: status,
         tooltip: `Status: ${status}`,
       },
@@ -481,6 +485,8 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
   private _sourceSubscriptions: vscode.Disposable[] = []
   private _isLoggedIn = false
   private _isSessionExpired = false
+  private _isLoginUnknown = false
+  private _isLoginCheckRetrying = false
   private _isRestricted = false
   private readonly _unreachableBackends = new Set<BackendKind>()
   private _views: CourseView[] | undefined
@@ -505,7 +511,7 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
       this._changed,
       this._rendered,
       downloadFailures.onDidChange(() => this.refresh()),
-      exerciseOperations.onDidChange(() => this.refresh()),
+      actionRegistry.onDidChange(() => this.refresh()),
       updateablesRegistry.onDidChange(() => this.refresh()),
       vscode.window.onDidChangeActiveTextEditor(() => void this.revealActiveExercise()),
       this._view.onDidChangeVisibility(() => this._onDidChangeVisibility()),
@@ -539,10 +545,22 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
   public setAccount({
     loggedIn,
     isSessionExpired,
-  }: Pick<AuthState, "loggedIn" | "isSessionExpired">): void {
-    if (loggedIn !== this._isLoggedIn || isSessionExpired !== this._isSessionExpired) {
+    isLoginUnknown,
+    isLoginCheckRetrying,
+  }: Pick<
+    AuthState,
+    "loggedIn" | "isSessionExpired" | "isLoginUnknown" | "isLoginCheckRetrying"
+  >): void {
+    if (
+      loggedIn !== this._isLoggedIn ||
+      isSessionExpired !== this._isSessionExpired ||
+      isLoginUnknown !== this._isLoginUnknown ||
+      isLoginCheckRetrying !== this._isLoginCheckRetrying
+    ) {
       this._isLoggedIn = loggedIn
       this._isSessionExpired = isSessionExpired
+      this._isLoginUnknown = isLoginUnknown
+      this._isLoginCheckRetrying = isLoginCheckRetrying
       this.refresh()
     }
   }
@@ -611,6 +629,8 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
       // Nothing to say about courses there are none of.
     } else if (this._isSessionExpired) {
       status = LOGGED_OUT_MESSAGE
+    } else if (this._isLoginUnknown) {
+      status = this._isLoginCheckRetrying ? LOGIN_CHECK_RETRYING_MESSAGE : CHECKING_LOGIN_MESSAGE
     } else if (!this._isLoggedIn) {
       status = NOT_LOGGED_IN_MESSAGE
     } else if (this._unreachableBackends.size > 0) {
@@ -837,7 +857,7 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
 export function downloadStatusOf(
   id: ExerciseIdentifier,
 ): "downloading" | "downloadFailed" | undefined {
-  if (exerciseOperations.isRunning(id, "downloading")) {
+  if (actionRegistry.operationOn(id) === "downloading") {
     return "downloading"
   }
   return downloadFailures.has(id) ? "downloadFailed" : undefined

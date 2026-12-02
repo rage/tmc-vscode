@@ -5,6 +5,7 @@ import * as vscode from "vscode"
 import type { RunnableCommand } from "../../../shared/lib"
 import { assertUnreachable } from "../../../shared/lib"
 import { EXTENSION_ID } from "../../config/constants"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { Logger, openWebLink } from "../../utilities"
 import type { HandlerMap } from "../router"
 import { errorDetailsPanel } from "../routes"
@@ -51,10 +52,20 @@ export const miscHandlers = {
       return Ok(Logger.tail())
     },
   },
+  cancelAction: {
+    requiresReady: false,
+    handle(message): void {
+      actionRegistry.cancel(message.key)
+    },
+  },
   runCommand: {
     requiresReady: false,
-    async handle(message): Promise<void> {
-      await vscode.commands.executeCommand(message.command, ...runCommandArguments(message.command))
+    // Not awaited: a button is done once its command has started, as a Log In's login screen
+    // shows; work the command goes on with shows as its own running action.
+    handle(message): void {
+      Promise.resolve(
+        vscode.commands.executeCommand(message.command, ...runCommandArguments(message.command)),
+      ).catch((error: unknown) => Logger.error(`${message.command} failed`, error))
     },
   },
 } satisfies Partial<HandlerMap>

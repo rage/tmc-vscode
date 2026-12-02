@@ -1,23 +1,27 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte"
+  import { SvelteMap } from "svelte/reactivity"
 
   import type {
     CourseDetailsPanel,
     CourseHomeAction,
-    CourseHomeExercise,
     CourseHomeExerciseAction,
     CourseHomeView,
     RunnableCommand,
     WebviewError,
   } from "../../../shared/lib"
   import {
+    ActionKeys,
     aiAssistanceSentence,
     aiPolicyRule,
     countOf,
+    courseHomeActionKey,
+    courseHomeExerciseActionKey,
     ExerciseIdentifier,
     LOGGED_OUT_MESSAGE,
     NOT_LOGGED_IN_MESSAGE,
     offersLogIn,
+    refreshKeysOf,
     SOFT_DEADLINE_PENALTY,
     withoutLogIn,
   } from "../../../shared/lib"
@@ -31,8 +35,8 @@
   import ScreenFailures from "../components/ScreenFailures.svelte"
   import Spinner from "../components/Spinner.svelte"
   import ToolbarButton from "../components/ToolbarButton.svelte"
-  import { announce, reducedMotion } from "../utilities/a11y.svelte"
-  import { trackPendingActions } from "../utilities/pendingActions.svelte"
+  import { provideCommandRunner } from "../utilities/commands.svelte"
+  import { runningActions } from "../utilities/runningActions.svelte"
   import { listenForFailures } from "../utilities/screenFailures.svelte"
   import { addMessageListener, createRequester, HOST_STATE_TIMEOUT_MS } from "../utilities/script"
   import { restoreScroll, uiState } from "../utilities/uiState.svelte"
@@ -51,7 +55,11 @@
   let { panel, initialView }: Props = $props()
 
   let view = $state.raw<CourseHomeView | undefined>(untrack(() => initialView))
+  // The screen's own request, until its reply; a refresh of this course however started shows too.
   let refreshing = $state(false)
+  const isRefreshShown = $derived(
+    refreshing || runningActions.isPending(...refreshKeysOf(panel.courseId)),
+  )
   let refreshError = $state<WebviewError | undefined>(undefined)
   // Set when the request for this panel's data is answered with a failure, or goes
   // unanswered, so neither is a permanent spinner.
@@ -60,18 +68,21 @@
   const toggledParts = uiState<string[]>("toggledParts", [])
 
   const request = createRequester()
-  // Each until the host settles it, or a new view shows the exercise's status changed.
-  const pendingExercises = trackPendingActions<
-    string,
-    { action: CourseHomeExerciseAction; statusAtClick: CourseHomeExercise["status"] | undefined }
-  >()
-  const pendingCourseActions = trackPendingActions<CourseHomeAction, CourseHomeAction>()
+  // Which of a row's actions was clicked, for its pending icon until the host says what runs.
+  const clickedExerciseActions = new SvelteMap<string, CourseHomeExerciseAction>()
 
   const exercises = $derived(view?.parts.flatMap((part) => part.exercises) ?? [])
   const downloadableCount = $derived(
     exercises.filter((ex) => ex.status === "missing" || ex.status === "new").length,
   )
   const downloadingCount = $derived(exercises.filter((ex) => ex.status === "downloading").length)
+  // A key of a download of this course's exercises that the student can stop.
+  const cancellableDownload = $derived(
+    exercises
+      .filter((ex) => ex.status === "downloading")
+      .map((ex) => ActionKeys.exercise(ex.id))
+      .find((key) => runningActions.get(key)?.isCancellable),
+  )
   const onDiskCount = $derived(
     exercises.filter((ex) => ex.status === "opened" || ex.status === "closed").length,
   )
@@ -118,6 +129,7 @@
   })
   // Its id and type are all the listener filters on, and they never change: a new panel remounts.
   const listeningPanel = untrack(() => panel)
+  const commands = provideCommandRunner(listeningPanel)
   addMessageListener(listeningPanel, (message) => {
     if (message.type === "setCourseHomeView") {
       // A refresh that failed before a login says nothing about the session after it.
@@ -125,40 +137,17 @@
         refreshError = undefined
       }
       view = message.view
-      settleChangedExercises(message.view)
-      pendingExercises.keepAlive()
-      pendingCourseActions.keepAlive()
-    } else if (message.type === "courseActionSettled") {
-      pendingExercises.settle(message.actionId)
-      pendingCourseActions.settle(message.actionId)
     }
   })
-
-  /** Ends the pending actions of the exercises whose status `next` shows changed since. */
-  function settleChangedExercises(next: CourseHomeView) {
-    const pending = pendingExercises.entries()
-    if (pending.length === 0) {
-      return
-    }
-    const statuses = new Map(
-      next.parts.flatMap((part) =>
-        part.exercises.map((ex) => [ExerciseIdentifier.key(ex.id), ex.status] as const),
-      ),
-    )
-    for (const [key, { statusAtClick }] of pending) {
-      if (statuses.get(key) !== statusAtClick) {
-        pendingExercises.clear(key)
-      }
-    }
-  }
   const screenFailures = listenForFailures(listeningPanel)
 
   async function refresh() {
-    if (refreshing) {
+    if (isRefreshShown) {
       return
     }
     refreshing = true
     refreshError = undefined
+    runningActions.watch(ActionKeys.course(panel.courseId, "refresh"))
     const outcome = await request("refreshCourseDetails", {
       sourcePanel: { id: panel.id, type: panel.type },
     })
@@ -167,69 +156,92 @@
       view = outcome.value
       // The course as it stands now replaces what earlier actions found.
       screenFailures.dismissAll()
-      announce("Course refreshed")
     } else {
       refreshError = outcome.error
     }
   }
 
   function runCourseAction(action: CourseHomeAction) {
-    if (pendingCourseActions.has(action)) {
-      return
-    }
-    const actionId = pendingCourseActions.start(action, action)
-    const isPosted = vscode.postMessage({
+    runningActions.start(courseHomeActionKey(panel.courseId, action), (actionId) => ({
       type: "courseAction",
       sourcePanel: { id: panel.id, type: panel.type },
       actionId,
       action,
-    })
-    if (!isPosted) {
-      pendingCourseActions.settle(actionId)
-    }
+    }))
   }
 
   function runExerciseAction(exerciseId: ExerciseIdentifier, action: CourseHomeExerciseAction) {
-    const key = ExerciseIdentifier.key(exerciseId)
-    if (pendingExercises.has(key)) {
+    if (pendingActionOf(exerciseId) !== undefined) {
       return
     }
-    const statusAtClick = exercises.find((ex) => ExerciseIdentifier.key(ex.id) === key)?.status
-    const actionId = pendingExercises.start(key, { action, statusAtClick })
-    const isPosted = vscode.postMessage({
+    clickedExerciseActions.set(ExerciseIdentifier.key(exerciseId), action)
+    runningActions.start(courseHomeExerciseActionKey(exerciseId, action), (actionId) => ({
       type: "courseExerciseAction",
       sourcePanel: { id: panel.id, type: panel.type },
       actionId,
       exerciseId,
       action,
-    })
-    if (!isPosted) {
-      pendingExercises.settle(actionId)
+    }))
+  }
+
+  // The row button each operation on an exercise shows on.
+  const OPERATION_ACTIONS: Partial<Record<string, CourseHomeExerciseAction>> = {
+    downloading: "download",
+    opening: "open",
+    resetting: "reset",
+    restoring: "downloadOldSubmission",
+  }
+
+  /** The row action working on the exercise: what runs on it, or the one just clicked. */
+  function pendingActionOf(exerciseId: ExerciseIdentifier): CourseHomeExerciseAction | undefined {
+    const keys = [ActionKeys.exercise(exerciseId), ActionKeys.exerciseFolder(exerciseId)]
+    if (!runningActions.isPending(...keys)) {
+      return undefined
     }
+    const operation = keys.map((key) => runningActions.get(key)?.operation).find(Boolean)
+    return (
+      (operation && OPERATION_ACTIONS[operation]) ??
+      clickedExerciseActions.get(ExerciseIdentifier.key(exerciseId)) ??
+      "open"
+    )
+  }
+
+  // The action each dismissible notice's dismiss button runs, by notice key.
+  const DISMISS_ACTIONS: Partial<Record<string, CourseHomeAction>> = {
+    new: "dismissNewExercises",
+    lastExerciseReached: "dismissLastExerciseReached",
+    aiPolicyChange: "dismissAiPolicyChange",
+    updated: "dismissRecentUpdates",
+  }
+
+  function isBeingDismissed(noticeKey: string): boolean {
+    const action = DISMISS_ACTIONS[noticeKey]
+    return action !== undefined && isCourseActionPending(action)
+  }
+
+  function isCourseActionPending(action: CourseHomeAction): boolean {
+    return runningActions.isPending(courseHomeActionKey(panel.courseId, action))
+  }
+
+  function commandNoticeAction(label: string, command: RunnableCommand): CourseNoticeAction {
+    return { label, pending: commands.isPending(command), onclick: () => commands.run(command) }
   }
 
   function courseNoticeAction(label: string, action: CourseHomeAction): CourseNoticeAction {
     return {
       label,
-      pending: pendingCourseActions.has(action),
+      pending: isCourseActionPending(action),
       onclick: () => runCourseAction(action),
     }
   }
 
   function installExtension(extensionId: string) {
-    vscode.postMessage({
+    runningActions.start(ActionKeys.languageExtension(extensionId), (actionId) => ({
       type: "installLanguageExtension",
       sourcePanel: { id: panel.id, type: panel.type },
+      actionId,
       extensionId,
-    })
-  }
-
-  function runCommand(command: RunnableCommand) {
-    vscode.postMessage({ type: "runCommand", command })
-  }
-
-  function openWorkspace() {
-    vscode.postMessage({ type: "openCourseWorkspace", courseId: panel.courseId })
+    }))
   }
 
   // Not an `<a href>`: VS Code would open the backend-supplied URL itself, whatever its scheme.
@@ -256,19 +268,25 @@
   }
 
   const downloadAll: BarAction = $derived({
+    key: "downloadAll",
     label:
       downloadingCount > 0
         ? `Downloading ${countOf(downloadingCount, "Exercise")}…`
         : `Download ${countOf(downloadableCount, "Exercise")}`,
     icon: "cloud-download",
     disabled: downloadingCount > 0 || !canDownload,
-    pending: pendingCourseActions.has("downloadAllExercises"),
+    pending: isCourseActionPending("downloadAllExercises"),
     onclick: () => runCourseAction("downloadAllExercises"),
   })
   const openCourseWorkspace: BarAction = $derived({
-    label: "Open Course Workspace",
+    key: "openCourseWorkspace",
+    // e.g. "Opening the Python course workspace once 2 downloads finish…"
+    label: isCourseActionPending("openCourseWorkspace")
+      ? `${runningActions.labelOf(ActionKeys.global("openWorkspace")) ?? "Opening the course workspace"}…`
+      : "Open Course Workspace",
     icon: "folder-opened",
-    onclick: openWorkspace,
+    pending: isCourseActionPending("openCourseWorkspace"),
+    onclick: () => runCourseAction("openCourseWorkspace"),
   })
   const continueWithNext: BarAction | undefined = $derived(
     view?.nextExercise && (view.nextExercise.isOnDisk || (canDownload && !view.isOffline))
@@ -277,7 +295,7 @@
             ? `Continue: ${view.nextExercise.name}`
             : `Download and Open: ${view.nextExercise.name}`,
           icon: view.nextExercise.isOnDisk ? "arrow-right" : "cloud-download",
-          pending: pendingExercises.has(ExerciseIdentifier.key(view.nextExercise.id)),
+          pending: pendingActionOf(view.nextExercise.id) !== undefined,
           onclick: () => view?.nextExercise && runExerciseAction(view.nextExercise.id, "open"),
         }
       : undefined,
@@ -285,7 +303,7 @@
   const closeCompleted: BarAction = $derived({
     label: `Close ${countOf(completedOpenCount, "Completed Exercise")}`,
     icon: "close-all",
-    pending: pendingCourseActions.has("closeCompletedExercises"),
+    pending: isCourseActionPending("closeCompletedExercises"),
     onclick: () => runCourseAction("closeCompletedExercises"),
   })
 
@@ -310,14 +328,14 @@
         tone: "warning",
         title: "Restricted Mode",
         detail: "Trust this course workspace to run tests, submit and get help.",
-        actions: [{ label: "Trust", onclick: () => runCommand("tmc.trustCourseWorkspace") }],
+        actions: [commandNoticeAction("Trust", "tmc.trustCourseWorkspace")],
       },
       view.isSessionExpired && {
         key: "sessionExpired",
         tone: "warning",
         title: "Logged out",
         detail: LOGGED_OUT_MESSAGE,
-        actions: [{ label: "Log In", onclick: () => runCommand("tmc.showMoocLogin") }],
+        actions: [commandNoticeAction("Log In", "tmc.showMoocLogin")],
       },
       !view.isLoggedIn &&
         !view.isSessionExpired && {
@@ -325,7 +343,7 @@
           tone: "info",
           title: "Not logged in",
           detail: NOT_LOGGED_IN_MESSAGE,
-          actions: [{ label: "Log In", onclick: () => runCommand("tmc.showMoocLogin") }],
+          actions: [commandNoticeAction("Log In", "tmc.showMoocLogin")],
         },
       view.isLoggedIn &&
         view.isOffline && {
@@ -455,7 +473,13 @@
         key: `extension:${extensionId}`,
         tone: "info",
         title: installSentence,
-        actions: [{ label: "Install", onclick: () => installExtension(extensionId) }],
+        actions: [
+          {
+            label: "Install",
+            pending: runningActions.isPending(ActionKeys.languageExtension(extensionId)),
+            onclick: () => installExtension(extensionId),
+          },
+        ],
       })),
       view.aiPolicyChange !== null && {
         key: "aiPolicyChange",
@@ -474,7 +498,10 @@
         dismissLabel: "Dismiss the update notice",
       },
     ]
-    return candidates.filter((notice) => notice !== false)
+    // A dismissed notice goes at once, and comes back only if the host could not dismiss it.
+    return candidates.filter(
+      (notice): notice is CourseNotice => notice !== false && !isBeingDismissed(notice.key),
+    )
   })
 
   // One primary per state: download first, then open the workspace, then work in it.
@@ -540,14 +567,22 @@
       {#snippet toolbar()}
         <ToolbarButton
           icon="refresh"
-          label={refreshing ? "Refreshing…" : "Refresh"}
-          aria-disabled={refreshing}
-          class={refreshing && !reducedMotion.current ? "is-spinning" : undefined}
+          label="Refresh"
+          pending={isRefreshShown}
+          pendingLabel="Refreshing…"
           onclick={refresh}
         />
         <ActionMenu actions={menuActions} />
       {/snippet}
     </PanelHeader>
+
+    <div role="status">
+      {#if isRefreshShown}
+        <vscode-progress-bar indeterminate class="refreshing" aria-hidden="true"
+        ></vscode-progress-bar>
+        <span class="visually-hidden">Refreshing the course</span>
+      {/if}
+    </div>
 
     {#if view.description}
       <p class="description" lang={view.languageCode}>{view.description}</p>
@@ -607,6 +642,11 @@
         <span class="visually-hidden">Downloading {countOf(downloadingCount, "exercise")}</span>
       {/if}
     </div>
+    {#if cancellableDownload}
+      <Button secondary onclick={() => runningActions.cancel(cancellableDownload)}>
+        Cancel Download
+      </Button>
+    {/if}
 
     {#if view.parts.length === 0}
       <p class="muted">This course has no exercises yet.</p>
@@ -619,8 +659,7 @@
         canDownload={canDownload && !view.isOffline}
         isExpanded={isPartExpanded(part.key, part.isDefaultOpen)}
         ontoggle={() => togglePart(part.key)}
-        pendingActionOf={(exercise) =>
-          pendingExercises.get(ExerciseIdentifier.key(exercise.id))?.action}
+        pendingActionOf={(exercise) => pendingActionOf(exercise.id)}
         onaction={(exercise, action) => runExerciseAction(exercise.id, action)}
         onopenmaterial={openInBrowser}
       />
@@ -671,12 +710,8 @@
   .footnote {
     margin-top: var(--tmc-space-4);
   }
-  :global(.is-spinning) {
-    animation: tmc-spin 1.5s linear infinite;
-  }
-  @keyframes tmc-spin {
-    to {
-      transform: rotate(360deg);
-    }
+  .refreshing {
+    display: block;
+    margin-bottom: var(--tmc-space-2);
   }
 </style>

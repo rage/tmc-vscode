@@ -5,6 +5,7 @@ import type * as vscode from "vscode"
 import type { ExerciseStanding } from "../../../shared/langsSchema"
 import type { CourseIdentifier, ExerciseSubmissionPanel, SubmissionView } from "../../../shared/lib"
 import {
+  ActionKeys,
   ExerciseIdentifier,
   LocalCourseData,
   LocalCourseExercise,
@@ -14,7 +15,6 @@ import {
 import { exerciseResultsPanel } from "../../actions/exerciseResults"
 import { pendingGradings } from "../../actions/pendingGradings"
 import {
-  cancelSubmissionUpload,
   checkCanSubmit,
   keepWaitingForGrading,
   onDidFinishSubmission,
@@ -41,8 +41,8 @@ import {
   WorkspaceUntrustedError,
 } from "../../errors"
 import type { MoocLocalCourseData, TmcLocalCourseData } from "../../storage/data"
-import type { BackgroundJob } from "../../ui/backgroundJobs"
-import { backgroundJobs } from "../../ui/backgroundJobs"
+import type { RunningAction } from "../../ui/actionRegistry"
+import { actionRegistry } from "../../ui/actionRegistry"
 import type { SubmissionViewUpdate } from "../../ui/submissionViews"
 import { submissionViews } from "../../ui/submissionViews"
 import { saveExerciseDocuments } from "../../window/exerciseDocuments"
@@ -286,6 +286,7 @@ suite("submitExercise action, tmc", () => {
       "/path/to/exercise",
       expect.any(Function),
       expect.any(Function),
+      expect.any(AbortSignal),
     )
     expect(lastView()).toMatchObject({
       phase: "finished",
@@ -427,7 +428,11 @@ suite("submitExercise action, mooc", () => {
     const result = await submitExercise(actionContext, moocExercise)
     expect(result.ok).toBe(true)
 
-    expect(submit).toHaveBeenCalledWith(MOOC_EXERCISE_ID, "/path/to/exercise", expect.any(Function))
+    expect(submit).toHaveBeenCalledWith(
+      MOOC_EXERCISE_ID,
+      "/path/to/exercise",
+      expect.any(AbortSignal),
+    )
     expect(wait).toHaveBeenCalledWith(TASK_SUBMISSION_ID, expect.any(Function))
     expect(shownViews().map((view) => view.phase)).toEqual(["uploading", "grading", "finished"])
     expect(lastView()).toMatchObject({
@@ -444,27 +449,31 @@ suite("submitExercise action, mooc", () => {
     expect(finishedCourses).toEqual([idOfMoocCourse(moocCourse.id)])
   })
 
-  test("runs as a long job of the results screen, renamed once the backend has the submission", async () => {
+  test("runs as an action of the results screen from before its checks, renamed as it goes", async () => {
     const { actionContext } = moocContextWith(grading({ score_given: 3 }))
     const labels: string[] = []
-    const seen: BackgroundJob[] = []
-    const subscription = backgroundJobs.onDidChange(() => {
-      seen.push(...backgroundJobs.running)
-      labels.push(...backgroundJobs.running.map((job) => job.label))
+    const seen: RunningAction[] = []
+    const subscription = actionRegistry.onDidChange(() => {
+      seen.push(...actionRegistry.running)
+      labels.push(...actionRegistry.running.map((job) => job.label))
     })
     onTestFinished(() => subscription.dispose())
 
     await submitExercise(actionContext, moocExercise)
 
     expect([...new Set(labels)]).toEqual([
+      `Checking ${moocExercise.exerciseSlug} before submitting`,
       `Submitting ${moocExercise.exerciseSlug}`,
       `Waiting for grading of ${moocExercise.exerciseSlug}`,
     ])
     expect(seen[0]).toMatchObject({
-      screen: { kind: "results", exerciseId: moocExercise.id, exerciseUri: moocExercise.uri },
-      isLong: true,
+      operation: "submitting",
+      feedback: {
+        kind: "screen",
+        screen: { kind: "results", exerciseId: moocExercise.id, exerciseUri: moocExercise.uri },
+      },
     })
-    expect(backgroundJobs.running).toEqual([])
+    expect(actionRegistry.running).toEqual([])
   })
 
   test("offers the exercise's page from the moment the backend has the submission", async () => {
@@ -702,7 +711,7 @@ suite("submitExercise action, mooc", () => {
     actionContext.startup.aiUseGate = { refusal } as unknown as ReadyStartup["aiUseGate"]
 
     const checked = await checkCanSubmit(actionContext, moocExercise)
-    await submitExercise(actionContext, moocExercise, checked.unwrap())
+    await submitExercise(actionContext, moocExercise, { checked: checked.unwrap() })
 
     expect(refusal).toHaveBeenCalledOnce()
     expect(lastView()).toMatchObject({ phase: "finished" })
@@ -852,7 +861,7 @@ suite("submitExercise action, mooc", () => {
     expect(second.err).toBe(true)
     expect(second.val).toBeInstanceOf(BottleneckError)
     expect(notification).not.toHaveBeenCalled()
-    expect(submit).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
 
     finishFirst()
     await first
@@ -1089,19 +1098,6 @@ suite("sendSubmissionFeedback action", () => {
     expect(actionContext.startup.langs.submitSubmissionFeedback).toHaveBeenCalledOnce()
   })
 
-  test("posts once when sent twice before the first send finishes", async () => {
-    const actionContext = await submitAskingFeedback(FEEDBACK_URL)
-    const panelId = shownPanelId()
-
-    const [first, second] = await Promise.all([
-      sendSubmissionFeedback(actionContext, panelId, [{ questionId: 3, answer: "Fun" }]),
-      sendSubmissionFeedback(actionContext, panelId, [{ questionId: 3, answer: "Fun" }]),
-    ])
-
-    expect([first.ok, second.ok]).toEqual([true, false])
-    expect(actionContext.startup.langs.submitSubmissionFeedback).toHaveBeenCalledOnce()
-  })
-
   test("a submission of another exercise leaves the earlier questions to answer", async () => {
     const actionContext = await submitAskingFeedback(FEEDBACK_URL)
     const panelId = shownPanelId()
@@ -1220,22 +1216,19 @@ suite("a mooc grading left pending across a reload", () => {
 suite("cancelling a mooc submission's upload", () => {
   test("stops the upload and says the submission was cancelled", async () => {
     const { actionContext, submit } = moocContextWith(undefined)
-    let finish: (() => void) | undefined
-    submit.mockImplementation(
-      async (_id: string, _path: string, onInterruptHandle: (interrupt: () => void) => void) => {
-        const stopped = new Promise<void>((resolve) => {
-          finish = resolve
-        })
-        onInterruptHandle(() => finish?.())
-        await stopped
-        return Err(new Error("The TestMyCode tools were stopped."))
-      },
-    )
+    let isSending = false
+    submit.mockImplementation(async (_id: string, _path: string, signal: AbortSignal) => {
+      isSending = true
+      await new Promise((resolve) => {
+        signal.addEventListener("abort", resolve)
+      })
+      return Err(new Error("The TestMyCode tools were stopped."))
+    })
 
     const submitting = submitExercise(actionContext, moocExercise)
-    await vi.waitFor(() => expect(finish).toBeDefined())
-    const panelId = submissionViews.latestFor(moocExercise.id)!.panel.id
-    cancelSubmissionUpload(panelId)
+    await vi.waitFor(() => expect(isSending).toBe(true))
+    expect(actionRegistry.holder(ActionKeys.exercise(moocExercise.id))?.isCancellable).toBe(true)
+    actionRegistry.cancel(ActionKeys.exercise(moocExercise.id))
     await submitting
 
     expect(lastView()).toMatchObject({ headline: "Submission cancelled", tone: "info" })

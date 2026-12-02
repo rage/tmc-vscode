@@ -183,71 +183,13 @@ suite("withOperation", function () {
     }
   })
 
-  test("runs the body under a progress notification", async function () {
-    const body = vi.fn(async (report: (progress: { fraction: number }) => void) => {
-      report({ fraction: 0.5 })
-      return Ok("done")
-    })
-
-    const result = await withOperation(
-      dialog,
-      { failure: "Failed.", progress: "Moving data..." },
-      body,
-    )
-
-    expect(result.val).toBe("done")
-    expect(body).toHaveBeenCalledOnce()
-    expect(dialog.progressNotification).toHaveBeenCalledWith(
-      "Moving data...",
-      expect.any(Function),
-      undefined,
-    )
-  })
-
-  test("shows the progress where the options say", async function () {
-    await withOperation(
-      dialog,
-      { failure: "Failed.", progress: "Refreshing…", progressLocation: { viewId: "tmcView" } },
-      async () => Ok.EMPTY,
-    )
-
-    expect(dialog.progressNotification).toHaveBeenCalledWith("Refreshing…", expect.any(Function), {
-      location: { viewId: "tmcView" },
-    })
-  })
-
-  test("forwards the body's reports to the progress bar", async function () {
-    const report = vi.fn()
-    vi.mocked(dialog.progressNotification).mockImplementation(async (_message, task) =>
-      task({ report }, {} as never),
-    )
-
-    await withOperation(dialog, { failure: "Failed.", progress: "Moving data..." }, async (r) => {
-      r({ fraction: 0.5 })
-      return Ok.EMPTY
-    })
-
-    expect(report).toHaveBeenCalledExactlyOnceWith({ fraction: 0.5 })
-  })
-
-  test("reports a throw from inside the progress notification", async function () {
+  test("reports a throw from the body", async function () {
     const thrown = new Error("unexpected")
 
-    const result = await withOperation(dialog, { failure: "Failed.", progress: "Wiping..." }, () =>
-      Promise.reject(thrown),
-    )
+    const result = await withOperation(dialog, { failure: "Failed." }, () => Promise.reject(thrown))
 
     expect(result.val).toBe(thrown)
     expect(dialog.reportError).toHaveBeenCalledExactlyOnceWith("Failed.", thrown)
-  })
-
-  test("shows no progress notification unless asked", async function () {
-    await withOperation(dialog, { failure: "Failed." }, async (report) => {
-      report({ fraction: 1 })
-      return Ok.EMPTY
-    })
-
-    expect(dialog.progressNotification).not.toHaveBeenCalled()
   })
 })
 

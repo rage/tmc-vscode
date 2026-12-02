@@ -83,7 +83,7 @@ suite("language extensions", function () {
     ])
   })
 
-  test("installs through VS Code, and never rejects", async function () {
+  test("installs through VS Code, and returns a failure instead of rejecting", async function () {
     const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
     onTestFinished(() => executeCommand.mockRestore())
 
@@ -95,9 +95,8 @@ suite("language extensions", function () {
 
     executeCommand.mockRejectedValue(new Error("offline"))
     vi.spyOn(Logger, "warn").mockImplementation(() => undefined)
-    await expect(
-      installLanguageExtension(python as (typeof LANGUAGE_EXTENSIONS)[number]),
-    ).resolves.toBeUndefined()
+    const failed = await installLanguageExtension(python as (typeof LANGUAGE_EXTENSIONS)[number])
+    expect(failed.err && failed.val.message).toBe("offline")
   })
 
   test("knows only its own extensions by id", function () {

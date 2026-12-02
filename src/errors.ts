@@ -231,6 +231,11 @@ export class TimeoutError extends BaseError {
   public override readonly name = "Timeout Error"
 }
 
+/** The student cancelled a submission before it was sent. */
+export class SubmissionCancelledError extends BaseError {
+  public override readonly name = "Submission Cancelled Error"
+}
+
 export class InitializationError extends BaseError {
   public override readonly name: string = "Initialization Error"
 }

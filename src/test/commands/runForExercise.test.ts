@@ -50,7 +50,7 @@ suite("Exercise command runner", function () {
 
     const result = await runForExercise(actionContext(), undefined, "Testing the exercise", body)
 
-    expect(body).toHaveBeenCalledExactlyOnceWith(exercise)
+    expect(body).toHaveBeenCalledExactlyOnceWith(exercise, undefined)
     expect(result.val).toBe("done")
   })
 

@@ -7,6 +7,7 @@ import { downloadAndOpenExercises } from "../../actions/openExercises"
 import type WorkspaceManager from "../../api/workspaceManager"
 import { openNextExercise } from "../../commands/openNextExercise"
 import type { UserData } from "../../config/userdata"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
 import { lastExerciseReached } from "../../ui/lastExerciseReached"
 import { shownCourseHome } from "../../ui/shownCourseHome"
@@ -14,6 +15,7 @@ import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
 import { idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
+import { runningLabels } from "../support/actions"
 
 vi.mock("../../actions/openExercises", () => ({
   downloadAndOpenExercises: vi.fn(async () =>
@@ -70,11 +72,25 @@ suite("Open Next Exercise command", function () {
 
     await openNextExercise(context, idOfTmcExercise(1))
 
-    expect(vi.mocked(downloadAndOpenExercises).mock.calls[0]?.slice(1)).toEqual([
+    expect(vi.mocked(downloadAndOpenExercises).mock.calls[0]?.slice(1, 3)).toEqual([
       [idOfTmcExercise(3)],
       idOfTmcCourse(42),
     ])
-    expect(vi.mocked(showExerciseSourceFile).mock.calls[0]?.[1]).toBe(nextOnDisk)
+    expect(vi.mocked(showExerciseSourceFile).mock.calls).toEqual([[context, nextOnDisk]])
+  })
+
+  test("shows an exercise on disk before opening it, under progress", async function () {
+    const context = harness()
+    const labelsSeen: string[] = []
+    const subscription = actionRegistry.onDidChange(() => labelsSeen.push(...runningLabels()))
+    onTestFinished(() => subscription.dispose())
+
+    await openNextExercise(context, idOfTmcExercise(1))
+
+    expect(vi.mocked(showExerciseSourceFile).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(downloadAndOpenExercises).mock.invocationCallOrder[0] ?? 0,
+    )
+    expect(labelsSeen).toContain("Opening the next exercise")
   })
 
   test("finds the current exercise from a file of it", async function () {
@@ -124,6 +140,8 @@ suite("Open Next Exercise command", function () {
   test("shows why the next exercise could not be opened in the course home, not a notification", async function () {
     vi.mocked(downloadAndOpenExercises).mockResolvedValueOnce(Err(new Error("offline")))
     const context = harness()
+    // Not downloaded yet, so there is no file to show first.
+    context.startup.workspaceManager.getExercise = (): undefined => undefined
     const executeCommand = vi
       .spyOn(vscode.commands, "executeCommand")
       .mockImplementation(async (_command: string, courseId: unknown) => {
@@ -163,11 +181,25 @@ suite("Open Next Exercise command", function () {
     await openNextExercise(context, undefined)
 
     expect(context.dialog.selectItem).not.toHaveBeenCalled()
-    expect(vi.mocked(downloadAndOpenExercises).mock.calls[0]?.slice(1)).toEqual([
+    expect(vi.mocked(downloadAndOpenExercises).mock.calls[0]?.slice(1, 3)).toEqual([
       [idOfTmcExercise(3)],
       idOfTmcCourse(42),
     ])
-    expect(vi.mocked(showExerciseSourceFile).mock.calls[0]?.[1]).toBe(nextOnDisk)
+    expect(vi.mocked(showExerciseSourceFile).mock.calls).toEqual([[context, nextOnDisk]])
+  })
+
+  test("shows an exercise on disk before opening it, under progress", async function () {
+    const context = harness()
+    const labelsSeen: string[] = []
+    const subscription = actionRegistry.onDidChange(() => labelsSeen.push(...runningLabels()))
+    onTestFinished(() => subscription.dispose())
+
+    await openNextExercise(context, idOfTmcExercise(1))
+
+    expect(vi.mocked(showExerciseSourceFile).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(downloadAndOpenExercises).mock.invocationCallOrder[0] ?? 0,
+    )
+    expect(labelsSeen).toContain("Opening the next exercise")
   })
 
   test("with no exercise at hand outside a course workspace, asks which course", async function () {

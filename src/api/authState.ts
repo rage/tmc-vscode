@@ -3,6 +3,7 @@ import { Ok } from "ts-results"
 import * as vscode from "vscode"
 
 import type { BackendKind } from "../../shared/lib"
+import { ConnectionError, TimeoutError } from "../errors"
 import { Logger } from "../utilities"
 import type Langs from "./langs"
 import type { Session } from "./langs"
@@ -16,6 +17,14 @@ export interface AuthState {
   readonly loggedIn: boolean
   /** The session the last check found; `undefined` without one or before any check. */
   readonly session: Session | undefined
+  /**
+   * No check has answered yet, nor a login or logout set the answer: {@link loggedIn} is `false`
+   * only for want of one, and must not be shown as logged out. A check that fails for any reason
+   * but a slow or absent network ends it, as nothing would retry that one.
+   */
+  readonly isLoginUnknown: boolean
+  /** While {@link isLoginUnknown}: the last check could not reach MOOC.fi, and is retried. */
+  readonly isLoginCheckRetrying: boolean
   /**
    * Asks the CLI whether the user has a session and records the answer. A failed check keeps
    * the previous answer. Calls made while a check runs share it.
@@ -31,7 +40,10 @@ export interface AuthState {
   readonly isSessionExpired: boolean
   /** Records that the session ended without the user logging out. */
   markSessionExpired: () => void
-  /** Called whenever {@link loggedIn} or {@link isSessionExpired} changes, once applied. */
+  /**
+   * Called whenever {@link loggedIn}, {@link isLoginUnknown}, {@link isLoginCheckRetrying} or
+   * {@link isSessionExpired} changes, once applied.
+   */
   subscribe: (listener: (loggedIn: boolean) => void) => void
   /**
    * Backends whose refusal of the session the user has been told about (courses.mooc.fi
@@ -41,19 +53,30 @@ export interface AuthState {
   readonly sessionRefusalsReported: Set<BackendKind>
 }
 
+/** A login check failure that is only a slow or absent network, retried rather than reported. */
+export function isRetryableCheckFailure(error: Error): boolean {
+  return error instanceof TimeoutError || error instanceof ConnectionError
+}
+
 /** Builds the {@link AuthState} for one activation; it alone sets `test-my-code:LoggedIn`. */
 export function createAuthState(langs: Result<Langs, Error>): AuthState {
   let loggedIn = false
   let session: Session | undefined
   let appliedAccountKey: string | undefined
   let isSessionExpired = false
+  let isLoginUnknown = true
+  let isLoginCheckRetrying = false
   let applied: boolean | undefined
   let appliedExpiry = false
+  let appliedUnknown = true
+  let appliedRetrying = false
   let checking: Promise<Result<boolean, Error>> | undefined
   const listeners: ((loggedIn: boolean) => void)[] = []
 
   const notify = (): void => {
     appliedExpiry = isSessionExpired
+    appliedUnknown = isLoginUnknown
+    appliedRetrying = isLoginCheckRetrying
     for (const listener of listeners) {
       listener(loggedIn)
     }
@@ -68,7 +91,12 @@ export function createAuthState(langs: Result<Langs, Error>): AuthState {
       appliedAccountKey = accountKey()
       await vscode.commands.executeCommand("setContext", "test-my-code:LoggedIn", loggedIn)
       notify()
-    } else if (isSessionExpired !== appliedExpiry || accountKey() !== appliedAccountKey) {
+    } else if (
+      isSessionExpired !== appliedExpiry ||
+      isLoginUnknown !== appliedUnknown ||
+      isLoginCheckRetrying !== appliedRetrying ||
+      accountKey() !== appliedAccountKey
+    ) {
       appliedAccountKey = accountKey()
       notify()
     }
@@ -77,6 +105,7 @@ export function createAuthState(langs: Result<Langs, Error>): AuthState {
   const check = async (options?: { timeout: number }): Promise<Result<boolean, Error>> => {
     if (langs.err) {
       Logger.warn("Could not check login status")
+      isLoginUnknown = false
       await apply()
       return Ok(false)
     }
@@ -84,6 +113,10 @@ export function createAuthState(langs: Result<Langs, Error>): AuthState {
     if (checked.ok) {
       session = checked.val
       loggedIn = session !== undefined
+      isLoginUnknown = false
+    } else if (isLoginUnknown) {
+      isLoginCheckRetrying = isRetryableCheckFailure(checked.val)
+      isLoginUnknown = isLoginCheckRetrying
     }
     await apply()
     return checked.map((found) => found !== undefined)
@@ -96,6 +129,12 @@ export function createAuthState(langs: Result<Langs, Error>): AuthState {
     get session(): Session | undefined {
       return session
     },
+    get isLoginUnknown(): boolean {
+      return isLoginUnknown
+    },
+    get isLoginCheckRetrying(): boolean {
+      return isLoginUnknown && isLoginCheckRetrying
+    },
     refresh(options): Promise<Result<boolean, Error>> {
       checking ??= check(options).finally(() => {
         checking = undefined
@@ -104,6 +143,7 @@ export function createAuthState(langs: Result<Langs, Error>): AuthState {
     },
     async set(value): Promise<void> {
       loggedIn = value
+      isLoginUnknown = false
       if (value) {
         isSessionExpired = false
       } else {

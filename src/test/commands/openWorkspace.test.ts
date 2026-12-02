@@ -1,20 +1,31 @@
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
-import { downloadsSettled } from "../../actions/downloadOrUpdateExercises"
+import { ActionKeys } from "../../../shared/lib"
 import type { ReadyActionContext } from "../../actions/types"
 import type { CourseWorkspaceSwitches } from "../../api/courseWorkspaceSwitches"
 import type Dialog from "../../api/dialog"
 import type WorkspaceManager from "../../api/workspaceManager"
 import { openWorkspace } from "../../commands/openWorkspace"
 import type Resources from "../../config/resources"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { tmcLocalCourse } from "../fixtures/courses"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
+import type { HeldAction } from "../support/actions"
+import { holdAction, runningLabels } from "../support/actions"
 
-vi.mock("../../actions/downloadOrUpdateExercises", () => ({
-  downloadsSettled: vi.fn(async () => {}),
-}))
+/** Keeps `count` downloads running until each is finished. */
+function holdDownloads(count: number): HeldAction[] {
+  return Array.from({ length: count }, (_, index) =>
+    holdAction({
+      key: `download/${index}`,
+      label: `Downloading ${index}`,
+      feedback: { kind: "statusBar" },
+      whenRunning: "reject",
+    }),
+  )
+}
 
 /** Stubs one `vscode.workspace` member, which the mock exposes as a prototype getter. */
 function stubWorkspace(key: "workspaceFile" | "workspaceFolders" | "name", value: unknown): void {
@@ -95,18 +106,65 @@ suite("openWorkspace command", function () {
     ])
   })
 
-  test("waits for a running download before writing the workspace file and opening it", async function () {
-    const settled = Promise.withResolvers<void>()
-    vi.mocked(downloadsSettled).mockReturnValueOnce(settled.promise)
+  test("waits for running downloads before writing the workspace file and opening it", async function () {
+    const downloads = holdDownloads(2)
 
     const opening = openWorkspace(actionContext(), course)
-    await vi.waitFor(() => expect(downloadsSettled).toHaveBeenCalled())
+    await vi.waitFor(() =>
+      expect(runningLabels()).toContain(
+        "Opening the Python Course course workspace once 2 downloads finish",
+      ),
+    )
     expect(prepareWorkspaceFileToOpen).not.toHaveBeenCalled()
-    expect(openedFolder()).toBeUndefined()
-    settled.resolve()
+    await downloads[0]?.finish()
+    await vi.waitFor(() =>
+      expect(runningLabels()).toContain(
+        "Opening the Python Course course workspace once a download finishes",
+      ),
+    )
+    await downloads[1]?.finish()
     await opening
 
     expect(openedFolder()).toBeDefined()
+  })
+
+  test("shows a cancellable action from the click", function () {
+    const opening = openWorkspace(actionContext(), course)
+
+    expect(actionRegistry.running).toMatchObject([
+      {
+        label: "Opening the Python Course course workspace",
+        feedback: { kind: "notification" },
+        isCancellable: true,
+      },
+    ])
+    return opening
+  })
+
+  test("opens nothing once cancelled while downloads run", async function () {
+    const downloads = holdDownloads(1)
+
+    const opening = openWorkspace(actionContext(), course)
+    await vi.waitFor(() => expect(runningLabels()).toHaveLength(2))
+    actionRegistry.cancel(ActionKeys.global("openWorkspace"))
+    await opening
+    await downloads[0]?.finish()
+
+    expect(prepareWorkspaceFileToOpen).not.toHaveBeenCalled()
+    expect(openedFolder()).toBeUndefined()
+  })
+
+  test("a second request while one waits joins it instead of opening twice", async function () {
+    const downloads = holdDownloads(1)
+
+    const first = openWorkspace(actionContext(), course)
+    const second = openWorkspace(actionContext(), course)
+    await downloads[0]?.finish()
+    await Promise.all([first, second])
+
+    expect(
+      executeCommand.mock.calls.filter((call: unknown[]) => call[0] === "vscode.openFolder"),
+    ).toHaveLength(1)
   })
 
   // Course workspaces save on focus change, so leaving one loses nothing.

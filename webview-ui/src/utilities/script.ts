@@ -12,17 +12,24 @@ import type {
   WebviewError,
 } from "../../../shared/lib"
 import { ExtensionToWebviewSchema, ReplyValueSchemas } from "../../../shared/lib"
+import { nextMessageId } from "./messageIds"
+import { receiveRunningActions, settleAction } from "./runningActions.svelte"
 import { vscode } from "./vscode"
 
 type ReplyMessage = Extract<ExtensionToWebview, { type: "reply" }>
 
 type SetPanelMessage = Extract<ExtensionToWebview, { type: "setPanel" }>
 
+type RunningActionsMessage = Extract<ExtensionToWebview, { type: "runningActions" }>
+
 /**
- * A message a panel listens for; replies go to the request that is awaiting them instead, and
- * `setPanel` to the app.
+ * A message a panel listens for. Replies, `setPanel` and `runningActions` are routed elsewhere:
+ * to the awaiting request, the app and the running-actions store.
  */
-type PanelMessage = Exclude<ExtensionToWebview, ReplyMessage | SetPanelMessage>
+type PanelMessage = Exclude<
+  ExtensionToWebview,
+  ReplyMessage | SetPanelMessage | RunningActionsMessage
+>
 
 type TargetedMessage<T extends Panel> = Targeted<PanelMessage, T["type"]>
 
@@ -61,6 +68,13 @@ function dispatchMessage(event: MessageEvent): void {
   if (message.type === "setPanel") {
     panelListener?.(message.panel, message.courseHomeView)
     return
+  }
+  if (message.type === "runningActions") {
+    receiveRunningActions(message)
+    return
+  }
+  if (message.type === "actionSettled") {
+    settleAction(message.actionId)
   }
   // A listener added while this message is dispatched (a panel it mounted) waits for the next
   // one; a listener removed meanwhile gets nothing.
@@ -148,15 +162,6 @@ export type Request = <K extends RequestType>(
   fields: RequestFields<K>,
   options?: RequestOptions,
 ) => Promise<ReplyOutcome<K>>
-
-// Random start: a reloaded page must not reuse the id of a request or action the host is still
-// working on for the page it replaced.
-let nextId = Math.floor(Math.random() * 2 ** 30) + 1
-
-/** A fresh id for a message whose reply or settlement the page waits on. */
-export function nextMessageId(): number {
-  return nextId++
-}
 
 /**
  * Creates the {@link Request} function a component makes its requests with.

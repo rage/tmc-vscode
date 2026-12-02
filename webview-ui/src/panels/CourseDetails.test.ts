@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte"
 import { tick } from "svelte"
 
-import type { CourseDetailsPanel, CourseHomeView } from "../../../shared/lib"
-import { makeMoocKind, makeTmcKind, LOGGED_OUT_MESSAGE } from "../../../shared/lib"
+import type { CourseDetailsPanel, CourseHomeView, RunningAction } from "../../../shared/lib"
+import { ActionKeys, makeMoocKind, makeTmcKind, LOGGED_OUT_MESSAGE } from "../../../shared/lib"
 import { courseHomeExercise, courseHomeView, MOOC_INSTANCE_ID } from "../test/fixtures"
 import {
   dispatchToWebview as dispatch,
@@ -10,7 +10,6 @@ import {
   reloadDocument,
   replyToRequest,
 } from "../test/setup"
-import { PENDING_ACTION_TIMEOUT_MS } from "../utilities/pendingActions.svelte"
 import { enterScreen } from "../utilities/uiState.svelte"
 import CourseDetails from "./CourseDetails.svelte"
 
@@ -46,12 +45,17 @@ function rowOf(name: string): HTMLElement | undefined {
   return screen.getAllByRole("listitem").find((item) => item.textContent?.includes(name))
 }
 
-/** Tells the screen the host has finished every action it posted so far. */
+/** Tells the screen what runs now, as the host does on every change. */
+function sendRunning(...actions: RunningAction[]): void {
+  dispatch({ type: "runningActions", actions, finished: [] })
+}
+
+/** Tells the screen the host has handled every action it posted so far. */
 async function settlePosted(panel: CourseDetailsPanel): Promise<void> {
   for (const [message] of postedMessages.mock.calls) {
     if ("actionId" in message) {
       dispatch({
-        type: "courseActionSettled",
+        type: "actionSettled",
         target: { type: "CourseDetails", id: panel.id },
         actionId: message.actionId,
       })
@@ -75,6 +79,15 @@ function courseAction(panel: CourseDetailsPanel, action: string): unknown {
     sourcePanel: { id: panel.id, type: panel.type },
     actionId: expect.any(Number),
     action,
+  }
+}
+
+function runCommand(panel: CourseDetailsPanel, command: string): unknown {
+  return {
+    type: "runCommand",
+    command,
+    sourcePanel: { id: panel.id, type: panel.type },
+    actionId: expect.any(Number),
   }
 }
 
@@ -141,12 +154,19 @@ suite("the course home", () => {
     const panel = await renderHome(onDiskView())
 
     await clickIconButton("Open 01_hello")
-    await clickIconButton("Open 01_hello")
+    await clickIconButton("Opening… 01_hello")
 
     const row = rowOf("01_hello")
     expect(row).toHaveTextContent("Opening…")
     expect(row).toHaveAttribute("aria-busy", "true")
-    expect(within(row!).getByRole("button", { name: "01_hello" })).toBeDisabled()
+    expect(within(row!).getByRole("button", { name: "01_hello" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    )
+    expect(rowOf("01_hello")?.querySelector('[title="Opening… 01_hello"]')).toHaveAttribute(
+      "aria-busy",
+      "true",
+    )
     expect(postedMessages).toHaveBeenCalledTimes(1)
 
     await fireEvent.click(screen.getByRole("button", { name: "More Actions for 01_hello" }))
@@ -155,68 +175,50 @@ suite("the course home", () => {
     await settlePosted(panel)
 
     expect(row).not.toHaveTextContent("Opening…")
-    expect(within(row!).getByRole("button", { name: "01_hello" })).toBeEnabled()
+    expect(within(row!).getByRole("button", { name: "01_hello" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    )
     expect(screen.getByRole("menuitem", { name: "Reset Exercise…" })).toBeEnabled()
   })
 
-  test("a row stops working once a view shows its status changed", async () => {
+  test("a clicked row works until what it started ends, then shows the view's status", async () => {
     const panel = await renderHome(onDiskView())
+    const exerciseId = courseHomeExercise(2, "02_loops").id
 
     await clickIconButton("Download 02_loops")
     expect(rowIcon(rowOf("02_loops")).label).toBe("Downloading…")
-    sendView(panel, onDiskView())
-    await tick()
+    sendRunning({
+      key: ActionKeys.exercise(exerciseId),
+      label: "Downloading 02_loops",
+      operation: "downloading",
+      isCancellable: true,
+    })
+    await settlePosted(panel)
     expect(rowIcon(rowOf("02_loops")).label).toBe("Downloading…")
 
-    sendView(
-      panel,
-      onDiskView({
-        parts: [
-          {
-            key: "part01",
-            name: "Part 1",
-            isDefaultOpen: true,
-            exercises: [courseHomeExercise(2, "02_loops", { status: "downloading" })],
-          },
-        ],
-      }),
-    )
+    sendRunning()
+    sendView(panel, onDiskView())
     await tick()
-
-    expect(rowIcon(rowOf("02_loops")).label).toBe("Downloading")
+    expect(rowIcon(rowOf("02_loops")).label).not.toBe("Downloading…")
   })
 
-  test("a row the host never settles stops working after a while", async () => {
-    vi.useFakeTimers()
-    try {
-      await renderHome(onDiskView())
-      await clickIconButton("Open 01_hello")
-      expect(rowOf("01_hello")).toHaveTextContent("Opening…")
+  test("a row shows what runs on its exercise, whoever started it, until it ends", async () => {
+    await renderHome(onDiskView())
+    const exerciseId = courseHomeExercise(1, "01_hello").id
 
-      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS)
+    sendRunning({
+      key: ActionKeys.exerciseFolder(exerciseId),
+      label: "Opening the exercise",
+      operation: "opening",
+      isCancellable: false,
+    })
+    await tick()
+    expect(rowOf("01_hello")).toHaveTextContent("Opening…")
 
-      expect(rowOf("01_hello")).not.toHaveTextContent("Opening…")
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  test("a row stays working past the timeout while the host keeps sending views", async () => {
-    vi.useFakeTimers()
-    try {
-      const panel = await renderHome(onDiskView())
-      await clickIconButton("Open 01_hello")
-
-      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS / 2)
-      sendView(panel, onDiskView())
-      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS / 2)
-      expect(rowOf("01_hello")).toHaveTextContent("Opening…")
-
-      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS / 2)
-      expect(rowOf("01_hello")).not.toHaveTextContent("Opening…")
-    } finally {
-      vi.useRealTimers()
-    }
+    sendRunning()
+    await tick()
+    expect(rowOf("01_hello")).not.toHaveTextContent("Opening…")
   })
 
   test("holds a course button while its action runs", async () => {
@@ -227,14 +229,15 @@ suite("the course home", () => {
     await fireEvent.click(download)
     await fireEvent.click(download)
 
-    expect(download).toHaveAttribute("disabled")
+    expect(download).toHaveAttribute("aria-disabled", "true")
+    expect(download).toHaveAccessibleName(/\(working\)$/)
     expect(download).toHaveAttribute("aria-busy", "true")
     expect(download).toHaveAttribute("icon-spin")
     expect(postedMessages).toHaveBeenCalledExactlyOnceWith(
       courseAction(panel, "downloadAllExercises"),
     )
     await settlePosted(panel)
-    expect(download).not.toHaveAttribute("disabled")
+    expect(download).not.toHaveAttribute("aria-disabled")
     expect(download).not.toHaveAttribute("icon-spin")
   })
 
@@ -617,8 +620,7 @@ suite("the course home", () => {
     expect(postedMessages).toHaveBeenCalledWith(courseAction(panel, "downloadAllExercises"))
   })
 
-  test("offers to open the course workspace, by course id, once exercises are on disk", async () => {
-    // The slug names a file the extension writes and opens, so it is resolved from stored data.
+  test("offers to open the course workspace once exercises are on disk", async () => {
     const panel = await renderHome(onDiskView({ backend: "mooc" }), moocPanel())
 
     const open = screen.getByRole("button", { name: "Open Course Workspace" })
@@ -626,10 +628,7 @@ suite("the course home", () => {
     expect(screen.getByRole("button", { name: "Download 1 Exercise" })).toHaveAttribute("secondary")
     open.click()
 
-    expect(postedMessages).toHaveBeenCalledWith({
-      type: "openCourseWorkspace",
-      courseId: panel.courseId,
-    })
+    expect(postedMessages).toHaveBeenCalledWith(courseAction(panel, "openCourseWorkspace"))
   })
 
   test("in the course workspace, offers the rest of the downloads and closing completed ones", async () => {
@@ -884,6 +883,7 @@ suite("the course home", () => {
     expect(postedMessages).toHaveBeenCalledWith({
       type: "installLanguageExtension",
       sourcePanel: { id: panel.id, type: panel.type },
+      actionId: expect.any(Number),
       extensionId: "ms-python.python",
     })
   })
@@ -900,18 +900,15 @@ suite("the course home", () => {
   })
 
   test("offers trust in Restricted Mode, through the extension's own trust request", async () => {
-    await renderHome(courseHomeView({ isRestricted: true, isWorkspaceOpen: true }))
+    const panel = await renderHome(courseHomeView({ isRestricted: true, isWorkspaceOpen: true }))
 
     screen.getByRole("button", { name: "Trust" }).click()
 
-    expect(postedMessages).toHaveBeenCalledWith({
-      type: "runCommand",
-      command: "tmc.trustCourseWorkspace",
-    })
+    expect(postedMessages).toHaveBeenCalledWith(runCommand(panel, "tmc.trustCourseWorkspace"))
   })
 
   test("offers login when logged out, and no downloads, which need it", async () => {
-    await renderHome(
+    const panel = await renderHome(
       onDiskView({
         isLoggedIn: false,
         newExercises: [{ id: makeTmcKind({ tmcExerciseId: 2 }), name: "02_loops" }],
@@ -925,10 +922,7 @@ suite("the course home", () => {
     expect(screen.getByRole("button", { name: "01_hello" })).toBeInTheDocument()
     screen.getByRole("button", { name: "Log In" }).click()
 
-    expect(postedMessages).toHaveBeenCalledWith({
-      type: "runCommand",
-      command: "tmc.showMoocLogin",
-    })
+    expect(postedMessages).toHaveBeenCalledWith(runCommand(panel, "tmc.showMoocLogin"))
   })
 
   test("offers no downloads while the backend is unreachable", async () => {
@@ -991,16 +985,13 @@ suite("the course home", () => {
   })
 
   test("names an expired session as the account status bar item does, with Log In", async () => {
-    await renderHome(courseHomeView({ isLoggedIn: false, isSessionExpired: true }))
+    const panel = await renderHome(courseHomeView({ isLoggedIn: false, isSessionExpired: true }))
 
     const notices = screen.getByRole("list", { name: "Course notices" })
     expect(notices).toHaveTextContent(`Logged out ${LOGGED_OUT_MESSAGE}`)
     expect(notices).not.toHaveTextContent("Not logged in")
     within(notices).getByRole("button", { name: "Log In" }).click()
-    expect(postedMessages).toHaveBeenCalledWith({
-      type: "runCommand",
-      command: "tmc.showMoocLogin",
-    })
+    expect(postedMessages).toHaveBeenCalledWith(runCommand(panel, "tmc.showMoocLogin"))
   })
 
   test("states the course's AI policy and what it does to AI assistance", async () => {
@@ -1236,7 +1227,7 @@ suite("the course home", () => {
     await renderHome()
     await clickIconButton("Refresh")
     await tick()
-    expect(document.querySelector('[title="Refreshing…"]')).toHaveAttribute("aria-disabled", "true")
+    expect(document.querySelector('[title="Refreshing…"]')).toHaveAttribute("aria-busy", "true")
 
     replyToRequest("refreshCourseDetails", {
       ok: false,
@@ -1244,7 +1235,7 @@ suite("the course home", () => {
     })
 
     await vi.waitFor(() =>
-      expect(document.querySelector('[title="Refresh"]')).toHaveAttribute("aria-disabled", "false"),
+      expect(document.querySelector('[title="Refresh"]')).not.toHaveAttribute("aria-busy"),
     )
     expect(screen.getByRole("alert")).toHaveTextContent("The server did not answer.")
   })
@@ -1277,7 +1268,7 @@ async function failRefresh(error: { message: string }): Promise<void> {
   await clickIconButton("Refresh")
   replyToRequest("refreshCourseDetails", { ok: false, error })
   await vi.waitFor(() =>
-    expect(document.querySelector('[title="Refresh"]')).toHaveAttribute("aria-disabled", "false"),
+    expect(document.querySelector('[title="Refresh"]')).not.toHaveAttribute("aria-busy"),
   )
 }
 
@@ -1344,5 +1335,125 @@ suite("CourseDetails after the session changes", () => {
     replyToRequest("refreshCourseDetails", { ok: true, value: courseHomeView() })
 
     await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
+  })
+})
+
+suite("CourseDetails while the host works", () => {
+  test("holds Open Course Workspace until the host settles it", async () => {
+    const panel = await renderHome(onDiskView())
+    const open = screen.getByRole("button", { name: "Open Course Workspace" })
+
+    await fireEvent.click(open)
+    await fireEvent.click(open)
+
+    expect(postedMessages).toHaveBeenCalledExactlyOnceWith(
+      courseAction(panel, "openCourseWorkspace"),
+    )
+    expect(open).toHaveAttribute("aria-busy", "true")
+    await settlePosted(panel)
+    expect(open).not.toHaveAttribute("aria-busy")
+  })
+
+  test("holds Install while the extension installs, and sends it once", async () => {
+    const panel = await renderHome(
+      courseHomeView({
+        missingLanguageExtensions: [
+          { extensionId: "ms-python.python", installSentence: "Install the Python extension." },
+        ],
+      }),
+    )
+    const install = screen.getByRole("button", { name: "Install" })
+
+    await fireEvent.click(install)
+    await fireEvent.click(install)
+
+    expect(postedMessages).toHaveBeenCalledOnce()
+    expect(install).toHaveAttribute("aria-busy", "true")
+    await settlePosted(panel)
+    expect(install).not.toHaveAttribute("aria-busy")
+  })
+
+  test("holds Log In while the login it started runs", async () => {
+    const panel = await renderHome(courseHomeView({ isLoggedIn: false }))
+    const logIn = screen.getByRole("button", { name: "Log In" })
+
+    await fireEvent.click(logIn)
+    await fireEvent.click(logIn)
+
+    expect(postedMessages).toHaveBeenCalledExactlyOnceWith(runCommand(panel, "tmc.showMoocLogin"))
+    expect(logIn).toHaveAttribute("aria-busy", "true")
+    await settlePosted(panel)
+    expect(logIn).not.toHaveAttribute("aria-busy")
+  })
+
+  test("a clicked row stays working while its action runs, past the host taking it up", async () => {
+    const panel = await renderHome(onDiskView())
+    const exerciseId = courseHomeExercise(1, "01_hello").id
+    await clickIconButton("Open 01_hello")
+    sendRunning({
+      key: ActionKeys.exerciseFolder(exerciseId),
+      label: "Opening the exercise",
+      operation: "opening",
+      isCancellable: false,
+    })
+    await settlePosted(panel)
+    expect(rowOf("01_hello")).toHaveTextContent("Opening…")
+
+    sendRunning()
+    await tick()
+    expect(rowOf("01_hello")).not.toHaveTextContent("Opening…")
+  })
+
+  test("a refresh it did not ask for shows as refreshing, and holds Refresh meanwhile", async () => {
+    await renderHome()
+
+    sendRunning({ key: "backgroundRefresh", label: "Refreshing courses", isCancellable: false })
+    await tick()
+
+    expect(screen.getByText("Refreshing the course")).toBeInTheDocument()
+    expect(document.querySelector("vscode-progress-bar.refreshing")).not.toBeNull()
+    await clickIconButton("Refreshing…")
+    expect(postedMessages).not.toHaveBeenCalled()
+
+    sendRunning()
+    await tick()
+    expect(screen.queryByText("Refreshing the course")).not.toBeInTheDocument()
+    await clickIconButton("Refresh")
+    expect(postedMessages).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "refreshCourseDetails" }),
+    )
+  })
+
+  test("a dismissed notice goes at once, and comes back if the host kept it", async () => {
+    const view = courseHomeView({ recentlyUpdated: ["01_hello"] })
+    const panel = await renderHome(view)
+
+    await clickIconButton("Dismiss the update notice")
+    expect(screen.queryByText(/to the latest version/)).not.toBeInTheDocument()
+
+    sendView(panel, view)
+    await settlePosted(panel)
+    expect(screen.getByText(/to the latest version/)).toBeInTheDocument()
+  })
+
+  test("says when the download it started has ended, and how many failed", async () => {
+    vi.useFakeTimers()
+    try {
+      const panel = await renderHome()
+      await fireEvent.click(screen.getByRole("button", { name: /^Download \d+ Exercises?$/ }))
+      sendRunning({ key: "download/x", label: "Downloading 2 exercises", isCancellable: true })
+      await settlePosted(panel)
+
+      dispatch({
+        type: "runningActions",
+        actions: [],
+        finished: [{ key: "download/x", announcement: "Downloaded 1 exercise, 1 failed" }],
+      })
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(screen.getByTestId("announcer")).toHaveTextContent("Downloaded 1 exercise, 1 failed")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

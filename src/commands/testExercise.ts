@@ -1,6 +1,7 @@
 import { Err } from "ts-results"
 import type * as vscode from "vscode"
 
+import { ActionKeys } from "../../shared/lib"
 import type { ReadyActionContext } from "../actions/types"
 import type { ExerciseTestController } from "../testing/exerciseTestController"
 import { runForExercise } from "./runForExercise"
@@ -15,9 +16,23 @@ export async function testExercise(
   controller: ExerciseTestController | undefined,
   resource: vscode.Uri | undefined,
 ): Promise<void> {
-  await runForExercise(actionContext, resource, "Testing the exercise", async (exercise) => {
-    return controller
-      ? controller.runExercise(exercise)
-      : Err(new Error("Local testing is not available."))
-  })
+  await runForExercise(
+    actionContext,
+    resource,
+    "Testing the exercise",
+    async (exercise) =>
+      controller
+        ? controller.runExercise(exercise)
+        : Err(new Error("Local testing is not available.")),
+    {
+      // The AI check before the test run exists can write settings; the run holds the exercise.
+      action: (exercise) => ({
+        key: ActionKeys.testRequest(exercise.id),
+        label: `Testing ${exercise.exerciseSlug}`,
+        feedback: { kind: "statusBar" },
+        screen: { kind: "testResults" },
+        whenRunning: "join",
+      }),
+    },
+  )
 }

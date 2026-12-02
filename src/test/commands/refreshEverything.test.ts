@@ -12,6 +12,7 @@ import { updateExercises } from "../../commands/updateExercises"
 import { NEW_EXERCISES_REMINDER_DELAY } from "../../config/constants"
 import type { NewExerciseHandling } from "../../config/settings"
 import { BottleneckError } from "../../errors"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { recentPolicyChanges } from "../../ui/recentPolicyChanges"
 import type { CourseHomeFailure } from "../../ui/shownCourseHome"
 import { shownCourseHome } from "../../ui/shownCourseHome"
@@ -159,15 +160,15 @@ suite("refreshEverything command", function () {
     }
 
     const first = refreshEverything(actionContext, { silent: true })
-    const queued = await Promise.all([
+    const queued = Promise.all([
       refreshEverything(actionContext, queuedOptions),
       refreshEverything(actionContext, queuedOptions),
     ])
-    expect(queued.every((result) => result.ok)).toBe(true)
     release()
     await first
 
-    await vi.waitFor(() => expect(updateExercises).toHaveBeenCalledTimes(2))
+    expect((await queued).every((result) => result.ok)).toBe(true)
+    expect(updateExercises).toHaveBeenCalledTimes(2)
     expect(updateCourse).toHaveBeenCalledTimes(2)
     expect(dialog.notification).not.toHaveBeenCalled()
   })
@@ -527,6 +528,35 @@ suite("refreshCourses command", function () {
     expect(dialog.notification).not.toHaveBeenCalled()
   })
 
+  test("shows its progress while waiting, and clicks meanwhile share one refresh", async function () {
+    let release!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.mocked(updateCourse).mockImplementationOnce(async () => {
+      await blocked
+      return Ok({ isUpdated: true, warnings: [] })
+    })
+    const [actionContext, dialog] = contextWithCourses([tmcCourse(1, 0, [])])
+
+    const background = refreshEverything(actionContext, { silent: true })
+    const first = refreshCourses(actionContext)
+    const second = refreshCourses(actionContext)
+    expect(actionRegistry.running).toMatchObject([
+      { label: "Refreshing courses" },
+      {
+        label: "Fetching course updates once the running refresh ends",
+        feedback: { kind: "view", viewId: "tmcView" },
+        isWaiting: true,
+      },
+    ])
+    release()
+    await Promise.all([background, first, second])
+
+    expect(updateCourse).toHaveBeenCalledTimes(2)
+    expect(dialog.notification).not.toHaveBeenCalled()
+  })
+
   beforeEach(function () {
     vi.mocked(updateCourse).mockReset()
     vi.mocked(updateCourse).mockResolvedValue(Ok({ isUpdated: true, warnings: [] }))
@@ -534,51 +564,21 @@ suite("refreshCourses command", function () {
     vi.mocked(updateExercises).mockResolvedValue(undefined)
   })
 
-  // The task closes over `progress`, so a fake `dialog.progressNotification` has to run it
-  // itself to reach the `onProgress` callback that actually feeds the notification.
-  test("reports the fraction of exercises checked so far", async function () {
-    const report = vi.fn()
-    const [actionContext, dialog] = contextWithCourses([tmcCourse(1, 0, []), tmcCourse(2, 0, [])])
-    const progressNotification = dialog.progressNotification as unknown as {
-      mockImplementation: (
-        impl: (
-          message: string,
-          task: (progress: { report: typeof report }) => Promise<unknown>,
-        ) => Promise<unknown>,
-      ) => void
-    }
-    progressNotification.mockImplementation(async (_message, task) => task({ report }))
+  test("reports the fraction of courses checked so far", async function () {
+    const [actionContext] = contextWithCourses([tmcCourse(1, 0, []), tmcCourse(2, 0, [])])
+    const fractions: (number | undefined)[] = []
+    const subscription = actionRegistry.onDidChange(() =>
+      fractions.push(...actionRegistry.running.map(({ fraction }) => fraction)),
+    )
+    onTestFinished(() => subscription.dispose())
 
     await refreshCourses(actionContext)
+    // With no courses to refresh, `done / total` would leave the bar showing `NaN`.
+    await refreshCourses(contextWithCourses([])[0])
 
-    // In the Courses view, whose refresh button this is, rather than a notification.
-    expect(dialog.progressNotification).toHaveBeenCalledWith(
-      "Fetching course updates…",
-      expect.any(Function),
-      { location: { viewId: "tmcView" } },
-    )
     expect(updateCourse).toHaveBeenCalledTimes(2)
-    expect(report).toHaveBeenCalledWith({ fraction: 0.5 })
-    expect(report).toHaveBeenCalledWith({ fraction: 1 })
-
-    // Guards the `total === 0` branch separately: with no courses to refresh,
-    // `done / total` would divide by zero and leave the progress bar showing `NaN`.
-    const emptyReport = vi.fn()
-    const [emptyContext, emptyDialog] = contextWithCourses([])
-    const emptyProgressNotification = emptyDialog.progressNotification as unknown as {
-      mockImplementation: (
-        impl: (
-          message: string,
-          task: (progress: { report: typeof emptyReport }) => Promise<unknown>,
-        ) => Promise<unknown>,
-      ) => void
-    }
-    emptyProgressNotification.mockImplementation(async (_message, task) =>
-      task({ report: emptyReport }),
-    )
-
-    await refreshCourses(emptyContext)
-
-    expect(emptyReport).toHaveBeenCalledWith({ fraction: 1 })
+    expect([...new Set(fractions.filter((fraction) => fraction !== undefined))]).toEqual([
+      0, 0.5, 1,
+    ])
   })
 })

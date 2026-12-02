@@ -52,9 +52,8 @@ import {
   withProgressStep,
 } from "../panels/submissionView"
 import { toWebviewError } from "../panels/webviewError"
-import type { JobOptions, JobProgress, JobScreen } from "../ui/backgroundJobs"
-import { backgroundJobs } from "../ui/backgroundJobs"
-import { exerciseOperations } from "../ui/exerciseOperations"
+import type { ActionRun } from "../ui/actionRegistry"
+import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { nextExerciseOf } from "../ui/exerciseStanding"
 import { pointsText } from "../ui/points"
 import { isSameExercise, submissionViews } from "../ui/submissionViews"
@@ -146,7 +145,7 @@ export const onDidFinishSubmission = submissionFinished.event
 /** Sends one exercise to its backend and waits for grading, reporting to its panel and `job`. */
 type ExerciseSubmitter = (
   submission: Submission,
-  job: JobProgress,
+  job: Pick<ActionRun, "relabel" | "signal" | "setCancellable">,
 ) => Promise<Result<SubmissionOutcome, Error>>
 
 /** A TMC submission's feedback questions, not yet answered. */
@@ -159,8 +158,6 @@ interface PendingFeedback {
 // Keyed by panel id; the answer URL stays in the host so the webview cannot choose where
 // answers are posted.
 const pendingFeedback = new Map<number, PendingFeedback>()
-// Panels whose feedback is being posted, against double clicks.
-const feedbackBeingSent = new Set<number>()
 
 /** A mooc submission whose grading the host stopped waiting for. */
 interface UnfinishedGrading extends Submission {
@@ -171,14 +168,6 @@ interface UnfinishedGrading extends Submission {
 
 // Keyed by panel id so a webview names only its own panel.
 const unfinishedGradings = new Map<number, UnfinishedGrading>()
-
-/** Stops the upload a results panel shows, by panel id, while it runs. */
-const uploadCancels = new Map<number, () => void>()
-
-/** Stops the upload of the submission results panel `panelId` shows; nothing if none runs. */
-export function cancelSubmissionUpload(panelId: number): void {
-  uploadCancels.get(panelId)?.()
-}
 
 const CANCELLED_VIEW: SubmissionView = {
   ...submitFailedView({ message: "The submission was cancelled." }),
@@ -201,6 +190,7 @@ function forgetEarlierSubmissions(panel: ExerciseSubmissionPanel): void {
 function tmcSubmitter(langs: Langs, exerciseId: number): ExerciseSubmitter {
   return async (submission, job) => {
     const reporter = new SubmissionProgressReporter(submission.panel, "uploading")
+    job.setCancellable(true)
     const submitted = await langs.submitTmcExerciseAndWaitForResults(
       exerciseId,
       submission.exercise.uri.fsPath,
@@ -209,9 +199,11 @@ function tmcSubmitter(langs: Langs, exerciseId: number): ExerciseSubmitter {
         reporter.received(url)
         job.relabel(gradingJobLabel(submission.exercise))
       },
+      job.signal,
     )
+    job.setCancellable(false)
     if (submitted.err) {
-      return submitted
+      return job.signal.aborted ? Ok({ recorded: undefined, view: CANCELLED_VIEW }) : submitted
     }
     const result = submitted.val
     const questions = result.feedback_questions
@@ -234,21 +226,17 @@ function tmcSubmitter(langs: Langs, exerciseId: number): ExerciseSubmitter {
 function moocSubmitter(langs: Langs, exerciseId: string): ExerciseSubmitter {
   return async (submission, job) => {
     const reporter = new SubmissionProgressReporter(submission.panel, "uploading")
-    let isCancelled = false
     // An upload reported as failed or cancelled may still have reached the server.
     void pendingGradings.delete(submission.exerciseId)
+    job.setCancellable(true)
     const submitted = await langs.submitMoocExercise(
       exerciseId,
       submission.exercise.uri.fsPath,
-      (interrupt) =>
-        uploadCancels.set(submission.panel.id, () => {
-          isCancelled = true
-          interrupt()
-        }),
+      job.signal,
     )
-    uploadCancels.delete(submission.panel.id)
+    job.setCancellable(false)
     if (submitted.err) {
-      return isCancelled ? Ok({ recorded: undefined, view: CANCELLED_VIEW }) : submitted
+      return job.signal.aborted ? Ok({ recorded: undefined, view: CANCELLED_VIEW }) : submitted
     }
     const exercisePageUrl = submitted.val.exercise_page_url ?? submission.materialPageUrl
     reporter.received(exercisePageUrl)
@@ -324,11 +312,6 @@ export function resumePendingGrading(
 
 function gradingJobLabel(exercise: WorkspaceExercise): string {
   return `Waiting for grading of ${exercise.exerciseSlug}`
-}
-
-/** The results screen of `exercise`, as the screen of a job that submits it. */
-function resultsScreen(exercise: WorkspaceExercise): JobScreen {
-  return { kind: "results", exerciseId: exercise.id, exerciseUri: exercise.uri }
 }
 
 async function waitForMoocGrading(
@@ -548,17 +531,40 @@ async function storedExerciseWithAccess(
  * hidden until its chapter opens a `ChapterNotOpenError`; courses.mooc.fi's own refusal shows in
  * the panel.
  *
- * @param checked What {@link checkCanSubmit} found just before, which skips checking again,
- * AI settings included; only when no question has waited on the student since, which leaves
- * them time to change a setting.
+ * @param options.checked What {@link checkCanSubmit} found just before, which skips checking
+ * again, AI settings included; only when no question has waited on the student since, which
+ * leaves them time to change a setting.
+ * @param options.run The submit action already holding the exercise, as the Submit command
+ * starts it before its checks; without it the submit starts its own before checking.
  */
 export async function submitExercise(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
-  checked?: SubmitReady,
+  options: { checked?: SubmitReady; run?: ActionRun } = {},
 ): Promise<Result<Warned, Error>> {
   Logger.info(`Submitting exercise ${exercise.exerciseSlug} to ${backendName(exercise.backend)}`)
+  const submitIn = (run: ActionRun): Promise<Result<Warned, Error>> =>
+    submitChecked(actionContext, exercise, options.checked, run)
+  // Held only until the result is posted: the panel offers Paste from then on.
+  return options.run
+    ? submitIn(options.run)
+    : actionRegistry.start(
+        exerciseOperation(
+          exercise.id,
+          "submitting",
+          `Checking ${exercise.exerciseSlug} before submitting`,
+          { kind: "screen", screen: resultsScreenOf(exercise) },
+        ),
+        submitIn,
+      )
+}
 
+async function submitChecked(
+  actionContext: ReadyActionContext,
+  exercise: WorkspaceExercise,
+  checked: SubmitReady | undefined,
+  run: ActionRun,
+): Promise<Result<Warned, Error>> {
   const ready = checked ? Ok(checked) : await checkCanSubmit(actionContext, exercise)
   if (ready.err) {
     return ready
@@ -566,57 +572,47 @@ export async function submitExercise(
   const { submit, course, courseExercise } = ready.val
   const exerciseId = exercise.id
   const courseId = LocalCourseData.getCourseId(course)
-
-  // Held only until the result is posted: the panel offers Paste from then on.
-  const job: JobOptions = {
-    label: `Submitting ${exercise.exerciseSlug}`,
-    screen: resultsScreen(exercise),
-    isLong: true,
+  run.relabel(`Submitting ${exercise.exerciseSlug}`)
+  const saved = await saveExerciseDocuments(exercise)
+  if (saved.err) {
+    return saved
   }
-  return exerciseOperations.run(exerciseId, "submitting", () =>
-    backgroundJobs.run(job, async (progress) => {
-      const saved = await saveExerciseDocuments(exercise)
-      if (saved.err) {
-        return saved
-      }
-      const fingerprint = await fingerprintStudentFiles(actionContext, exercise)
-      const submission: Submission = {
-        panel: exerciseSubmissionPanel(exercise, { course, exercise: courseExercise }),
-        exercise,
-        exerciseId,
-        courseId,
-        availablePoints: unwrap(courseExercise).availablePoints,
-        materialPageUrl: courseExercise.kind === "mooc" ? courseExercise.data.pageUrl : undefined,
-        accountId: moocAccountIdOf(actionContext.authState),
-      }
-      forgetEarlierSubmissions(submission.panel)
-      submissionViews.open(submission.panel)
+  const fingerprint = await fingerprintStudentFiles(actionContext, exercise)
+  const submission: Submission = {
+    panel: exerciseSubmissionPanel(exercise, { course, exercise: courseExercise }),
+    exercise,
+    exerciseId,
+    courseId,
+    availablePoints: unwrap(courseExercise).availablePoints,
+    materialPageUrl: courseExercise.kind === "mooc" ? courseExercise.data.pageUrl : undefined,
+    accountId: moocAccountIdOf(actionContext.authState),
+  }
+  forgetEarlierSubmissions(submission.panel)
+  submissionViews.open(submission.panel)
 
-      const outcome = await submit(submission, progress)
-      if (outcome.ok) {
-        await actionContext.startup.keptCopies.record(exerciseId, "submission", fingerprint)
-      }
-      const enrollment = await recordMoocEnrollment(
-        actionContext,
-        courseId,
-        outcome.err ? outcome.val : undefined,
-      )
-      if (enrollment.err) {
-        Logger.warn("Failed to record the enrollment on the course.", enrollment.val)
-      }
-      if (outcome.err) {
-        Logger.error("Exercise submission failed", outcome.val)
-        const error = toWebviewError(outcome.val)
-        showSubmissionView(submission.panel, submitFailedView(error))
-        if (isSubmitRefusal(outcome.val)) {
-          // The stored data did not foresee the refusal, so it is out of date.
-          submissionFinished.fire(courseId)
-        }
-        return Ok({ warnings: [] })
-      }
-      return Ok(await showOutcome(actionContext, submission, outcome.val))
-    }),
+  const outcome = await submit(submission, run)
+  if (outcome.ok) {
+    await actionContext.startup.keptCopies.record(exerciseId, "submission", fingerprint)
+  }
+  const enrollment = await recordMoocEnrollment(
+    actionContext,
+    courseId,
+    outcome.err ? outcome.val : undefined,
   )
+  if (enrollment.err) {
+    Logger.warn("Failed to record the enrollment on the course.", enrollment.val)
+  }
+  if (outcome.err) {
+    Logger.error("Exercise submission failed", outcome.val)
+    const error = toWebviewError(outcome.val)
+    showSubmissionView(submission.panel, submitFailedView(error))
+    if (isSubmitRefusal(outcome.val)) {
+      // The stored data did not foresee the refusal, so it is out of date.
+      submissionFinished.fire(courseId)
+    }
+    return Ok({ warnings: [] })
+  }
+  return Ok(await showOutcome(actionContext, submission, outcome.val))
 }
 
 /** The error a submission refused for `refusal` is, named after `exercise`. */
@@ -665,30 +661,30 @@ export async function keepWaitingForGrading(
   if (grading === undefined) {
     return Err(new Error("This submission has no grading left to wait for."))
   }
-  const allowed = await checkAiUse(actionContext, grading.exercise)
-  if (allowed.err) {
-    return allowed
-  }
-  const job: JobOptions = {
-    label: gradingJobLabel(grading.exercise),
-    screen: resultsScreen(grading.exercise),
-    isLong: true,
-  }
-  return exerciseOperations.run(grading.exerciseId, "submitting", () =>
-    backgroundJobs.run(job, async () => {
-      unfinishedGradings.delete(panelId)
-      const reporter = new SubmissionProgressReporter(grading.panel, "grading")
-      const outcome = await waitForMoocGrading(actionContext.startup.langs, grading, reporter)
-      return Ok(await showOutcome(actionContext, grading, outcome))
-    }),
+  const spec = exerciseOperation(
+    grading.exerciseId,
+    "submitting",
+    gradingJobLabel(grading.exercise),
+    { kind: "screen", screen: resultsScreenOf(grading.exercise) },
   )
+  return actionRegistry.start(spec, async () => {
+    const allowed = await checkAiUse(actionContext, grading.exercise)
+    if (allowed.err) {
+      return allowed
+    }
+    unfinishedGradings.delete(panelId)
+    const reporter = new SubmissionProgressReporter(grading.panel, "grading")
+    const outcome = await waitForMoocGrading(actionContext.startup.langs, grading, reporter)
+    return Ok(await showOutcome(actionContext, grading, outcome))
+  })
 }
 
 /**
  * Sends a student's answers to the feedback questions of the TMC submission panel `panelId`
  * shows, then shows that panel its feedback as sent.
  *
- * Each submission's questions are answered once; a failed send can be retried.
+ * Each submission's questions are answered once; a failed send can be retried. The caller keeps a
+ * second send from starting while one runs.
  */
 export async function sendSubmissionFeedback(
   actionContext: ReadyActionContext,
@@ -699,15 +695,9 @@ export async function sendSubmissionFeedback(
   if (pending === undefined) {
     return Err(new Error("This submission's feedback was already sent or was never asked for."))
   }
-  if (feedbackBeingSent.has(panelId)) {
-    return Err(new Error("This submission's feedback is already being sent."))
-  }
-  feedbackBeingSent.add(panelId)
-  const sent = await actionContext.startup.langs
-    .submitSubmissionFeedback(pending.answerUrl, {
-      status: answers.map(({ questionId, answer }) => ({ question_id: questionId, answer })),
-    })
-    .finally(() => feedbackBeingSent.delete(panelId))
+  const sent = await actionContext.startup.langs.submitSubmissionFeedback(pending.answerUrl, {
+    status: answers.map(({ questionId, answer }) => ({ question_id: questionId, answer })),
+  })
   if (sent.err) {
     return sent
   }

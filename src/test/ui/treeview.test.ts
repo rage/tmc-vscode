@@ -10,11 +10,16 @@ import type {
   SharedTmcCourseData,
   SharedTmcCourseExercise,
 } from "../../../shared/lib"
-import { makeTmcKind, LOGGED_OUT_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../../../shared/lib"
+import {
+  ActionKeys,
+  CHECKING_LOGIN_MESSAGE,
+  makeTmcKind,
+  LOGGED_OUT_MESSAGE,
+  NOT_LOGGED_IN_MESSAGE,
+} from "../../../shared/lib"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import { downloadFailures } from "../../ui/downloadFailures"
-import { exerciseOperations } from "../../ui/exerciseOperations"
 import type { CoursesTreeItem, CoursesTreeSource } from "../../ui/treeview/treeview"
 import CoursesTree, {
   CourseTreeItem,
@@ -31,6 +36,7 @@ import {
   tmcLocalCourse,
 } from "../fixtures/courses"
 import { idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
+import { holdAction, holdExercise } from "../support/actions"
 
 const NOW = new Date("2026-06-01T12:00:00Z")
 
@@ -139,7 +145,12 @@ suite("CoursesTree", function () {
 
   function show(...shown: LocalCourseData[]): CoursesTreeItem[] {
     courses = shown
-    tree.setAccount({ loggedIn: true, isSessionExpired: false })
+    tree.setAccount({
+      loggedIn: true,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+    })
     tree.setSource(source())
     settle()
     return tree
@@ -219,15 +230,39 @@ suite("CoursesTree", function () {
   test("keeps listing the courses logged out, and says what logging in adds", function () {
     courses = [tmcCourse()]
     tree.setSource(source())
-    tree.setAccount({ loggedIn: false, isSessionExpired: false })
+    tree.setAccount({
+      loggedIn: false,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+    })
     settle()
 
     expect(tree.getChildren()).toHaveLength(1)
     expect(view.message).toBe("Log in with your MOOC.fi account to download and submit exercises.")
 
-    tree.setAccount({ loggedIn: true, isSessionExpired: false })
+    tree.setAccount({
+      loggedIn: true,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+    })
     settle()
     expect(view.message).toBe("")
+  })
+
+  test("says the login is being checked, not that it is missing, until a check answers", function () {
+    courses = [tmcCourse()]
+    tree.setSource(source())
+    tree.setAccount({
+      loggedIn: false,
+      isSessionExpired: false,
+      isLoginUnknown: true,
+      isLoginCheckRetrying: false,
+    })
+    settle()
+
+    expect(view.message).toBe(CHECKING_LOGIN_MESSAGE)
   })
 
   test("names the site of two added courses that share a title", function () {
@@ -253,7 +288,12 @@ suite("CoursesTree", function () {
   test("says a session expired in the account status bar item's words", function () {
     courses = [tmcCourse()]
     tree.setSource(source())
-    tree.setAccount({ loggedIn: false, isSessionExpired: true })
+    tree.setAccount({
+      loggedIn: false,
+      isSessionExpired: true,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+    })
     settle()
 
     expect(view.message).toBe(LOGGED_OUT_MESSAGE)
@@ -715,16 +755,32 @@ suite("CoursesTree", function () {
       expect(part?.description).toContain("complete earlier chapters first")
     })
 
-    test("downloading spins, and a failed download says so", function () {
+    test("downloading spins, and a failed download says so", async function () {
       const exerciseId = makeTmcKind({ tmcExerciseId: 1 })
-      const claim = exerciseOperations.claim([exerciseId], "downloading").unwrap()
+      const download = holdExercise(exerciseId, "downloading")
       expect(icon(onlyExercise())).toEqual(["sync~spin", undefined])
 
-      claim.releaseAll()
+      await download.finish()
       downloadFailures.record([exerciseId], [])
       const failed = onlyExercise()
       expect(icon(failed)).toEqual(["error", "testing.iconErrored"])
       expect(failed.contextValue).toBe("exercise.downloadFailed")
+    })
+
+    test("a row being closed says so, with a spinner, from the click", async function () {
+      const exerciseId = makeTmcKind({ tmcExerciseId: 1 })
+      const closing = holdAction({
+        key: ActionKeys.exerciseFolder(exerciseId),
+        operation: "closing",
+        label: "Closing the exercise",
+        feedback: { kind: "statusBar" },
+        whenRunning: "join",
+      })
+      const row = onlyExercise()
+
+      expect(icon(row)).toEqual(["sync~spin", undefined])
+      expect(row.description).toContain("closing…")
+      await closing.finish()
     })
 
     test("re-renders once its deadline passes, so the row stops saying it is due", function () {
@@ -877,7 +933,12 @@ suite("CoursesTree", function () {
 
   test("does not redraw the rows VS Code has already fetched", function () {
     courses = [tmcCourse({ exercises: [tmcExercise(1, "part01-01_hello")] })]
-    tree.setAccount({ loggedIn: true, isSessionExpired: false })
+    tree.setAccount({
+      loggedIn: true,
+      isSessionExpired: false,
+      isLoginUnknown: false,
+      isLoginCheckRetrying: false,
+    })
     const refreshed: unknown[] = []
     tree.onDidChangeTreeData((node) => refreshed.push(node))
 
@@ -888,18 +949,16 @@ suite("CoursesTree", function () {
     expect(refreshed).toEqual([])
   })
 
-  test("renders a burst of changes once", function () {
+  test("renders a burst of changes once", async function () {
     show(tmcCourse({ exercises: [tmcExercise(1, "part01-01_hello")] }))
     const refreshed: unknown[] = []
     tree.onDidChangeTreeData((node) => refreshed.push(node))
 
-    const claim = exerciseOperations
-      .claim([makeTmcKind({ tmcExerciseId: 1 })], "downloading")
-      .unwrap()
+    const download = holdExercise(makeTmcKind({ tmcExerciseId: 1 }), "downloading")
     for (let id = 1; id <= 20; id++) {
       downloadFailures.record([makeTmcKind({ tmcExerciseId: id })], [])
     }
-    claim.releaseAll()
+    await download.finish()
     expect(refreshed).toEqual([])
     settle()
 

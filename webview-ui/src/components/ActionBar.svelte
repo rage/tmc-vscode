@@ -8,6 +8,8 @@
     disabled?: boolean | undefined
     /** Sent and not yet done: disabled, with a spinner in place of its icon. */
     pending?: boolean | undefined
+    /** Tells the button apart across label changes, so it keeps focus; the label by default. */
+    key?: string | undefined
   }
 </script>
 
@@ -43,7 +45,7 @@
         {primary.label}
       </Button>
     {/if}
-    {#each secondary as action (action.label)}
+    {#each secondary as action (action.key ?? action.label)}
       <Button
         secondary
         icon={hasIcons ? action.icon : undefined}
