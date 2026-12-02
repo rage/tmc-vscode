@@ -5,7 +5,7 @@ export default defineConfig({
   // upgrade/: run by playwright.upgrade.config.ts, against packaged VSIXs. real/: opt-in, see
   // playwright.real.config.ts.
   testIgnore: ["upgrade/**", "real/**"],
-  globalSetup: "./playwright/mockBackendLock.ts",
+  globalSetup: ["./playwright/mockBackendLock.ts", "./playwright/warmUpPython.ts"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   // The retry exists to record a trace (see `use.trace`); a test that passes only
