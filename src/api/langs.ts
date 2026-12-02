@@ -190,12 +190,13 @@ function loggableArg(arg: string): string {
 
 /**
  * Whether a failed call is known not to have reached its backend: the CLI never ran, could
- * not connect, or failed without an answer from the server.
+ * not connect, or failed without an answer from the server. A timeout is not known: the
+ * request may have been sent.
  */
 function neverReachedBackend(error: Error): boolean {
   return (
     error instanceof SpawnError ||
-    error instanceof ConnectionError ||
+    (error instanceof ConnectionError && !(error instanceof ConnectionTimeoutError)) ||
     error instanceof EmptyLangsResponseError ||
     (error instanceof RuntimeError && error.httpStatus === undefined)
   )

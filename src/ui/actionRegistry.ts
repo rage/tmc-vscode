@@ -186,7 +186,7 @@ export class ActionRegistry {
     return this.holder(ActionKeys.exercise(exerciseId))?.operation as ExerciseOperation | undefined
   }
 
-  /** Whether the exercise is being opened or closed. */
+  /** The open or close operation running on the exercise's folder, if any. */
   public folderOperationOn(exerciseId: ExerciseIdentifier): FolderOperation | undefined {
     return this.holder(ActionKeys.exerciseFolder(exerciseId))?.operation as
       | FolderOperation
@@ -391,8 +391,10 @@ export class ActionRegistry {
     const run: ActionRun = {
       signal: entry.abort.signal,
       report: (fraction) => {
-        entry.fraction = fraction
-        this._changed.fire()
+        if (entry.fraction !== fraction) {
+          entry.fraction = fraction
+          this._changed.fire()
+        }
       },
       relabel: (label) => {
         entry.label = label
@@ -486,6 +488,8 @@ export interface ReportedActionSpec extends ActionSpec {
    * for a body that is safe to rerun as a second click would.
    */
   isRetryable?: boolean
+  /** Like `isRetryable`, but Try Again runs this instead; for a caller whose work outlives the body. */
+  retry?: () => void
 }
 
 /**
@@ -504,8 +508,9 @@ export function runAction<T>(
   if (started.isJoined) {
     return started.outcome
   }
-  const failure: OperationOptions = spec.isRetryable
-    ? { ...spec.failure, retry: () => void runAction(dialog, spec, body, registry) }
-    : spec.failure
+  const retry =
+    spec.retry ??
+    (spec.isRetryable ? () => void runAction(dialog, spec, body, registry) : undefined)
+  const failure: OperationOptions = retry ? { ...spec.failure, retry } : spec.failure
   return withOperation(dialog, failure, () => started.outcome)
 }

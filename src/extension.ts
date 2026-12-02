@@ -454,7 +454,7 @@ async function activateInner(
     expiryNotifier.onExpired()
   }
 
-  // Seeded from the startup check above; shared with the background poll further down.
+  // Seeded from the startup check if it answered in time; shared with the background poll.
   const sessionExpiry = createSessionExpiryTracker(authState.loggedIn, sessionExpiredWarning)
   dialog.setSessionLostReporter((cause) => sessionExpiry.onSessionLost(cause))
 

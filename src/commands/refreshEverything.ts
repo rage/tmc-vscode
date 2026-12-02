@@ -37,11 +37,9 @@ type RefreshOptions = {
  *
  * @param courseId Refresh only that course's data; the exercise update check
  * always covers every course.
- * @param silent Logs a failed refresh, or one rejected as already running, instead
- * of notifying, and runs the exercise update check quietly. A refresh that fails runs
- * that check quietly either way: its own failure is the one report, and stale course
- * data cannot vouch for "All exercises are up to date." A refresh that is not silent
- * bypasses the CLI's cached update check.
+ * @param silent Logs a failed or already-running refresh instead of notifying, and runs the
+ * update check quietly. A failed refresh does that either way: stale course data cannot vouch
+ * for "All exercises are up to date." A non-silent refresh bypasses the CLI's cached update check.
  * @param isQueuedWhenBusy While another refresh runs, runs this one once that one ends. Calls
  * queued meanwhile for the same course run together, as one refresh.
  * @param offersNewExercises `false` keeps the new exercises found for a later refresh to

@@ -184,7 +184,6 @@
     }))
   }
 
-  // The row button each operation on an exercise shows on.
   const OPERATION_ACTIONS: Partial<Record<string, CourseHomeExerciseAction>> = {
     downloading: "download",
     opening: "open",
@@ -199,14 +198,13 @@
       return undefined
     }
     const operation = keys.map((key) => runningActions.get(key)?.operation).find(Boolean)
-    return (
-      (operation && OPERATION_ACTIONS[operation]) ??
-      clickedExerciseActions.get(ExerciseIdentifier.key(exerciseId)) ??
-      "open"
-    )
+    if (operation) {
+      // A submit or test run is not a row action.
+      return OPERATION_ACTIONS[operation]
+    }
+    return clickedExerciseActions.get(ExerciseIdentifier.key(exerciseId)) ?? "open"
   }
 
-  // The action each dismissible notice's dismiss button runs, by notice key.
   const DISMISS_ACTIONS: Partial<Record<string, CourseHomeAction>> = {
     new: "dismissNewExercises",
     lastExerciseReached: "dismissLastExerciseReached",

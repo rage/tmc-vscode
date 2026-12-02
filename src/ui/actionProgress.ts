@@ -33,6 +33,7 @@ export const HIDDEN_SCREEN_DELAY_MS = 1000
 
 interface OpenProgress {
   location: ProgressLocation
+  isCancellable: boolean
   update: (action: RunningAction) => void
   close: () => void
 }
@@ -102,6 +103,10 @@ export class ActionProgress implements vscode.Disposable {
       if (!running.has(action) || !isSameLocation(this._locationOf(action), progress.location)) {
         progress.close()
         this._open.delete(action)
+      } else if (progress.isCancellable !== action.isCancellable) {
+        // VS Code fixes a notification's Cancel button when it opens.
+        progress.close()
+        this._open.set(action, this._show(action, progress.location))
       }
     }
     for (const [action, due] of this._due) {
@@ -178,6 +183,7 @@ export class ActionProgress implements vscode.Disposable {
     )
     return {
       location,
+      isCancellable: action.isCancellable,
       update: ({ label, fraction }) => {
         if (label !== shown.label || fraction !== shown.fraction) {
           shown = { label, fraction }

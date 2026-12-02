@@ -52,9 +52,8 @@ function instant(ui: InstantUi): CommandFeedback {
 /**
  * Defines the commands that need nothing an activation builds.
  *
- * Call before the services are constructed: "Show Logs" and "Settings" are the only
- * palette entries not gated on `test-my-code:Initialized`, so they are all a user can
- * reach while activation is still running. Every id here is left out of
+ * Call before the services are constructed: "Show Logs" and "Settings" are the only palette
+ * entries not gated on `test-my-code:Initialized`. Every id here is left out of
  * {@link registerCommands}; defining one twice throws.
  */
 export function registerServiceFreeCommands(table: CommandTable): void {
@@ -89,10 +88,8 @@ export function registerServiceFreeCommands(table: CommandTable): void {
  * Defines the commands that need the startup state, i.e. everything except
  * {@link registerServiceFreeCommands}'s.
  *
- * A degraded activation still reaches `tmc.viewInitializationErrorHelp`, the one
- * exception that needs an `ActionContext` but no service; every id after it requires
- * `startup.kind === "ready"`. `package.json` hides the ready-only ones from the palette
- * through `test-my-code:Initialized`.
+ * A degraded activation still reaches `tmc.viewInitializationErrorHelp`, the one command that
+ * needs an `ActionContext` but no service; every id after it requires `startup.kind === "ready"`.
  *
  * @param testController What `tmc.testExercise` runs tests through; `undefined` when the
  * activation is degraded.

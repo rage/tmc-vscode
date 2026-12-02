@@ -379,6 +379,7 @@ async function downloadLangs(
           await sleep(RETRY_BACKOFF_MS * retry)
           result = await attempt()
         }
+        shown = message
         return result
       }
       try {

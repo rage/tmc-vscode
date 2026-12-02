@@ -3727,6 +3727,21 @@ suite("TmcPanel feedback on what runs", () => {
     expect(fake.panel.reveal).toHaveBeenCalled()
   })
 
+  test("a login started while the course home is hidden closes once done", async () => {
+    const fake = createFakeWebviewPanel()
+    vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel)
+    const actionContext = courseDetailsContext()
+    const subscription = TmcPanel.showLoginScreens(createMockContext(), actionContext)
+    onTestFinished(() => subscription.dispose())
+    TmcPanel.renderMain(createMockContext(), actionContext, home())
+    fake.hide()
+
+    const login = loginScreens.open({}, { phase: "requestingCode" })
+    loginScreens.close(login)
+
+    expect(fake.dispose).toHaveBeenCalled()
+  })
+
   test("a login started over a course home goes back to that course once done", async () => {
     const fake = createFakeWebviewPanel()
     vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel)

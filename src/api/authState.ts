@@ -18,9 +18,9 @@ export interface AuthState {
   /** The session the last check found; `undefined` without one or before any check. */
   readonly session: Session | undefined
   /**
-   * No check has answered yet, nor a login or logout set the answer: {@link loggedIn} is `false`
-   * only for want of one, and must not be shown as logged out. A check that fails for any reason
-   * but a slow or absent network ends it, as nothing would retry that one.
+   * No check has answered yet and no login or logout set the answer, so {@link loggedIn} is
+   * `false` by default and must not be shown as logged out. Ends on any check failure that is
+   * not a slow or absent network, since nothing retries those.
    */
   readonly isLoginUnknown: boolean
   /** While {@link isLoginUnknown}: the last check could not reach MOOC.fi, and is retried. */

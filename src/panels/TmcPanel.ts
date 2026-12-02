@@ -223,12 +223,13 @@ export class TmcPanel {
         })
       }
     }
-    // The course home each login screen replaced, by login panel id, to go back to.
+    // The course home each login screen replaced on screen, by login panel id, to go back to.
+    // One hidden behind the exercise file, as at Log In to Submit, must not come back over it.
     const replacedCourseHomes = new Map<number, CourseDetailsPanel>()
     return Disposable.from(
       loginScreens.onDidOpen((panel) => {
         const replaced = TmcPanel.mainPanel?._route
-        if (replaced?.type === "CourseDetails") {
+        if (replaced?.type === "CourseDetails" && TmcPanel.mainPanel?._panel.visible) {
           replacedCourseHomes.set(panel.id, replaced)
         }
         TmcPanel.renderMain(extensionContext, actionContext, panel)
@@ -438,10 +439,8 @@ export class TmcPanel {
     const webviewPanel = window.createWebviewPanel(panelViewType, "TestMyCode", showOptions, {
       ...webviewOptions(extensionContext.extensionUri),
       enableFindWidget: true,
-      // The course home hides behind every exercise file it opens; reloading it on return costs
-      // its whole bundle and a round trip per message, which over Remote-SSH is seconds. A
-      // reloaded results panel would also drop the replies to its paste, restore and history
-      // requests still under way.
+      // The course home hides behind every exercise file it opens, and reloading it costs seconds
+      // over Remote-SSH. A reloaded results panel would also drop replies still under way.
       retainContextWhenHidden: true,
     })
     const created = TmcPanel._adopt(webviewPanel, extensionContext, actionContext, route, isMain)
@@ -691,8 +690,7 @@ export class TmcPanel {
       this.dispose()
       return
     }
-    // Hidden and not retained, the document is gone, and the one loaded on reveal gets the view
-    // with its panel.
+    // A document loaded on reveal gets the view with its panel.
     if (!this._isWebviewReady) {
       return
     }
