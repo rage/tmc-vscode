@@ -90,6 +90,11 @@ class FakeCourseWorkspace {
     return this.exerciseFolderUris
   }
 
+  /** Like VS Code, which creates the file with the first setting written into it. */
+  public readonly mayHaveFolderSettings = vi.fn(
+    async (_folder: vscode.Uri): Promise<boolean> => this.folder.size > 0,
+  )
+
   public getStoredWorkspaceSetting(section: string, languageId?: string): unknown {
     return this.stored.get(keyOf(section, languageId))
   }
@@ -434,6 +439,31 @@ suite("AI restriction", function () {
       await restriction.apply()
 
       expect(workspace.replaceFolderSetting).not.toHaveBeenCalled()
+    })
+
+    test("a folder without a settings file is not inspected", async function () {
+      const bare = vscode.Uri.file("/tmc/projects/python-course/bare")
+      workspace.exerciseFolderUris = [EXERCISE_FOLDER, bare]
+      workspace.folder.set(INLINE_SUGGEST, true)
+      workspace.mayHaveFolderSettings.mockImplementation(
+        async (folder) => folder === EXERCISE_FOLDER,
+      )
+      const inspect = vi.spyOn(workspace, "inspectSetting")
+
+      await restriction.enforce(EXERCISE_FOLDER)
+
+      expect(inspect.mock.calls.some(([, , resource]) => resource === bare)).toBe(false)
+      expect(workspace.folder.get(INLINE_SUGGEST)).toBe(false)
+    })
+
+    test("a folder whose settings file appears is inspected on the next pass", async function () {
+      await restriction.apply()
+      expect(workspace.replaceFolderSetting).not.toHaveBeenCalled()
+      workspace.folder.set(INLINE_SUGGEST, true)
+
+      await restriction.enforce(EXERCISE_FOLDER)
+
+      expect(workspace.folder.get(INLINE_SUGGEST)).toBe(false)
     })
 
     test("a folder that is not an exercise is left untouched", async function () {

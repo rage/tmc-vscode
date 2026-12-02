@@ -449,8 +449,8 @@ function withNextExercise(
   return { ...view, isExercisePassed, ...(nextExercise ? { nextExercise } : {}) }
 }
 
-/** What {@link checkCanSubmit} found an exercise to be submitted with. */
-interface SubmitReady {
+/** What {@link checkCanSubmit} found an exercise to be submitted with, for {@link submitExercise}. */
+export interface SubmitReady {
   submit: ExerciseSubmitter
   course: LocalCourseData
   courseExercise: LocalCourseExercise
@@ -461,14 +461,6 @@ interface SubmitReady {
  * student first. Errs as {@link submitExercise} does before its panel opens.
  */
 export async function checkCanSubmit(
-  actionContext: ReadyActionContext,
-  exercise: WorkspaceExercise,
-): Promise<Result<void, Error>> {
-  const ready = await readyToSubmit(actionContext, exercise)
-  return ready.err ? ready : Ok.EMPTY
-}
-
-async function readyToSubmit(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
 ): Promise<Result<SubmitReady, Error>> {
@@ -555,14 +547,19 @@ async function storedExerciseWithAccess(
  * stored data says the backend would refuse is the error {@link refusalError} names, and one
  * hidden until its chapter opens a `ChapterNotOpenError`; courses.mooc.fi's own refusal shows in
  * the panel.
+ *
+ * @param checked What {@link checkCanSubmit} found just before, which skips checking again,
+ * AI settings included; only when no question has waited on the student since, which leaves
+ * them time to change a setting.
  */
 export async function submitExercise(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
+  checked?: SubmitReady,
 ): Promise<Result<Warned, Error>> {
   Logger.info(`Submitting exercise ${exercise.exerciseSlug} to ${backendName(exercise.backend)}`)
 
-  const ready = await readyToSubmit(actionContext, exercise)
+  const ready = checked ? Ok(checked) : await checkCanSubmit(actionContext, exercise)
   if (ready.err) {
     return ready
   }

@@ -281,10 +281,15 @@ async function runExerciseAction(
   const { workspaceManager } = actionContext.startup
   switch (action) {
     case "open": {
+      // Before the folder joins the workspace, which can keep VS Code busy for seconds.
+      const onDisk = workspaceManager.getExercise(exerciseId)
+      if (onDisk) {
+        await showExerciseSourceFile(actionContext, onDisk)
+      }
       await openCourseExercises(actionContext, courseId, [exerciseId], PROGRESS_PLACE, shownIn)
-      const exercise = workspaceManager.getExercise(exerciseId)
-      if (exercise) {
-        await showExerciseSourceFile(actionContext, exercise)
+      const downloaded = !onDisk && workspaceManager.getExercise(exerciseId)
+      if (downloaded) {
+        await showExerciseSourceFile(actionContext, downloaded)
       }
       return
     }

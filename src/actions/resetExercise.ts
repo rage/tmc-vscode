@@ -4,6 +4,7 @@ import type { ExerciseIdentifier } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { exerciseOperations } from "../ui/exerciseOperations"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
+import { forgetExerciseSourceFiles } from "./findExerciseSourceFile"
 import { fingerprintStudentFiles, recordKeptCopy } from "./keptCopies"
 import type { ReadyActionContext } from "./types"
 
@@ -30,6 +31,7 @@ export async function resetExercise(
       keptFingerprint = await fingerprintStudentFiles(actionContext, exercise)
     }
     const reset = await langs.resetExercise(id, exercise.uri.fsPath, submitFirst)
+    forgetExerciseSourceFiles()
     if (reset.ok) {
       await keptCopies.record(id, id.kind === "mooc" ? "backup" : "submission", keptFingerprint)
       await recordKeptCopy(actionContext, exercise, "reset")

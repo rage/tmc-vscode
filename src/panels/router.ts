@@ -132,6 +132,12 @@ export async function dispatch(
   } catch (error) {
     Logger.error(`Failed to handle "${message.type}" from the webview`, error)
     fail("Something went wrong while handling that action.", toError(error))
+  } finally {
+    // Its button shows as working until this, whether the action ran or not.
+    if (message.type === "courseAction" || message.type === "courseExerciseAction") {
+      const { id, type } = message.sourcePanel
+      host.post({ type: "courseActionSettled", target: { id, type }, actionId: message.actionId })
+    }
   }
 }
 

@@ -218,6 +218,25 @@ suite("Courses view commands", function () {
     expect(shown).toBe(onDisk)
   })
 
+  test("open of one closed exercise row shows its file before its folder opens", async function () {
+    const onDisk = { id: makeTmcKind({ tmcExerciseId: 1 }), exerciseSlug: "one" }
+    const actionContext = {
+      ...createMockActionContext({
+        startup: {
+          workspaceManager: { getExercise: () => onDisk } as unknown as WorkspaceManager,
+        },
+      }),
+      dialog: createDialogMock()[0],
+    }
+
+    await openExercises(actionContext, [row(tmcCourse, 1, "closed")])
+
+    expect(showExerciseSourceFile).toHaveBeenCalledOnce()
+    expect(vi.mocked(showExerciseSourceFile).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(downloadAndOpenExercises).mock.invocationCallOrder[0] ?? 0,
+    )
+  })
+
   test("download of one exercise row shows its main source file once it is on disk", async function () {
     const onDisk = { id: makeTmcKind({ tmcExerciseId: 2 }), exerciseSlug: "two" }
     const actionContext = {

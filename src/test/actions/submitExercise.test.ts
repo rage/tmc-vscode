@@ -696,6 +696,18 @@ suite("submitExercise action, mooc", () => {
     expect(refusal).toHaveBeenCalledTimes(2)
   })
 
+  test("a submit given what a check just found checks the AI settings no more", async () => {
+    const { actionContext } = moocContextWith(grading({ score_given: 3 }))
+    const refusal = vi.fn(async () => undefined)
+    actionContext.startup.aiUseGate = { refusal } as unknown as ReadyStartup["aiUseGate"]
+
+    const checked = await checkCanSubmit(actionContext, moocExercise)
+    await submitExercise(actionContext, moocExercise, checked.unwrap())
+
+    expect(refusal).toHaveBeenCalledOnce()
+    expect(lastView()).toMatchObject({ phase: "finished" })
+  })
+
   test("grading progress keeps changed messages only, on an indeterminate bar", async () => {
     const { actionContext, wait } = moocContextWith(grading({ score_given: 3 }))
 

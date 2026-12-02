@@ -1,15 +1,16 @@
 import type { Webview } from "vscode"
 import { z } from "zod"
 
-import type { ExtensionToWebview, Panel } from "../../shared/lib"
+import type { CourseHomeView, ExtensionToWebview, Panel } from "../../shared/lib"
 import { ExtensionToWebviewSchema } from "../../shared/lib"
 import { DEBUG_MODE } from "../config/constants"
 import { Logger, LogLevel } from "../utilities/logger"
 
-export function renderPanel(panel: Panel, webview: Webview): void {
+export function renderPanel(panel: Panel, webview: Webview, courseHomeView?: CourseHomeView): void {
   postMessageToWebview(webview, {
     type: "setPanel",
     panel,
+    ...(courseHomeView ? { courseHomeView } : {}),
   })
 }
 

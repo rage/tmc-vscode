@@ -12,6 +12,7 @@ import type { WorkspaceExercise } from "../api/workspaceManager"
 import { exerciseOperations } from "../ui/exerciseOperations"
 import { formatTimestamp, parseDate } from "../utilities/dateDeadline"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
+import { forgetExerciseSourceFiles } from "./findExerciseSourceFile"
 import { fingerprintStudentFiles, recordKeptCopy } from "./keptCopies"
 import type { ReadyActionContext } from "./types"
 
@@ -178,6 +179,7 @@ export async function restoreOldSubmission(
       keptFingerprint = await fingerprintStudentFiles(actionContext, exercise)
     }
     const restored = await langs.restoreSubmission(target, exercise.uri.fsPath, submitFirst)
+    forgetExerciseSourceFiles()
     if (restored.ok && restored.val !== "nothing-to-download") {
       const { id } = exercise
       await keptCopies.record(id, id.kind === "mooc" ? "backup" : "submission", keptFingerprint)

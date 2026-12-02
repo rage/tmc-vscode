@@ -10,6 +10,7 @@ import type { UserData } from "../../config/userdata"
 import { courseDetailsHandlers } from "../../panels/handlers/courseDetails"
 import type { PanelHost } from "../../panels/router"
 import { buildCourseHomeView } from "../../ui/courseHome"
+import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
 import { recentPolicyChanges } from "../../ui/recentPolicyChanges"
 import { recentUpdates } from "../../ui/recentUpdates"
 import { openCourseExercises } from "../../ui/treeview/treeCommands"
@@ -76,7 +77,7 @@ async function exerciseAction(
 ): Promise<PanelHost> {
   const shownHost = host(shown)
   await courseDetailsHandlers.courseExerciseAction.handle(
-    { type: "courseExerciseAction", sourcePanel: SOURCE, exerciseId, action },
+    { type: "courseExerciseAction", sourcePanel: SOURCE, actionId: 1, exerciseId, action },
     { host: shownHost, actionContext },
   )
   return shownHost
@@ -88,7 +89,7 @@ async function courseAction(
   shown: Panel = SHOWN,
 ): Promise<void> {
   await courseDetailsHandlers.courseAction.handle(
-    { type: "courseAction", sourcePanel: SOURCE, action },
+    { type: "courseAction", sourcePanel: SOURCE, actionId: 1, action },
     { host: host(shown), actionContext },
   )
 }
@@ -113,6 +114,17 @@ suite("the course home's exercise actions", function () {
       [idOfTmcExercise(1)],
       "coursesView",
       expect.objectContaining({ isVisible: expect.any(Function) }),
+    )
+  })
+
+  test("open shows an exercise on disk before its folder opens", async function () {
+    const actionContext = context()
+
+    await exerciseAction(actionContext, idOfTmcExercise(1), "open")
+
+    expect(showExerciseSourceFile).toHaveBeenCalledExactlyOnceWith(actionContext, ON_DISK)
+    expect(vi.mocked(showExerciseSourceFile).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(openCourseExercises).mock.invocationCallOrder[0] ?? 0,
     )
   })
 
@@ -291,7 +303,7 @@ suite("the course home's course actions", function () {
     const shownHost = host()
 
     await courseDetailsHandlers.courseAction.handle(
-      { type: "courseAction", sourcePanel: SOURCE, action: "updateExercises" },
+      { type: "courseAction", sourcePanel: SOURCE, actionId: 7, action: "updateExercises" },
       { host: shownHost, actionContext },
     )
 

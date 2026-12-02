@@ -83,10 +83,14 @@ export async function openExercises(
       ? item.onDiskStatus === ExerciseStatus.Closed
       : item.status !== "opened" && item.status !== "downloading",
   )
+  // Before the folder joins the workspace, which can keep VS Code busy for seconds.
+  const isShownFirst = await showSourceFileOfOnlyExercise(actionContext, rows)
   for (const { courseId, ids } of selected) {
     await openCourseExercises(actionContext, courseId, ids)
   }
-  await showSourceFileOfOnlyExercise(actionContext, rows)
+  if (!isShownFirst) {
+    await showSourceFileOfOnlyExercise(actionContext, rows)
+  }
 }
 
 /**
@@ -126,18 +130,24 @@ export async function openCourseExercises(
   }
 }
 
-/** Shows the main source file of the exercise when `rows` is one exercise row now on disk. */
+/**
+ * Shows the main source file of the exercise when `rows` is one exercise row now on disk.
+ *
+ * @returns Whether it was one on disk, whether or not it held a source file.
+ */
 async function showSourceFileOfOnlyExercise(
   actionContext: ReadyActionContext,
   rows: CoursesTreeItem[],
-): Promise<void> {
+): Promise<boolean> {
   const [only, ...others] = rows
   if (only instanceof ExerciseTreeItem && others.length === 0) {
     const exercise = actionContext.startup.workspaceManager.getExercise(only.exerciseId)
     if (exercise) {
       await showExerciseSourceFile(actionContext, exercise)
+      return true
     }
   }
+  return false
 }
 
 /** Closes the open exercises among `rows`, and under them, removed ones included. */

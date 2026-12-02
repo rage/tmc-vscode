@@ -438,6 +438,8 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("setPanel"),
     panel: PanelSchema,
+    // A CourseDetails panel's view, so it draws without asking for it first.
+    courseHomeView: CourseHomeViewSchema.optional(),
   }),
   // The course a CourseDetails panel shows, whenever anything it shows changes.
   z.object({
@@ -465,6 +467,12 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
     type: z.literal("restoreConfirmed"),
     target: targetPanelSchema("ExerciseSubmission"),
     key: z.string(),
+  }),
+  // The course or exercise action the named panel sent as `actionId` ended, failed or not.
+  z.object({
+    type: z.literal("courseActionSettled"),
+    target: targetPanelSchema("CourseDetails"),
+    actionId: z.number(),
   }),
   // An action the screen started failed, or one of its buttons could not run.
   z.object({
@@ -531,16 +539,18 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     // the webview must not be the one choosing it.
     courseId: CourseIdentifierSchema,
   }),
-  // Acts on the course the named panel shows.
+  // Acts on the course the named panel shows; `courseActionSettled` echoes `actionId` once done.
   z.object({
     type: z.literal("courseAction"),
     sourcePanel: targetPanelSchema("CourseDetails"),
+    actionId: z.number(),
     action: CourseHomeActionSchema,
   }),
-  // Acts on one exercise of the course the named panel shows.
+  // Acts on one exercise of the course the named panel shows, settled like `courseAction`.
   z.object({
     type: z.literal("courseExerciseAction"),
     sourcePanel: targetPanelSchema("CourseDetails"),
+    actionId: z.number(),
     exerciseId: ExerciseIdentifierSchema,
     action: CourseHomeExerciseActionSchema,
   }),

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Panel } from "../../shared/lib"
+  import type { CourseHomeView, Panel } from "../../shared/lib"
   import { assertUnreachable } from "../../shared/lib"
   import Button from "./components/Button.svelte"
   import CodeBlock from "./components/CodeBlock.svelte"
@@ -65,10 +65,12 @@
   }
 
   let panel = $state.raw<Panel | undefined>(undefined)
-  onSetPanel((next) => {
+  let courseHomeView = $state.raw<CourseHomeView | undefined>(undefined)
+  onSetPanel((next, nextCourseHomeView) => {
     crash = null
     enterScreen(next)
     panel = next
+    courseHomeView = nextCourseHomeView
   })
 
   // A reload loses whatever the extension already posted, so ask it to resend. Posted
@@ -111,7 +113,7 @@
       {#key panel.id}
         <svelte:boundary onerror={handleRenderError}>
           {#if panel.type === "CourseDetails"}
-            <CourseDetails {panel} />
+            <CourseDetails {panel} initialView={courseHomeView} />
           {:else if panel.type === "ExerciseSubmission"}
             <ExerciseSubmission {panel} />
           {:else if panel.type === "ErrorHelp"}

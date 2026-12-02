@@ -11,20 +11,23 @@ import { isSubmitRefusal } from "../errors"
 import { submissionViews } from "../ui/submissionViews"
 import { runForExercise } from "./runForExercise"
 
-/** Asks before the exercise's last try; `true` when there are more, or the student agrees. */
+/** What the student said to a question asked before submitting, if one was asked. */
+type Confirmation = "unasked" | "confirmed" | "declined"
+
+/** Asks before the exercise's last try. */
 async function confirmLastTry(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
-): Promise<boolean> {
+): Promise<Confirmation> {
   const stored = actionContext.startup.userData.getExercise(exercise.id)
   if (
     !stored.ok ||
     stored.val.exercise.kind !== "mooc" ||
     stored.val.exercise.data.triesLeft !== 1
   ) {
-    return true
+    return "unasked"
   }
-  return actionContext.dialog.confirm(
+  const isConfirmed = await actionContext.dialog.confirm(
     `This is your last try on ${exercise.exerciseSlug}. Submit?`,
     {
       confirmLabel: "Submit",
@@ -32,20 +35,20 @@ async function confirmLastTry(
         "Its score is final after this submission. Run Tests checks your code without using a try.",
     },
   )
+  return isConfirmed ? "confirmed" : "declined"
 }
 
 /**
  * Warns when student files the exercise was given are gone, which usually fails the tests.
- *
- * @returns Whether to submit anyway; `false` also when the student chose to reset instead.
+ * `declined` also when the student chose to reset instead.
  */
 async function confirmMissingFiles(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
-): Promise<boolean> {
+): Promise<Confirmation> {
   const missing = await actions.findMissingStudentFiles(actionContext, exercise)
   if (missing.length === 0) {
-    return true
+    return "unasked"
   }
   const what = missing.length === 1 ? `${missing[0]} is` : `${missing.length} files are`
   const choice = await actionContext.dialog.choose(
@@ -62,7 +65,7 @@ async function confirmMissingFiles(
   if (choice === "reset") {
     await vscode.commands.executeCommand("tmc.resetExercise", exercise.uri)
   }
-  return choice === "submit"
+  return choice === "submit" ? "confirmed" : "declined"
 }
 
 function refusedOrFailed(
@@ -91,13 +94,21 @@ export async function submitExercise(
       if (allowed.err) {
         return refusedOrFailed(actionContext, exercise, allowed.val)
       }
-      if (!(await confirmMissingFiles(actionContext, exercise))) {
+      const missingFiles = await confirmMissingFiles(actionContext, exercise)
+      if (missingFiles === "declined") {
         return Ok({ warnings: [] })
       }
-      if (!(await confirmLastTry(actionContext, exercise))) {
+      const lastTry = await confirmLastTry(actionContext, exercise)
+      if (lastTry === "declined") {
         return Ok({ warnings: [] })
       }
-      const result = await actions.submitExercise(actionContext, exercise)
+      // While a question waited for the student, a setting could have turned AI back on.
+      const isAnswered = missingFiles === "confirmed" || lastTry === "confirmed"
+      const result = await actions.submitExercise(
+        actionContext,
+        exercise,
+        isAnswered ? undefined : allowed.val,
+      )
       return result.err ? refusedOrFailed(actionContext, exercise, result.val) : result
     },
     {

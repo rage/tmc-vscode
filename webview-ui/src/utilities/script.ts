@@ -2,6 +2,7 @@ import { onDestroy } from "svelte"
 import { z } from "zod"
 
 import type {
+  CourseHomeView,
   ExtensionToWebview,
   Panel,
   ReplyOutcome,
@@ -29,7 +30,9 @@ type MessageListener = (message: PanelMessage) => void
 
 const messageListeners = new Set<MessageListener>()
 
-let panelListener: ((panel: Panel) => void) | undefined
+type PanelListener = (panel: Panel, courseHomeView: CourseHomeView | undefined) => void
+
+let panelListener: PanelListener | undefined
 
 /** Settles one outstanding request, keyed by its `requestId`. */
 const pendingRequests = new Map<number, (reply: ReplyMessage) => void>()
@@ -56,7 +59,7 @@ function dispatchMessage(event: MessageEvent): void {
     return
   }
   if (message.type === "setPanel") {
-    panelListener?.(message.panel)
+    panelListener?.(message.panel, message.courseHomeView)
     return
   }
   // A listener added while this message is dispatched (a panel it mounted) waits for the next
@@ -97,11 +100,12 @@ export function addMessageListener<T extends Panel>(
 }
 
 /**
- * Receives each panel the host sets, for the one component that renders it.
+ * Receives each panel the host sets, with a CourseDetails panel's view, for the one component
+ * that renders it.
  *
  * Must be called during component initialization; replaces any earlier listener.
  */
-export function onSetPanel(callback: (panel: Panel) => void): void {
+export function onSetPanel(callback: PanelListener): void {
   panelListener = callback
   onDestroy(() => {
     if (panelListener === callback) {
@@ -145,9 +149,14 @@ export type Request = <K extends RequestType>(
   options?: RequestOptions,
 ) => Promise<ReplyOutcome<K>>
 
-// Random start: a reloaded page must not reuse the id of a request the host is still
+// Random start: a reloaded page must not reuse the id of a request or action the host is still
 // working on for the page it replaced.
-let nextRequestId = Math.floor(Math.random() * 2 ** 30) + 1
+let nextId = Math.floor(Math.random() * 2 ** 30) + 1
+
+/** A fresh id for a message whose reply or settlement the page waits on. */
+export function nextMessageId(): number {
+  return nextId++
+}
 
 /**
  * Creates the {@link Request} function a component makes its requests with.
@@ -174,7 +183,7 @@ export function createRequester(): Request {
     fields: RequestFields<K>,
     options: RequestOptions = {},
   ): Promise<ReplyOutcome<K>> => {
-    const requestId = nextRequestId++
+    const requestId = nextMessageId()
     return new Promise((resolve) => {
       const settle = (outcome: ReplyOutcome<K>): void => {
         forget(requestId)

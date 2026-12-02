@@ -4,9 +4,9 @@
   import type {
     CourseDetailsPanel,
     CourseHomeAction,
+    CourseHomeExercise,
     CourseHomeExerciseAction,
     CourseHomeView,
-    ExerciseIdentifier,
     RunnableCommand,
     WebviewError,
   } from "../../../shared/lib"
@@ -14,6 +14,7 @@
     aiAssistanceSentence,
     aiPolicyRule,
     countOf,
+    ExerciseIdentifier,
     LOGGED_OUT_MESSAGE,
     NOT_LOGGED_IN_MESSAGE,
     offersLogIn,
@@ -31,6 +32,7 @@
   import Spinner from "../components/Spinner.svelte"
   import ToolbarButton from "../components/ToolbarButton.svelte"
   import { announce, reducedMotion } from "../utilities/a11y.svelte"
+  import { trackPendingActions } from "../utilities/pendingActions.svelte"
   import { listenForFailures } from "../utilities/screenFailures.svelte"
   import { addMessageListener, createRequester, HOST_STATE_TIMEOUT_MS } from "../utilities/script"
   import { restoreScroll, uiState } from "../utilities/uiState.svelte"
@@ -41,12 +43,14 @@
 
   interface Props {
     panel: CourseDetailsPanel
+    /** The view the host sent with the panel; without one, the screen asks for it. */
+    initialView?: CourseHomeView | undefined
   }
 
   /** The course home: a course's progress, news and exercises, and what to do with them. */
-  let { panel }: Props = $props()
+  let { panel, initialView }: Props = $props()
 
-  let view = $state.raw<CourseHomeView | undefined>(undefined)
+  let view = $state.raw<CourseHomeView | undefined>(untrack(() => initialView))
   let refreshing = $state(false)
   let refreshError = $state<WebviewError | undefined>(undefined)
   // Set when the request for this panel's data is answered with a failure, or goes
@@ -56,6 +60,12 @@
   const toggledParts = uiState<string[]>("toggledParts", [])
 
   const request = createRequester()
+  // Each until the host settles it, or a new view shows the exercise's status changed.
+  const pendingExercises = trackPendingActions<
+    string,
+    { action: CourseHomeExerciseAction; statusAtClick: CourseHomeExercise["status"] | undefined }
+  >()
+  const pendingCourseActions = trackPendingActions<CourseHomeAction, CourseHomeAction>()
 
   const exercises = $derived(view?.parts.flatMap((part) => part.exercises) ?? [])
   const downloadableCount = $derived(
@@ -100,7 +110,11 @@
   }
 
   onMount(() => {
-    void requestData()
+    if (view) {
+      void tick().then(restoreScroll)
+    } else {
+      void requestData()
+    }
   })
   // Its id and type are all the listener filters on, and they never change: a new panel remounts.
   const listeningPanel = untrack(() => panel)
@@ -111,8 +125,32 @@
         refreshError = undefined
       }
       view = message.view
+      settleChangedExercises(message.view)
+      pendingExercises.keepAlive()
+      pendingCourseActions.keepAlive()
+    } else if (message.type === "courseActionSettled") {
+      pendingExercises.settle(message.actionId)
+      pendingCourseActions.settle(message.actionId)
     }
   })
+
+  /** Ends the pending actions of the exercises whose status `next` shows changed since. */
+  function settleChangedExercises(next: CourseHomeView) {
+    const pending = pendingExercises.entries()
+    if (pending.length === 0) {
+      return
+    }
+    const statuses = new Map(
+      next.parts.flatMap((part) =>
+        part.exercises.map((ex) => [ExerciseIdentifier.key(ex.id), ex.status] as const),
+      ),
+    )
+    for (const [key, { statusAtClick }] of pending) {
+      if (statuses.get(key) !== statusAtClick) {
+        pendingExercises.clear(key)
+      }
+    }
+  }
   const screenFailures = listenForFailures(listeningPanel)
 
   async function refresh() {
@@ -136,20 +174,46 @@
   }
 
   function runCourseAction(action: CourseHomeAction) {
-    vscode.postMessage({
+    if (pendingCourseActions.has(action)) {
+      return
+    }
+    const actionId = pendingCourseActions.start(action, action)
+    const isPosted = vscode.postMessage({
       type: "courseAction",
       sourcePanel: { id: panel.id, type: panel.type },
+      actionId,
       action,
     })
+    if (!isPosted) {
+      pendingCourseActions.settle(actionId)
+    }
   }
 
   function runExerciseAction(exerciseId: ExerciseIdentifier, action: CourseHomeExerciseAction) {
-    vscode.postMessage({
+    const key = ExerciseIdentifier.key(exerciseId)
+    if (pendingExercises.has(key)) {
+      return
+    }
+    const statusAtClick = exercises.find((ex) => ExerciseIdentifier.key(ex.id) === key)?.status
+    const actionId = pendingExercises.start(key, { action, statusAtClick })
+    const isPosted = vscode.postMessage({
       type: "courseExerciseAction",
       sourcePanel: { id: panel.id, type: panel.type },
+      actionId,
       exerciseId,
       action,
     })
+    if (!isPosted) {
+      pendingExercises.settle(actionId)
+    }
+  }
+
+  function courseNoticeAction(label: string, action: CourseHomeAction): CourseNoticeAction {
+    return {
+      label,
+      pending: pendingCourseActions.has(action),
+      onclick: () => runCourseAction(action),
+    }
   }
 
   function installExtension(extensionId: string) {
@@ -198,6 +262,7 @@
         : `Download ${countOf(downloadableCount, "Exercise")}`,
     icon: "cloud-download",
     disabled: downloadingCount > 0 || !canDownload,
+    pending: pendingCourseActions.has("downloadAllExercises"),
     onclick: () => runCourseAction("downloadAllExercises"),
   })
   const openCourseWorkspace: BarAction = $derived({
@@ -212,6 +277,7 @@
             ? `Continue: ${view.nextExercise.name}`
             : `Download and Open: ${view.nextExercise.name}`,
           icon: view.nextExercise.isOnDisk ? "arrow-right" : "cloud-download",
+          pending: pendingExercises.has(ExerciseIdentifier.key(view.nextExercise.id)),
           onclick: () => view?.nextExercise && runExerciseAction(view.nextExercise.id, "open"),
         }
       : undefined,
@@ -219,6 +285,7 @@
   const closeCompleted: BarAction = $derived({
     label: `Close ${countOf(completedOpenCount, "Completed Exercise")}`,
     icon: "close-all",
+    pending: pendingCourseActions.has("closeCompletedExercises"),
     onclick: () => runCourseAction("closeCompletedExercises"),
   })
 
@@ -235,14 +302,8 @@
     if (!view) {
       return []
     }
-    const findCourse: CourseNoticeAction = {
-      label: "Find the Course",
-      onclick: () => runCourseAction("findCourseOnline"),
-    }
-    const removeCourse: CourseNoticeAction = {
-      label: "Remove Course",
-      onclick: () => runCourseAction("removeCourse"),
-    }
+    const findCourse = courseNoticeAction("Find the Course", "findCourseOnline")
+    const removeCourse = courseNoticeAction("Remove Course", "removeCourse")
     const candidates: (CourseNotice | false)[] = [
       view.isRestricted && {
         key: "restricted",
@@ -278,12 +339,7 @@
         tone: "info",
         title: "A new version of this course is available",
         detail: view.endedNote ?? "The course continues in a new version.",
-        actions: [
-          {
-            label: "Add the New Version",
-            onclick: () => runCourseAction("addSuccessorCourse"),
-          },
-        ],
+        actions: [courseNoticeAction("Add the New Version", "addSuccessorCourse")],
       },
       view.successor === undefined &&
         view.endedNote !== undefined && {
@@ -338,7 +394,7 @@
         detail: listNames(view.newExercises.map((ex) => ex.name)),
         actions:
           canDownload && !view.isOffline
-            ? [{ label: "Download", onclick: () => runCourseAction("downloadNewExercises") }]
+            ? [courseNoticeAction("Download", "downloadNewExercises")]
             : [],
         ondismiss: () => runCourseAction("dismissNewExercises"),
         dismissLabel: "Dismiss the new exercises",
@@ -350,9 +406,7 @@
           title: view.updates.length === 1 ? "1 update" : `${view.updates.length} updates`,
           detail: `${listNames(view.updates.map((ex) => ex.name))}. Your own code is kept.`,
           actions:
-            canDownload && !view.isOffline
-              ? [{ label: "Update", onclick: () => runCourseAction("updateExercises") }]
-              : [],
+            canDownload && !view.isOffline ? [courseNoticeAction("Update", "updateExercises")] : [],
         },
       view.failedUpdates.length > 0 && {
         key: "updates",
@@ -364,7 +418,7 @@
         ].join(" "),
         actions:
           canDownload && !view.isOffline
-            ? [{ label: "Try Again", onclick: () => runCourseAction("updateExercises") }]
+            ? [courseNoticeAction("Try Again", "updateExercises")]
             : [],
       },
       view.hasReachedLastExercise &&
@@ -565,6 +619,8 @@
         canDownload={canDownload && !view.isOffline}
         isExpanded={isPartExpanded(part.key, part.isDefaultOpen)}
         ontoggle={() => togglePart(part.key)}
+        pendingActionOf={(exercise) =>
+          pendingExercises.get(ExerciseIdentifier.key(exercise.id))?.action}
         onaction={(exercise, action) => runExerciseAction(exercise.id, action)}
         onopenmaterial={openInBrowser}
       />

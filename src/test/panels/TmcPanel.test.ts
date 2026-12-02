@@ -395,16 +395,19 @@ suite("TmcPanel handler dispatch", () => {
     await listener({
       type: "courseAction",
       sourcePanel: { id: shown.id, type: shown.type },
+      actionId: 1,
       action: "switchCourseWorkspace",
     })
     await listener({
       type: "courseAction",
       sourcePanel: { id: shown.id, type: shown.type },
+      actionId: 1,
       action: "revealInCoursesView",
     })
     await listener({
       type: "courseAction",
       sourcePanel: { id: 9999, type: "CourseDetails" },
+      actionId: 2,
       action: "switchCourseWorkspace",
     })
 
@@ -412,6 +415,37 @@ suite("TmcPanel handler dispatch", () => {
     expect(actionContext.coursesTree.revealCourse).toHaveBeenCalledExactlyOnceWith(
       idOfTmcCourse(42),
     )
+  })
+
+  test("tells the screen each course action ended, whether it ran, failed or was ignored", async () => {
+    const handlers = stubHandlers()
+    handlers.openWorkspace.mockRejectedValue(new Error("handler exploded"))
+    const actionContext = courseDetailsContext()
+    const { panel, listener, shown } = await mountCourseDetails(actionContext)
+    const source = { id: shown.id, type: shown.type }
+
+    await listener({
+      type: "courseAction",
+      sourcePanel: source,
+      actionId: 1,
+      action: "switchCourseWorkspace",
+    })
+    await listener({
+      type: "courseExerciseAction",
+      sourcePanel: source,
+      actionId: 2,
+      exerciseId: idOfTmcExercise(9999),
+      action: "open",
+    })
+
+    const settled = vi
+      .mocked(panel.webview.postMessage)
+      .mock.calls.map(([message]) => message)
+      .filter((message) => message.type === "courseActionSettled")
+    expect(settled).toEqual([
+      { type: "courseActionSettled", target: source, actionId: 1 },
+      { type: "courseActionSettled", target: source, actionId: 2 },
+    ])
   })
 
   test("a course notice finds the course online, or removes the course", async () => {
@@ -423,7 +457,12 @@ suite("TmcPanel handler dispatch", () => {
     })
     const { listener, shown } = await mountCourseDetails(actionContext)
     const act = (action: string): Promise<void> =>
-      listener({ type: "courseAction", sourcePanel: { id: shown.id, type: shown.type }, action })
+      listener({
+        type: "courseAction",
+        sourcePanel: { id: shown.id, type: shown.type },
+        actionId: 1,
+        action,
+      })
 
     await act("findCourseOnline")
     // A course that no longer exists took its material with it.
@@ -785,6 +824,26 @@ suite("TmcPanel handler dispatch, degraded startup", () => {
     )
   })
 
+  test("a course action still tells the screen it ended", async () => {
+    stubHandlers()
+    const actionContext = createDegradedContext()
+    const { panel, listener, shown } = await mountCourseDetails(actionContext)
+    const source = { id: shown.id, type: shown.type }
+
+    await listener({
+      type: "courseAction",
+      sourcePanel: source,
+      actionId: 3,
+      action: "removeCourse",
+    })
+
+    expect(panel.webview.postMessage).toHaveBeenCalledWith({
+      type: "courseActionSettled",
+      target: source,
+      actionId: 3,
+    })
+  })
+
   test("pasteExercise answers the waiting panel, and nothing else", async () => {
     const handlers = stubHandlers()
     const actionContext = createDegradedContext()
@@ -1083,12 +1142,22 @@ suite("TmcPanel hidden webviews", () => {
     expect(TmcPanel.isAnyScreenVisible()).toBe(true)
   })
 
-  test("does not keep a hidden webview's document alive", () => {
+  test("does not keep a hidden side panel's document alive", () => {
     mountHideable(exerciseSubmissionPanel())
 
     expect(vi.mocked(vscode.window.createWebviewPanel).mock.calls[0]?.[3]).not.toHaveProperty(
       "retainContextWhenHidden",
     )
+  })
+
+  test("keeps the main panel's document alive while hidden", () => {
+    const createWebviewPanel = vi.mocked(vscode.window.createWebviewPanel)
+    createWebviewPanel.mockClear()
+    createWebviewPanel.mockReturnValue(createFakeWebviewPanel({ isRetainedWhenHidden: true }).panel)
+
+    renderMainPanel({ id: nextPanelId(), type: "CourseDetails", courseId: idOfTmcCourse(42) })
+
+    expect(createWebviewPanel.mock.calls[0]?.[3]).toHaveProperty("retainContextWhenHidden", true)
   })
 
   test("posts nothing while hidden, then re-renders the latest submission view on reveal", async () => {
@@ -1192,6 +1261,23 @@ suite("TmcPanel webviews that never say ready", () => {
       expect.objectContaining({ type: "setPanel", panel: shown }),
       submissionViewFor(shown, "Graded"),
     ])
+  })
+
+  test("a retained screen gets messages while hidden, and is kept when shown again", async () => {
+    const fake = createFakeWebviewPanel({ isRetainedWhenHidden: true })
+    vi.mocked(vscode.window.createWebviewPanel).mockReturnValueOnce(fake.panel)
+    renderMainPanel({ id: nextPanelId(), type: "CourseDetails", courseId: idOfTmcCourse(42) })
+    await fake.sendReady()
+    fake.hide()
+    vi.mocked(fake.panel.webview.postMessage).mockClear()
+
+    const next: Panel = { id: nextPanelId(), type: "AddCourse" }
+    renderMainPanel(next)
+    fake.revealBlank()
+    vi.advanceTimersByTime(READY_TIMEOUT_MS)
+
+    expect(postedMessages(fake.panel)).toEqual([{ type: "setPanel", panel: next }])
+    expect(fake.dispose).not.toHaveBeenCalled()
   })
 
   test("a screen revealed blank after being hidden is replaced", async () => {
@@ -2789,15 +2875,28 @@ suite("TmcPanel requestCourseDetailsData", () => {
     ])
   })
 
-  test("resends only the panel after a reload, which then asks for its course again", async () => {
+  test("resends the panel with its course after a reload, so it need not ask", async () => {
     const { panel, listener, shown } = await mountCourseDetails(courseDetailsContext())
     await listener({ type: "requestCourseDetailsData", requestId: 1, sourcePanel: shown })
     vi.mocked(panel.webview.postMessage).mockClear()
 
     await listener({ type: "ready" })
 
-    const types = postedMessages(panel).map((m) => m.type)
-    expect(types).toEqual(["setPanel"])
+    expect(postedMessages(panel)).toEqual([
+      { type: "setPanel", panel: shown, courseHomeView: courseHomeOf(courseWith(2)) },
+    ])
+  })
+
+  test("sends a panel without its course when the course cannot be read", async () => {
+    const actionContext = createMockActionContext({
+      startup: { userData: storedCourses(() => Err(new Error("gone"))) },
+    })
+    const { panel, listener, shown } = await mountCourseDetails(actionContext)
+    vi.mocked(panel.webview.postMessage).mockClear()
+
+    await listener({ type: "ready" })
+
+    expect(postedMessages(panel)).toEqual([{ type: "setPanel", panel: shown }])
   })
 })
 
@@ -2877,6 +2976,32 @@ suite("TmcPanel keeps Course Details on the stored course", () => {
     changed.fire(undefined)
 
     expect(fake.panel.webview.postMessage).not.toHaveBeenCalled()
+  })
+
+  test("a retained screen gets the course on reveal, not while hidden", async () => {
+    resetPanels()
+    const { actionContext, changed, course } = contextWithChangingCourse()
+    const fake = createFakeWebviewPanel({ isRetainedWhenHidden: true })
+    vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel)
+    const shown: CourseDetailsRoute = {
+      id: nextPanelId(),
+      type: "CourseDetails",
+      courseId: idOfTmcCourse(42),
+    }
+    TmcPanel.renderSide(createMockContext(), actionContext, shown)
+    await fake.sendReady()
+    fake.hide()
+    vi.mocked(fake.panel.webview.postMessage).mockClear()
+
+    course.current = courseWith(3)
+    changed.fire(undefined)
+    changed.fire(undefined)
+    expect(fake.panel.webview.postMessage).not.toHaveBeenCalled()
+    fake.revealBlank()
+
+    expect(postedMessages(fake.panel)).toEqual([
+      { type: "setCourseHomeView", target: targetOf(shown), view: courseHomeOf(courseWith(3)) },
+    ])
   })
 
   test("sends nothing when another course changed", async () => {

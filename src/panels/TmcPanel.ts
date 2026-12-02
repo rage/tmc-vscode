@@ -3,7 +3,13 @@ import type { Webview, WebviewOptions, WebviewPanel } from "vscode"
 import { Disposable, extensions, Uri, ViewColumn, window } from "vscode"
 import type * as vscode from "vscode"
 
-import type { ExerciseSubmissionPanel, LoginPanel, Panel, SubmissionView } from "../../shared/lib"
+import type {
+  CourseHomeView,
+  ExerciseSubmissionPanel,
+  LoginPanel,
+  Panel,
+  SubmissionView,
+} from "../../shared/lib"
 import {
   assertUnreachable,
   CourseIdentifier,
@@ -79,6 +85,8 @@ export class TmcPanel {
   // Until "ready", messages are only buffered: that handshake is the single path that
   // renders a panel, for a new document and one reloaded after being hidden alike.
   private _isWebviewReady = false
+  // A course change came while the retained course home was hidden; it is redrawn on reveal.
+  private _isCourseHomeViewStale = false
 
   // latest message per type targeted at _route's id, resent after it on "ready"
   // so a reload doesn't lose one-shot results that already fired
@@ -244,6 +252,11 @@ export class TmcPanel {
     )
   }
 
+  /** Whether the webview's document lives on while hidden, so messages still reach it. */
+  private get _isRetainedWhenHidden(): boolean {
+    return this._panel.options?.retainContextWhenHidden === true
+  }
+
   /** Tells the two panels' log lines apart. */
   private get _webviewName(): string {
     return this._isMain ? "Main webview" : "Side webview"
@@ -274,8 +287,12 @@ export class TmcPanel {
       return
     }
     // A `reply` is left out: the reloaded webview asks again, and a replayed answer to the
-    // request of a page that no longer exists settles nothing.
-    if (message.type !== "reply" && message.target.id === this._route?.id) {
+    // request of a page that no longer exists settles nothing. So is a settled action.
+    if (
+      message.type !== "reply" &&
+      message.type !== "courseActionSettled" &&
+      message.target.id === this._route?.id
+    ) {
       // Each failure is resent, not only the latest: a reloaded screen lists them all.
       const key =
         message.type === "operationFailed"
@@ -397,6 +414,9 @@ export class TmcPanel {
     const webviewPanel = window.createWebviewPanel(panelViewType, "TestMyCode", showOptions, {
       ...webviewOptions(extensionContext.extensionUri),
       enableFindWidget: true,
+      // The course home hides behind every exercise file it opens; reloading it on return costs
+      // its whole bundle and a round trip per message, which over Remote-SSH is seconds.
+      ...(isMain ? { retainContextWhenHidden: true } : {}),
     })
     const created = TmcPanel._adopt(webviewPanel, extensionContext, actionContext, route, isMain)
     if (isMain) {
@@ -485,12 +505,16 @@ export class TmcPanel {
     this._isMain = isMain
 
     this._panel.onDidDispose(() => this.dispose(), null, this._disposables)
-    // A hidden webview's document is destroyed; the one VS Code loads on reveal sends "ready".
+    // Unless retained, a hidden webview's document is destroyed; the one VS Code loads on
+    // reveal sends "ready".
     this._panel.onDidChangeViewState(
       ({ webviewPanel }) => {
         if (webviewPanel.visible) {
           this._awaitReady()
-        } else {
+          if (this._isCourseHomeViewStale) {
+            this._onDidChangeCourses(undefined)
+          }
+        } else if (!this._isRetainedWhenHidden) {
           this._isWebviewReady = false
           this._stopAwaitingReady()
         }
@@ -612,7 +636,7 @@ export class TmcPanel {
 
   /**
    * Keeps a CourseDetails screen and its tab title on the course's current state. Not
-   * buffered: the screen asks for it whenever its document loads.
+   * buffered: a document that loads gets the view with its panel.
    *
    * @param changed The one course that changed; `undefined` when any may have.
    */
@@ -629,15 +653,21 @@ export class TmcPanel {
       this.dispose()
       return
     }
-    // Hidden, the document is gone, and the one loaded on reveal asks for the view itself.
+    // Hidden and not retained, the document is gone, and the one loaded on reveal gets the view
+    // with its panel.
     if (!this._isWebviewReady) {
+      return
+    }
+    this._panel.title = panelTitle(route, this._actionContext)
+    // Building the view is the costly part, and a hidden screen has no one to show it to.
+    this._isCourseHomeViewStale = !this._panel.visible
+    if (this._isCourseHomeViewStale) {
       return
     }
     const view = buildCourseHomeView(this._actionContext, route.courseId)
     if (view.err) {
       return
     }
-    this._panel.title = panelTitle(route, this._actionContext)
     this._postTransient({
       type: "setCourseHomeView",
       target: { id: route.id, type: route.type },
@@ -681,7 +711,24 @@ export class TmcPanel {
     this._messageBuffer.clear()
     this._panel.title = panelTitle(route, this._actionContext)
     if (this._isWebviewReady && !this._isDisposed) {
-      renderPanel(route, this._panel.webview)
+      renderPanel(route, this._panel.webview, this._courseHomeViewOf(route))
+    }
+  }
+
+  /**
+   * The view a CourseDetails `route` opens on, sent with it to save the screen asking; without
+   * one the screen asks, and shows why the view cannot be built.
+   */
+  private _courseHomeViewOf(route: Panel): CourseHomeView | undefined {
+    if (route.type !== "CourseDetails" || !isReady(this._actionContext)) {
+      return undefined
+    }
+    try {
+      const view = buildCourseHomeView(this._actionContext, route.courseId)
+      return view.ok ? view.val : undefined
+    } catch (error) {
+      Logger.warn("Could not build the course home view to send with its panel", error)
+      return undefined
     }
   }
 
@@ -737,7 +784,7 @@ export class TmcPanel {
       return
     }
     // Not `_render`, which would clear the buffer about to be resent.
-    renderPanel(route, this._panel.webview)
+    renderPanel(route, this._panel.webview, this._courseHomeViewOf(route))
     for (const buffered of this._messageBuffer.values()) {
       postMessageToWebview(this._panel.webview, buffered, this._webviewName)
     }

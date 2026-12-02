@@ -10,6 +10,7 @@ import {
   reloadDocument,
   replyToRequest,
 } from "../test/setup"
+import { PENDING_ACTION_TIMEOUT_MS } from "../utilities/pendingActions.svelte"
 import { enterScreen } from "../utilities/uiState.svelte"
 import CourseDetails from "./CourseDetails.svelte"
 
@@ -41,6 +42,24 @@ async function renderHome(
   return panel
 }
 
+function rowOf(name: string): HTMLElement | undefined {
+  return screen.getAllByRole("listitem").find((item) => item.textContent?.includes(name))
+}
+
+/** Tells the screen the host has finished every action it posted so far. */
+async function settlePosted(panel: CourseDetailsPanel): Promise<void> {
+  for (const [message] of postedMessages.mock.calls) {
+    if ("actionId" in message) {
+      dispatch({
+        type: "courseActionSettled",
+        target: { type: "CourseDetails", id: panel.id },
+        actionId: message.actionId,
+      })
+    }
+  }
+  await tick()
+}
+
 /** Clicks the icon button labelled `label`, whose host carries the label as its title. */
 async function clickIconButton(label: string): Promise<void> {
   const host = document.querySelector(`vscode-toolbar-button[title="${label}"]`)
@@ -51,7 +70,12 @@ async function clickIconButton(label: string): Promise<void> {
 }
 
 function courseAction(panel: CourseDetailsPanel, action: string): unknown {
-  return { type: "courseAction", sourcePanel: { id: panel.id, type: panel.type }, action }
+  return {
+    type: "courseAction",
+    sourcePanel: { id: panel.id, type: panel.type },
+    actionId: expect.any(Number),
+    action,
+  }
 }
 
 /** A course home row's status icon and the label it has for assistive technology. */
@@ -67,6 +91,7 @@ function exerciseAction(panel: CourseDetailsPanel, id: number, action: string): 
   return {
     type: "courseExerciseAction",
     sourcePanel: { id: panel.id, type: panel.type },
+    actionId: expect.any(Number),
     exerciseId: makeTmcKind({ tmcExerciseId: id }),
     action,
   }
@@ -97,6 +122,120 @@ suite("the course home", () => {
       requestId: expect.any(Number),
       sourcePanel: { id: panel.id, type: panel.type, courseId: panel.courseId },
     })
+  })
+
+  test("draws the view sent with its panel without asking for it", async () => {
+    const panel = tmcPanel()
+    render(CourseDetails, { props: { panel, initialView: courseHomeView() } })
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: courseHomeView().title }),
+    ).toBeInTheDocument()
+    await tick()
+    expect(postedMessages).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "requestCourseDetailsData" }),
+    )
+  })
+
+  test("shows a clicked row as working at once, and only once until the host settles it", async () => {
+    const panel = await renderHome(onDiskView())
+
+    await clickIconButton("Open 01_hello")
+    await clickIconButton("Open 01_hello")
+
+    const row = rowOf("01_hello")
+    expect(row).toHaveTextContent("Opening…")
+    expect(row).toHaveAttribute("aria-busy", "true")
+    expect(within(row!).getByRole("button", { name: "01_hello" })).toBeDisabled()
+    expect(postedMessages).toHaveBeenCalledTimes(1)
+
+    await fireEvent.click(screen.getByRole("button", { name: "More Actions for 01_hello" }))
+    expect(screen.getByRole("menuitem", { name: "Reset Exercise…" })).toBeDisabled()
+
+    await settlePosted(panel)
+
+    expect(row).not.toHaveTextContent("Opening…")
+    expect(within(row!).getByRole("button", { name: "01_hello" })).toBeEnabled()
+    expect(screen.getByRole("menuitem", { name: "Reset Exercise…" })).toBeEnabled()
+  })
+
+  test("a row stops working once a view shows its status changed", async () => {
+    const panel = await renderHome(onDiskView())
+
+    await clickIconButton("Download 02_loops")
+    expect(rowIcon(rowOf("02_loops")).label).toBe("Downloading…")
+    sendView(panel, onDiskView())
+    await tick()
+    expect(rowIcon(rowOf("02_loops")).label).toBe("Downloading…")
+
+    sendView(
+      panel,
+      onDiskView({
+        parts: [
+          {
+            key: "part01",
+            name: "Part 1",
+            isDefaultOpen: true,
+            exercises: [courseHomeExercise(2, "02_loops", { status: "downloading" })],
+          },
+        ],
+      }),
+    )
+    await tick()
+
+    expect(rowIcon(rowOf("02_loops")).label).toBe("Downloading")
+  })
+
+  test("a row the host never settles stops working after a while", async () => {
+    vi.useFakeTimers()
+    try {
+      await renderHome(onDiskView())
+      await clickIconButton("Open 01_hello")
+      expect(rowOf("01_hello")).toHaveTextContent("Opening…")
+
+      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS)
+
+      expect(rowOf("01_hello")).not.toHaveTextContent("Opening…")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("a row stays working past the timeout while the host keeps sending views", async () => {
+    vi.useFakeTimers()
+    try {
+      const panel = await renderHome(onDiskView())
+      await clickIconButton("Open 01_hello")
+
+      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS / 2)
+      sendView(panel, onDiskView())
+      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS / 2)
+      expect(rowOf("01_hello")).toHaveTextContent("Opening…")
+
+      await vi.advanceTimersByTimeAsync(PENDING_ACTION_TIMEOUT_MS / 2)
+      expect(rowOf("01_hello")).not.toHaveTextContent("Opening…")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("holds a course button while its action runs", async () => {
+    const panel = await renderHome()
+    const download = screen.getByRole("button", { name: /^Download \d+ Exercises?$/ })
+    expect(download).not.toHaveAttribute("icon-spin")
+
+    await fireEvent.click(download)
+    await fireEvent.click(download)
+
+    expect(download).toHaveAttribute("disabled")
+    expect(download).toHaveAttribute("aria-busy", "true")
+    expect(download).toHaveAttribute("icon-spin")
+    expect(postedMessages).toHaveBeenCalledExactlyOnceWith(
+      courseAction(panel, "downloadAllExercises"),
+    )
+    await settlePosted(panel)
+    expect(download).not.toHaveAttribute("disabled")
+    expect(download).not.toHaveAttribute("icon-spin")
   })
 
   test("scrolls back to where the student left it once the course is in", async () => {
@@ -617,10 +756,12 @@ suite("the course home", () => {
 
     await clickIconButton("Download 02_loops")
     await clickIconButton("Open 01_hello")
+    await settlePosted(panel)
     screen.getByRole("button", { name: "02_loops" }).click()
     await fireEvent.click(screen.getByRole("button", { name: "More Actions for 01_hello" }))
     await tick()
     await fireEvent.click(screen.getByRole("menuitem", { name: "Reset Exercise…" }))
+    await settlePosted(panel)
     await fireEvent.click(screen.getByRole("button", { name: "More Actions for 01_hello" }))
     await tick()
     await fireEvent.click(screen.getByRole("menuitem", { name: "History" }))

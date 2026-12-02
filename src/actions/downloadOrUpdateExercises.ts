@@ -42,6 +42,7 @@ import { exerciseOperations } from "../ui/exerciseOperations"
 import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
 import { countOf, Logger, mapConcurrently, proseDateTime } from "../utilities"
 import { describeExercises, exerciseName } from "./exerciseNames"
+import { forgetExerciseSourceFiles } from "./findExerciseSourceFile"
 import { recordKeptCopy } from "./keptCopies"
 import type { ReadyActionContext } from "./types"
 
@@ -114,6 +115,7 @@ export async function downloadOrUpdateExercises(
   } finally {
     runningDownloads.delete(running)
     claim.val.releaseAll()
+    forgetExerciseSourceFiles()
   }
 }
 

@@ -26,7 +26,7 @@ import { createDialogMock } from "../mocks/dialog"
 import { restrictedTrustGate } from "../support/trustGate"
 
 vi.mock("../../actions", () => ({
-  checkCanSubmit: vi.fn(async () => Ok.EMPTY),
+  checkCanSubmit: vi.fn(),
   findMissingStudentFiles: vi.fn(async () => []),
   submitExercise: vi.fn(async () => Ok.EMPTY),
 }))
@@ -63,10 +63,13 @@ function contextWith(
   return { ...createMockActionContext({ startup: { workspaceManager, userData } }), dialog }
 }
 
+/** Stands for what `checkCanSubmit` found, which the command only passes on. */
+const READY = { ready: true } as unknown as actions.SubmitReady
+
 suite("Submit exercise command", function () {
   beforeEach(function () {
     vi.mocked(actions.findMissingStudentFiles).mockResolvedValue([])
-    vi.mocked(actions.checkCanSubmit).mockResolvedValue(Ok.EMPTY)
+    vi.mocked(actions.checkCanSubmit).mockResolvedValue(Ok(READY))
     vi.mocked(actions.submitExercise).mockResolvedValue(Ok({ warnings: [] }))
   })
 
@@ -75,7 +78,8 @@ suite("Submit exercise command", function () {
 
     const result = await submitExercise(context, uri)
 
-    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(context, exercise)
+    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(context, exercise, READY)
+    expect(actions.checkCanSubmit).toHaveBeenCalledOnce()
     expect(result.ok).toBe(true)
   })
 
@@ -96,7 +100,8 @@ suite("Submit exercise command", function () {
   test("submits on the last try once the student agrees, and does not ask with more left", async function () {
     const lastTry = contextWith(exercise, 1)
     await submitExercise(lastTry, uri)
-    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(lastTry, exercise)
+    // The answer took the student a while, so the submit checks again.
+    expect(actions.submitExercise).toHaveBeenCalledExactlyOnceWith(lastTry, exercise, undefined)
 
     const moreLeft = contextWith(exercise, 2)
     await submitExercise(moreLeft, uri)
