@@ -116,6 +116,7 @@ type CourseWorkspaceSettings = Pick<
   | "exerciseFolders"
   | "getStoredWorkspaceSetting"
   | "inspectSetting"
+  | "mayHaveFolderSettings"
   | "onDidChangeExercises"
   | "replaceFolderSetting"
   | "replaceWorkspaceSetting"
@@ -341,7 +342,7 @@ export default class AiRestriction implements vscode.Disposable {
     const declared = Object.keys(AI_OFF_SETTINGS).filter((section) => isDeclared(section))
     // Last: turning it on restarts the extension host, which would cut off any write still to come.
     const [restarting, others] = _.partition(declared, (s) => s === "chat.disableAIFeatures")
-    const folders = this._workspace.exerciseFolders()
+    const folders = await this._foldersWithOwnSettings()
     const written: SettingTarget[] = []
     let wasRefused = false
     const write = async (target: SettingTarget): Promise<void> => {
@@ -465,6 +466,18 @@ export default class AiRestriction implements vscode.Disposable {
     await (folder
       ? this._workspace.replaceFolderSetting(folder, section, value, languageId)
       : this._workspace.replaceWorkspaceSetting(section, value, languageId))
+  }
+
+  /**
+   * The exercise folders that may have settings of their own, the only ones that can turn AI back
+   * on: inspecting every section of a hundred open folders takes seconds.
+   */
+  private async _foldersWithOwnSettings(): Promise<vscode.Uri[]> {
+    const folders = this._workspace.exerciseFolders()
+    const mayHaveSettings = await Promise.all(
+      folders.map((folder) => this._workspace.mayHaveFolderSettings(folder)),
+    )
+    return folders.filter((_folder, index) => mayHaveSettings[index])
   }
 
   /**

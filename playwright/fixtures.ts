@@ -75,11 +75,14 @@ export function extensionGlobalStorage(userDataDir: string): string {
   return join(userDataDir, "User", "globalStorage", "moocfi.test-my-code")
 }
 
-/** The extension's webview: the inner frame of the last of its panels VS Code has ready. */
+/**
+ * The extension's webview: the inner frame of the last of its panels VS Code has ready and shows;
+ * a hidden main panel keeps its frame.
+ */
 export function tmcWebview(page: Page): FrameLocator {
   // The inner frame's title tracks the tab title, so match the extension id in the outer URL.
   return page
-    .frameLocator('iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]')
+    .frameLocator('iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]:visible')
     .last()
     .frameLocator("iframe#active-frame")
 }

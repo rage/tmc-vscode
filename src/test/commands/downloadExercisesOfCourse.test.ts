@@ -79,7 +79,7 @@ suite("Download All Exercises command", function () {
     await downloadExercisesOfCourse(context, idOfTmcCourse(42))
 
     expect(downloadCourseExercises).not.toHaveBeenCalled()
-    expect(context.dialog.statusMessage).toHaveBeenCalledWith(
+    expect(context.dialog.notification).toHaveBeenCalledWith(
       "Every exercise of Python Course is already downloaded.",
     )
   })

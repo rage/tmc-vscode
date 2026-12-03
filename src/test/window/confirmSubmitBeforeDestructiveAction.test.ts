@@ -2,6 +2,7 @@ import { vi } from "vitest"
 import * as vscode from "vscode"
 
 import { findKeptCopy } from "../../actions/keptCopies"
+import type { ActionRun } from "../../ui/actionRegistry"
 import { confirmSubmitBeforeDestructiveAction } from "../../window/confirmSubmitBeforeDestructiveAction"
 import { idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
@@ -19,6 +20,9 @@ const prompt = {
   backend: "tmc" as const,
 }
 
+/** The action that asks, which here only passes its questions through. */
+const run = { ask: <T>(question: Thenable<T>) => Promise.resolve(question) } as unknown as ActionRun
+
 function context(): ReturnType<typeof createMockActionContext> {
   return { ...createMockActionContext(), dialog: createDialogMock()[0] }
 }
@@ -27,18 +31,22 @@ suite("confirmSubmitBeforeDestructiveAction", function () {
   test("offers to submit first code that may not have been submitted", async function () {
     const actionContext = context()
 
-    expect(await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt)).toBe(true)
+    expect(await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt, run)).toBe(
+      true,
+    )
     expect(actionContext.dialog.choose).toHaveBeenCalledOnce()
   })
 
   test("offers a tmc exercise to submit first, and a mooc one to back up first", async function () {
     const actionContext = context()
 
-    await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt)
-    await confirmSubmitBeforeDestructiveAction(actionContext, exercise, {
-      ...prompt,
-      backend: "mooc",
-    })
+    await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt, run)
+    await confirmSubmitBeforeDestructiveAction(
+      actionContext,
+      exercise,
+      { ...prompt, backend: "mooc" },
+      run,
+    )
 
     const choices = vi
       .mocked(actionContext.dialog.choose)
@@ -62,7 +70,9 @@ suite("confirmSubmitBeforeDestructiveAction", function () {
     vi.mocked(findKeptCopy).mockResolvedValue("submission")
     const actionContext = context()
 
-    expect(await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt)).toBe(false)
+    expect(await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt, run)).toBe(
+      false,
+    )
     expect(actionContext.dialog.choose).not.toHaveBeenCalled()
     expect(actionContext.dialog.confirm).toHaveBeenCalledExactlyOnceWith("Reset hello?", {
       confirmLabel: "Reset",
@@ -71,7 +81,7 @@ suite("confirmSubmitBeforeDestructiveAction", function () {
 
     vi.mocked(actionContext.dialog.confirm).mockResolvedValue(false)
     expect(
-      await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt),
+      await confirmSubmitBeforeDestructiveAction(actionContext, exercise, prompt, run),
     ).toBeUndefined()
   })
 
@@ -90,10 +100,12 @@ suite("confirmSubmitBeforeDestructiveAction", function () {
     const actionContext = context()
 
     expect(
-      await confirmSubmitBeforeDestructiveAction(actionContext, exercise, {
-        ...prompt,
-        backend: "mooc",
-      }),
+      await confirmSubmitBeforeDestructiveAction(
+        actionContext,
+        exercise,
+        { ...prompt, backend: "mooc" },
+        run,
+      ),
     ).toBe(false)
     expect(actionContext.dialog.choose).not.toHaveBeenCalled()
     expect(actionContext.dialog.confirm).toHaveBeenCalledExactlyOnceWith("Reset hello?", {

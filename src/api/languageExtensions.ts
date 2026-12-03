@@ -1,8 +1,11 @@
 import * as fs from "fs"
 import * as path from "path"
 
+import type { Result } from "ts-results"
+import { Err, Ok } from "ts-results"
 import * as vscode from "vscode"
 
+import { toError } from "../../shared/lib"
 import { Logger } from "../utilities/logger"
 
 /** The VS Code extension that runs and debugs the exercises of one language. */
@@ -78,15 +81,19 @@ export function missingLanguageExtensions(folders: readonly string[]): LanguageE
   return LANGUAGE_EXTENSIONS.filter((extension) => needed.has(extension) && !isInstalled(extension))
 }
 
-/** Installs `extension` from the marketplace VS Code uses. Never rejects. */
-export async function installLanguageExtension(extension: LanguageExtension): Promise<void> {
+/** Installs `extension` from the marketplace VS Code uses. Never rejects; logs a failure. */
+export async function installLanguageExtension(
+  extension: LanguageExtension,
+): Promise<Result<void, Error>> {
   try {
     await vscode.commands.executeCommand(
       "workbench.extensions.installExtension",
       extension.extensionId,
     )
+    return Ok.EMPTY
   } catch (e) {
     Logger.warn(`Could not install ${extension.extensionId}.`, e)
+    return Err(toError(e))
   }
 }
 

@@ -195,6 +195,7 @@ suite("Courses view commands", function () {
         [makeTmcKind({ tmcExerciseId: 1 }), makeTmcKind({ tmcExerciseId: 3 })],
         tmcCourse,
         undefined,
+        expect.any(Function),
       ],
     ])
   })
@@ -216,6 +217,35 @@ suite("Courses view commands", function () {
     const [shownIn, shown] = vi.mocked(showExerciseSourceFile).mock.calls[0] ?? []
     expect(shownIn).toBe(actionContext)
     expect(shown).toBe(onDisk)
+  })
+
+  test("open of one closed exercise row shows its file before its folder opens", async function () {
+    const onDisk = { id: makeTmcKind({ tmcExerciseId: 1 }), exerciseSlug: "one" }
+    const actionContext = {
+      ...createMockActionContext({
+        startup: {
+          workspaceManager: { getExercise: () => onDisk } as unknown as WorkspaceManager,
+        },
+      }),
+      dialog: createDialogMock()[0],
+    }
+
+    const opened = vi.fn()
+    // As the action does: the exercise is on disk, and its folder joins the workspace after.
+    vi.mocked(downloadAndOpenExercises).mockImplementationOnce(
+      async (_context, _ids, _courseId, _place, onDownloaded) => {
+        await onDownloaded?.()
+        opened()
+        return Ok({ ids: [], exceededOpenLimit: undefined, warnings: [] })
+      },
+    )
+
+    await openExercises(actionContext, [row(tmcCourse, 1, "closed")])
+
+    expect(showExerciseSourceFile).toHaveBeenCalledOnce()
+    expect(vi.mocked(showExerciseSourceFile).mock.invocationCallOrder[0]).toBeLessThan(
+      opened.mock.invocationCallOrder[0] ?? 0,
+    )
   })
 
   test("download of one exercise row shows its main source file once it is on disk", async function () {
@@ -267,7 +297,13 @@ suite("Courses view commands", function () {
     ])
 
     expect(vi.mocked(downloadAndOpenExercises).mock.calls).toEqual([
-      [actionContext, [makeTmcKind({ tmcExerciseId: 1 })], tmcCourse, undefined],
+      [
+        actionContext,
+        [makeTmcKind({ tmcExerciseId: 1 })],
+        tmcCourse,
+        undefined,
+        expect.any(Function),
+      ],
     ])
   })
 
@@ -350,7 +386,7 @@ suite("Courses view commands", function () {
       await closeCompletedExercises(actionContext, tmcCourse)
 
       expect(closeExercisesAction).not.toHaveBeenCalled()
-      expect(actionContext.dialog.statusMessage).toHaveBeenCalledWith(
+      expect(actionContext.dialog.notification).toHaveBeenCalledWith(
         "No completed exercises are open.",
       )
     })

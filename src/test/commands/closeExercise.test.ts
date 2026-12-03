@@ -9,10 +9,12 @@ import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import { closeExercise } from "../../commands/closeExercise"
 import type { UserData } from "../../config/userdata"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { closeExerciseEditors } from "../../window/exerciseDocuments"
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
+import { runningLabels } from "../support/actions"
 
 vi.mock("../../actions", () => ({
   closeExercises: vi.fn(async () => Ok([])),
@@ -92,6 +94,16 @@ suite("Close exercise command", function () {
     await closeExercise(context, uri)
 
     expect(closeExerciseEditors).toHaveBeenCalledExactlyOnceWith(exercise)
+  })
+
+  test("shows the exercise closing from the click", async function () {
+    const { context } = harness({ passed: true })
+
+    const closing = closeExercise(context, uri)
+
+    expect(actionRegistry.folderOperationOn(exercise.id)).toBe("closing")
+    expect(runningLabels()).toEqual(["Closing ex-1"])
+    await closing
   })
 
   test("reports a failed close and leaves the editor alone", async function () {

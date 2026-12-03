@@ -3,6 +3,7 @@ import { Err, Ok } from "ts-results"
 
 import { ProjectsRestoreConflictError } from "../errors"
 import { releaseExerciseEditors } from "../window/exerciseDocuments"
+import { forgetExerciseSourceFiles } from "./findExerciseSourceFile"
 import { refreshLocalExercises } from "./refreshLocalExercises"
 import type { ReadyActionContext } from "./types"
 
@@ -33,6 +34,7 @@ export async function moveExercisesAside(
     return released
   }
   const setAside = await langs.setProjectsAside(target)
+  forgetExerciseSourceFiles()
   if (setAside.err) {
     return setAside
   }
@@ -61,6 +63,7 @@ export async function bringBackMovedExercises(
     return Err(new Error("The exercises folder is not known."))
   }
   const restored = await langs.restoreProjects(folder)
+  forgetExerciseSourceFiles()
   if (restored.err) {
     return restored.val instanceof ProjectsRestoreConflictError ? Ok(false) : restored
   }

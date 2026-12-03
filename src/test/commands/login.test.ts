@@ -301,7 +301,10 @@ suite("login command", function () {
     expect(h.context.dialog.notification).not.toHaveBeenCalled()
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith("tmc.showAddCourse")
     expect(h.closed).toEqual([])
-    expect(refreshEverything).toHaveBeenCalledWith(h.context, { silent: true })
+    expect(refreshEverything).toHaveBeenCalledWith(h.context, {
+      silent: true,
+      isQueuedWhenBusy: true,
+    })
     expect(handOverExercises).toHaveBeenCalledWith(h.context)
   })
 

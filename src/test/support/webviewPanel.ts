@@ -5,13 +5,18 @@ import type * as vscode from "vscode"
  * A minimal `WebviewPanel` standing in for the VS Code webview host: enough for `TmcPanel` to
  * mount and dispose, with the message listener it registers captured so a test can post to it.
  */
-export function createFakeWebviewPanel(): {
+export function createFakeWebviewPanel({
+  isRetainedWhenHidden = false,
+}: {
+  /** What `retainContextWhenHidden` the panel was created with. */
+  isRetainedWhenHidden?: boolean
+} = {}): {
   panel: vscode.WebviewPanel
   dispose: ReturnType<typeof vi.fn>
   getMessageListener: () => (message: unknown) => Promise<void>
   /** Posts the "ready" a loaded webview document sends, which is what makes `TmcPanel` render. */
   sendReady: () => Promise<void>
-  /** Hides the panel, as switching to another tab does, which destroys its document. */
+  /** Hides the panel, as switching to another tab does, which destroys a document not retained. */
   hide: () => void
   /** Shows the panel again with a fresh document, which says it is ready. */
   reveal: () => Promise<void>
@@ -44,6 +49,7 @@ export function createFakeWebviewPanel(): {
   }
   const panel = {
     webview,
+    options: { retainContextWhenHidden: isRetainedWhenHidden },
     visible: true,
     active: true,
     onDidDispose: vi.fn((callback: () => void) => {

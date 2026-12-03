@@ -351,41 +351,62 @@ async function downloadLangs(
   // is this run's own: another window may be installing the same CLI into the same folder.
   const tempPath = path.join(cliFolder, `temp-${randomUUID()}-${executable}`)
 
+  // Same temp-then-rename as the binary: a checksum file that exists is complete.
+  const shaTempPath = `${shaPath}.${randomUUID()}.tmp`
+  const removeTempFiles = (): Promise<unknown> =>
+    Promise.all([removeQuietly(tempPath), removeQuietly(shaTempPath)])
+
   Logger.info(`Downloading TMC-langs from ${cliUrl} to temporary file ${tempPath}`)
   const message = `Downloading the TestMyCode tools (${version})…`
-  const langsDownloadResult = await dialog.progressNotification(
+  const downloaded = await dialog.progressNotification(
     message,
     async (progress, token) => {
       const cancellation = new AbortController()
       const subscription = token.onCancellationRequested(() => cancellation.abort())
-      const attempt = async (): Promise<Result<void, Error>> =>
-        await downloadFile(cliUrl, tempPath, {
-          signal: cancellation.signal,
-          resume: true,
-          onProgress: (percentDownloaded) =>
-            progress.report({ message, fraction: percentDownloaded / 100 }),
-        })
-      try {
+      let shown = message
+      const withRetries = async (
+        what: string,
+        attempt: () => Promise<Result<void, Error>>,
+      ): Promise<Result<void, Error>> => {
         let result = await attempt()
         for (let retry = 1; retry <= DOWNLOAD_RETRIES; retry++) {
           if (result.ok || token.isCancellationRequested) {
             break
           }
-          Logger.warn("Download of TMC-langs failed, retrying in a moment:", result.val)
+          Logger.warn(`Download of the ${what} failed, retrying in a moment:`, result.val)
+          shown = `${message} The download failed; retrying (${retry}/${DOWNLOAD_RETRIES})…`
+          progress.report({ message: shown, fraction: 0 })
           await sleep(RETRY_BACKOFF_MS * retry)
           result = await attempt()
         }
+        shown = message
         return result
+      }
+      try {
+        const cli = await withRetries("TMC-langs CLI", () =>
+          downloadFile(cliUrl, tempPath, {
+            signal: cancellation.signal,
+            resume: true,
+            onProgress: (percentDownloaded) =>
+              progress.report({ message: shown, fraction: percentDownloaded / 100 }),
+          }),
+        )
+        if (cli.err) {
+          return cli
+        }
+        return await withRetries("TMC-langs checksum", () =>
+          downloadFile(shaUrl, shaTempPath, { signal: cancellation.signal }),
+        )
       } finally {
         subscription.dispose()
       }
     },
     { cancellable: true },
   )
-  if (langsDownloadResult.err) {
-    Logger.error("An error occurred while downloading TMC-langs:", langsDownloadResult.val)
-    await removeQuietly(tempPath)
-    return langsDownloadResult
+  if (downloaded.err) {
+    Logger.error("An error occurred while downloading TMC-langs:", downloaded.val)
+    await removeTempFiles()
+    return downloaded
   }
   try {
     // Windows has no execute bit, and a scanner holding the new file there would fail this
@@ -399,7 +420,7 @@ async function downloadLangs(
       }
     }
   } catch (e) {
-    await removeQuietly(tempPath)
+    await removeTempFiles()
     // The message lets expert users fix it by hand while others just retry.
     Logger.error(
       `Error changing permissions for CLI at ${tempPath}. \
@@ -410,16 +431,8 @@ async function downloadLangs(
   }
   const installed = await moveIntoPlace(tempPath, cliPath)
   if (installed.err) {
-    return installed
-  }
-
-  // Same temp-then-rename as the binary: a checksum file that exists is complete.
-  const shaTempPath = `${shaPath}.${randomUUID()}.tmp`
-  const shaResult = await downloadFile(shaUrl, shaTempPath)
-  if (shaResult.err) {
-    Logger.error("An error occurred while downloading the checksum for TMC-langs:", shaResult.val)
     await removeQuietly(shaTempPath)
-    return Err(shaResult.val)
+    return installed
   }
   const checksumInstalled = await moveIntoPlace(shaTempPath, shaPath)
   if (checksumInstalled.ok) {

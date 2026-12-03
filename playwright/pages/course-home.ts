@@ -26,8 +26,20 @@ export class CourseHomePage {
 
   /** Brings Course Details back from behind another editor through its tab. */
   public async reveal(courseTitle: string): Promise<void> {
-    await this.page.getByRole("tab", { name: new RegExp(`^${courseTitle}`) }).click()
+    await this.tab(courseTitle).click()
     await this.expectShown(courseTitle)
+  }
+
+  /**
+   * Expects Course Details closed. Checked on its tab, not inside the webview: a frame torn down
+   * mid-poll fails the expectation instead of passing it.
+   */
+  public async expectClosed(courseTitle: string): Promise<void> {
+    await expect(this.tab(courseTitle)).toHaveCount(0)
+  }
+
+  private tab(courseTitle: string): Locator {
+    return this.page.getByRole("tab", { name: new RegExp(`^${courseTitle}`) })
   }
 
   /** The row of the exercise named `name`. */

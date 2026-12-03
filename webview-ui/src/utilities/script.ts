@@ -2,6 +2,7 @@ import { onDestroy } from "svelte"
 import { z } from "zod"
 
 import type {
+  CourseHomeView,
   ExtensionToWebview,
   Panel,
   ReplyOutcome,
@@ -11,17 +12,24 @@ import type {
   WebviewError,
 } from "../../../shared/lib"
 import { ExtensionToWebviewSchema, ReplyValueSchemas } from "../../../shared/lib"
+import { nextMessageId } from "./messageIds"
+import { receiveRunningActions, settleAction } from "./runningActions.svelte"
 import { vscode } from "./vscode"
 
 type ReplyMessage = Extract<ExtensionToWebview, { type: "reply" }>
 
 type SetPanelMessage = Extract<ExtensionToWebview, { type: "setPanel" }>
 
+type RunningActionsMessage = Extract<ExtensionToWebview, { type: "runningActions" }>
+
 /**
- * A message a panel listens for; replies go to the request that is awaiting them instead, and
- * `setPanel` to the app.
+ * A message a panel listens for. Replies, `setPanel` and `runningActions` are routed elsewhere:
+ * to the awaiting request, the app and the running-actions store.
  */
-type PanelMessage = Exclude<ExtensionToWebview, ReplyMessage | SetPanelMessage>
+type PanelMessage = Exclude<
+  ExtensionToWebview,
+  ReplyMessage | SetPanelMessage | RunningActionsMessage
+>
 
 type TargetedMessage<T extends Panel> = Targeted<PanelMessage, T["type"]>
 
@@ -29,7 +37,9 @@ type MessageListener = (message: PanelMessage) => void
 
 const messageListeners = new Set<MessageListener>()
 
-let panelListener: ((panel: Panel) => void) | undefined
+type PanelListener = (panel: Panel, courseHomeView: CourseHomeView | undefined) => void
+
+let panelListener: PanelListener | undefined
 
 /** Settles one outstanding request, keyed by its `requestId`. */
 const pendingRequests = new Map<number, (reply: ReplyMessage) => void>()
@@ -56,8 +66,15 @@ function dispatchMessage(event: MessageEvent): void {
     return
   }
   if (message.type === "setPanel") {
-    panelListener?.(message.panel)
+    panelListener?.(message.panel, message.courseHomeView)
     return
+  }
+  if (message.type === "runningActions") {
+    receiveRunningActions(message)
+    return
+  }
+  if (message.type === "actionSettled") {
+    settleAction(message.actionId)
   }
   // A listener added while this message is dispatched (a panel it mounted) waits for the next
   // one; a listener removed meanwhile gets nothing.
@@ -97,11 +114,12 @@ export function addMessageListener<T extends Panel>(
 }
 
 /**
- * Receives each panel the host sets, for the one component that renders it.
+ * Receives each panel the host sets, with a CourseDetails panel's view, for the one component
+ * that renders it.
  *
  * Must be called during component initialization; replaces any earlier listener.
  */
-export function onSetPanel(callback: (panel: Panel) => void): void {
+export function onSetPanel(callback: PanelListener): void {
   panelListener = callback
   onDestroy(() => {
     if (panelListener === callback) {
@@ -145,10 +163,6 @@ export type Request = <K extends RequestType>(
   options?: RequestOptions,
 ) => Promise<ReplyOutcome<K>>
 
-// Random start: a reloaded page must not reuse the id of a request the host is still
-// working on for the page it replaced.
-let nextRequestId = Math.floor(Math.random() * 2 ** 30) + 1
-
 /**
  * Creates the {@link Request} function a component makes its requests with.
  *
@@ -174,7 +188,7 @@ export function createRequester(): Request {
     fields: RequestFields<K>,
     options: RequestOptions = {},
   ): Promise<ReplyOutcome<K>> => {
-    const requestId = nextRequestId++
+    const requestId = nextMessageId()
     return new Promise((resolve) => {
       const settle = (outcome: ReplyOutcome<K>): void => {
         forget(requestId)

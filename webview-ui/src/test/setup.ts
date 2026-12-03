@@ -101,6 +101,9 @@ if (typeof document !== "undefined" && !document.querySelector("#vscode-codicon-
   document.head.append(codicons)
 }
 
+// After the `matchMedia` stub: it announces through a module that queries it on import.
+const { resetRunningActions } = await import("../utilities/runningActions.svelte")
+
 /** The messages the component under test has posted back to the extension host. */
 export const postedMessages = vsCodeApi.postMessage
 
@@ -165,6 +168,7 @@ export function reloadDocument(): void {
 afterEach(() => {
   cleanup()
   leaveScreen()
+  resetRunningActions()
   savedState = undefined
   vsCodeApi.postMessage.mockClear()
 })

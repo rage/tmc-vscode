@@ -3,6 +3,7 @@ import type {
   ExerciseSubmissionPanel,
   ScreenFailure,
 } from "../../../shared/lib"
+import { announce } from "./a11y.svelte"
 import { addMessageListener } from "./script"
 import { uiState } from "./uiState.svelte"
 
@@ -54,6 +55,10 @@ export function listenForFailures(
     if (!isKnown) {
       dismissWhere((shown) => shown.operation === failure.operation)
       failures = [...failures, failure]
+      // An error notice is an alert; a warning's status region mounts with its text, unheard.
+      if (failure.tone === "warning") {
+        announce(failure.error.message)
+      }
     }
   })
   return {

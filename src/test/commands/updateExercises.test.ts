@@ -10,6 +10,7 @@ import { downloadUpdates, updateExercises } from "../../commands/updateExercises
 import type Settings from "../../config/settings"
 import type { UserData } from "../../config/userdata"
 import { BottleneckError, ConnectionError } from "../../errors"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { recentUpdates } from "../../ui/recentUpdates"
 import { shownCourseHome } from "../../ui/shownCourseHome"
 import { updateablesRegistry } from "../../ui/updateablesRegistry"
@@ -469,6 +470,20 @@ suite("updateExercises command", function () {
 
     expect(dialog.statusMessage).toHaveBeenCalledExactlyOnceWith("All exercises are up to date.")
     expect(dialog.notification).not.toHaveBeenCalled()
+  })
+
+  test("run from the palette, shows progress and answers in a notification", async function () {
+    checkForExerciseUpdates.mockResolvedValue(checked([]))
+    const [context, dialog] = contextWith(false)
+
+    const checking = updateExercises(context)
+    expect(actionRegistry.running).toMatchObject([
+      { label: "Checking for exercise updates", feedback: { kind: "notification" } },
+    ])
+    await checking
+
+    expect(dialog.notification).toHaveBeenCalledExactlyOnceWith("All exercises are up to date.")
+    expect(dialog.statusMessage).not.toHaveBeenCalled()
   })
 
   test("says nothing is up to date while a course has new exercises to offer", async function () {

@@ -2,9 +2,10 @@ import * as path from "path"
 
 import * as vscode from "vscode"
 
+import { ActionKeys } from "../../shared/lib"
 import { moveExtensionDataPath } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
-import { withOperation } from "../api/withOperation"
+import { runAction } from "../ui/actionRegistry"
 import { isPathInside, Logger } from "../utilities"
 
 /** Asks for a new folder for the extension's data and moves the exercises there. */
@@ -46,13 +47,16 @@ export async function changeTmcDataPath(actionContext: ReadyActionContext): Prom
   }
 
   Logger.info(`Moving the exercises folder to ${newPath.fsPath}`)
-  const res = await withOperation(
+  const res = await runAction(
     dialog,
     {
-      failure: "Failed to move the exercises folder.",
-      progress: "Moving the exercises folder…",
+      key: ActionKeys.global("moveExercisesFolder"),
+      label: "Moving the exercises folder",
+      feedback: { kind: "notification" },
+      whenRunning: "join",
+      failure: { failure: "Failed to move the exercises folder." },
     },
-    (report) => moveExtensionDataPath(actionContext, newPath, report),
+    (run) => moveExtensionDataPath(actionContext, newPath, ({ fraction }) => run.report(fraction)),
   )
   if (res.err) {
     return

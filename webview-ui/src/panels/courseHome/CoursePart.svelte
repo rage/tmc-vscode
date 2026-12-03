@@ -21,6 +21,8 @@
     canDownload: boolean
     isExpanded: boolean
     ontoggle: () => void
+    /** The action sent for `exercise` that the host has not finished yet, if any. */
+    pendingActionOf: (exercise: CourseHomeExercise) => CourseHomeExerciseAction | undefined
     onaction: (exercise: CourseHomeExercise, action: CourseHomeExerciseAction) => void
     /** Opens an exercise's course material or model solution page in the browser. */
     onopenmaterial: (url: string) => void
@@ -34,6 +36,7 @@
     canDownload,
     isExpanded,
     ontoggle,
+    pendingActionOf,
     onaction,
     onopenmaterial,
   }: Props = $props()
@@ -60,7 +63,18 @@
     browserOnly: "On the course page",
   }
 
+  const PENDING_LABELS: Record<CourseHomeExerciseAction, string> = {
+    open: "Opening…",
+    download: "Downloading…",
+    reset: "Working…",
+    downloadOldSubmission: "Working…",
+  }
+
   function stateLabel(exercise: CourseHomeExercise): string {
+    const pending = pendingActionOf(exercise)
+    if (pending) {
+      return PENDING_LABELS[pending]
+    }
     if (exercise.status === "opened") {
       return isWorkspaceOpen ? "In workspace" : "Downloaded"
     }
@@ -76,6 +90,10 @@
   }
 
   function statusIcon(exercise: CourseHomeExercise): { name: string; tone: string; label: string } {
+    const pending = pendingActionOf(exercise)
+    if (pending) {
+      return { name: "loading", tone: "muted", label: PENDING_LABELS[pending] }
+    }
     if (exercise.status === "downloading") {
       return { name: "loading", tone: "muted", label: "Downloading" }
     }
@@ -127,12 +145,15 @@
 
   function menuActions(exercise: CourseHomeExercise) {
     const { materialUrl, solutionUrl } = exercise
+    // The screen runs one action per exercise at a time and drops the rest.
+    const disabled = pendingActionOf(exercise) !== undefined
     return [
       ...(isOnDisk(exercise)
         ? [
-            { label: "Reset Exercise…", onselect: () => onaction(exercise, "reset") },
+            { label: "Reset Exercise…", disabled, onselect: () => onaction(exercise, "reset") },
             {
               label: "History",
+              disabled,
               onselect: () => onaction(exercise, "downloadOldSubmission"),
             },
           ]
@@ -175,18 +196,19 @@
         {@const actions = menuActions(exercise)}
         {@const refusal = shownRefusal(exercise)}
         {@const rowKey = ExerciseIdentifier.key(exercise.id)}
+        {@const isPending = pendingActionOf(exercise) !== undefined}
         {@const dueDeadline = exercise.deadline && isDue(exercise) ? exercise.deadline : undefined}
         {@const reason = exercise.pendingReview ?? refusal}
         {@const tries =
           !refusal && !exercise.passed && exercise.triesLeft !== undefined
             ? triesLeftText(exercise.triesLeft)
             : undefined}
-        <li class="row" class:is-passive={!isOnDisk(exercise)}>
+        <li class="row" class:is-passive={!isOnDisk(exercise)} aria-busy={isPending}>
           <span class="icon" title={icon.label}>
             <vscode-icon
               class="tone-{icon.tone}"
               name={icon.name}
-              spin={exercise.status === "downloading" && !reducedMotion.current}
+              spin={(isPending || exercise.status === "downloading") && !reducedMotion.current}
             ></vscode-icon>
             <span class="visually-hidden">{icon.label}</span>
           </span>
@@ -195,13 +217,19 @@
               <!-- Opening it would download it, which the notices say cannot happen now. -->
               <span class="name-text" {lang} title={exercise.name}>{exercise.name}</span>
             {:else}
+              {@const isHeld = isPending || exercise.status === "downloading"}
+              <!-- aria-disabled, not disabled: the pressed button keeps the keyboard focus. -->
               <button
                 type="button"
                 class="name-text name-button"
                 {lang}
                 title={exercise.name}
-                disabled={exercise.status === "downloading"}
-                onclick={() => onaction(exercise, "open")}
+                aria-disabled={isHeld}
+                onclick={() => {
+                  if (!isHeld) {
+                    onaction(exercise, "open")
+                  }
+                }}
               >
                 {exercise.name}
               </button>
@@ -240,12 +268,16 @@
               <ToolbarButton
                 icon="cloud-download"
                 label="Download {exercise.name}"
+                pending={isPending}
+                pendingLabel="{stateLabel(exercise)} {exercise.name}"
                 onclick={() => onaction(exercise, "download")}
               />
             {:else if isOnDisk(exercise)}
               <ToolbarButton
                 icon="edit"
                 label="Open {exercise.name}"
+                pending={isPending}
+                pendingLabel="{stateLabel(exercise)} {exercise.name}"
                 onclick={() => onaction(exercise, "open")}
               />
             {/if}
@@ -397,7 +429,7 @@
     text-align: start;
     cursor: pointer;
   }
-  .name-button:hover:not(:disabled) {
+  .name-button:hover:not([aria-disabled="true"]) {
     text-decoration: underline;
   }
   .is-passive .name-text {

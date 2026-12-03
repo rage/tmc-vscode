@@ -4,9 +4,13 @@ import * as vscode from "vscode"
 
 import { createAuthState } from "../../api/authState"
 import type Langs from "../../api/langs"
+import { ConnectionError } from "../../errors"
 import { Logger, LogLevel } from "../../utilities"
 
-function harness(answers: boolean[] = []): {
+function harness(
+  answers: boolean[] = [],
+  failure: Error = new Error("check failed"),
+): {
   authState: ReturnType<typeof createAuthState>
   isAuthenticated: ReturnType<typeof vi.fn>
   setLoggedIn: ReturnType<typeof vi.fn>
@@ -15,7 +19,7 @@ function harness(answers: boolean[] = []): {
   const remaining = [...answers]
   const isAuthenticated = vi.fn(async () => {
     const answer = remaining.shift()
-    return answer === undefined ? Err(new Error("check failed")) : Ok(answer)
+    return answer === undefined ? Err(failure) : Ok(answer)
   })
   const getSession = async (): Promise<unknown> =>
     (await isAuthenticated()).map((answer) => (answer ? { kind: "mooc" } : undefined))
@@ -65,6 +69,41 @@ suite("AuthState", function () {
 
     expect(loggedInContext()).toEqual([true])
     expect(setLoggedIn).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
+  test("the login is unknown until a check answers, telling the subscribers then", async function () {
+    const { authState, setLoggedIn } = harness([false])
+
+    expect(authState.isLoginUnknown).toBe(true)
+    await authState.refresh()
+
+    expect(authState.isLoginUnknown).toBe(false)
+    expect(setLoggedIn).toHaveBeenCalledOnce()
+  })
+
+  test("a first check that cannot reach MOOC.fi leaves the login unknown, and retrying", async function () {
+    const { authState, setLoggedIn } = harness([], new ConnectionError("offline"))
+
+    await authState.refresh()
+    expect(authState.isLoginUnknown).toBe(true)
+    expect(authState.isLoginCheckRetrying).toBe(true)
+    setLoggedIn.mockClear()
+
+    await authState.set(false)
+    expect(authState.isLoginUnknown).toBe(false)
+    expect(authState.isLoginCheckRetrying).toBe(false)
+    expect(setLoggedIn).toHaveBeenCalledOnce()
+  })
+
+  // Nothing retries it, so "Checking your login…" would stay for good.
+  test("a first check that fails otherwise ends the unknown login", async function () {
+    const { authState, setLoggedIn } = harness([])
+
+    await authState.refresh()
+
+    expect(authState.isLoginUnknown).toBe(false)
+    expect(authState.loggedIn).toBe(false)
+    expect(setLoggedIn).toHaveBeenCalledOnce()
   })
 
   // A failed check says nothing about the session, so treating it as a logout

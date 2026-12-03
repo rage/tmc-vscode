@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/svelte"
+import { vi } from "vitest"
 
 import type { CourseDetailsPanel, ScreenFailure } from "../../../shared/lib"
 import { makeTmcKind } from "../../../shared/lib"
@@ -59,7 +60,24 @@ const LOGGED_OUT: ScreenFailure = {
   },
 }
 
+/** The warning notices shown, leaving out the app's announcer. */
+function notices(): HTMLElement[] {
+  return screen.getAllByRole("status").filter((region) => region.dataset.testid !== "announcer")
+}
+
 suite("ScreenFailures", () => {
+  test("announces a warning, whose notice mounts with its text", async () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      fail(BUSY)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(screen.getByTestId("announcer")).toHaveTextContent("A refresh is already in progress.")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test("shows each failure of its screen, newest last, an error as an alert", async () => {
     mount()
     fail(DOWNLOAD_FAILED)
@@ -69,11 +87,11 @@ suite("ScreenFailures", () => {
     const alert = await screen.findByRole("alert")
     expect(alert).toHaveTextContent("Failed to download the exercises.")
     expect(alert).toHaveTextContent("tmc.mooc.fi returned an error (500).")
-    expect(screen.getByRole("status")).toHaveTextContent("A refresh is already in progress.")
+    expect(notices()[0]).toHaveTextContent("A refresh is already in progress.")
     expect(screen.getAllByText(/./, { selector: ".notice-title, p" }).at(-1)).toHaveTextContent(
       "A refresh is already in progress.",
     )
-    expect(screen.getAllByRole("status")).toHaveLength(1)
+    expect(notices()).toHaveLength(1)
   })
 
   test("offers a failure's details", async () => {
@@ -98,7 +116,8 @@ suite("ScreenFailures", () => {
     fail(DOWNLOAD_FAILED)
     fail(BUSY)
 
-    expect(await screen.findByRole("status")).toHaveTextContent("A refresh is already in progress.")
+    await vi.waitFor(() => expect(notices()).toHaveLength(1))
+    expect(notices()[0]).toHaveTextContent("A refresh is already in progress.")
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
@@ -128,11 +147,13 @@ suite("ScreenFailures", () => {
 
     clearFailures(DOWNLOAD_FAILED.operation)
     await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
-    expect(screen.getByRole("status")).toHaveTextContent("A refresh is already in progress.")
+    expect(notices()[0]).toHaveTextContent("A refresh is already in progress.")
 
     clearFailures()
     await vi.waitFor(() =>
-      expect(screen.queryByText("A refresh is already in progress.")).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText("A refresh is already in progress.", { selector: ".notice p" }),
+      ).not.toBeInTheDocument(),
     )
   })
 

@@ -9,6 +9,7 @@ import {
 import type { BackendKind } from "./enum"
 import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
 import { SubmissionKind, TestCase, TmcStyleValidationResult } from "./langsSchema"
+import { FinishedActionSchema, RunningActionSchema } from "./runningActions"
 
 export const CourseDetailsPanelSchema = z.object({
   id: z.number(),
@@ -372,7 +373,7 @@ export const SubmissionViewSchema = z.object({
   /** A standing not passed is of an exercise submitted before, so Submit reads Submit Again. */
   wasSubmitted: z.boolean().optional(),
   /** The exercise to go on to, offered once this one is passed. */
-  nextExercise: z.object({ name: z.string() }).optional(),
+  nextExercise: z.object({ id: ExerciseIdentifierSchema, name: z.string() }).optional(),
   /**
    * Where the exercise is now, which can change while the view is shown: `notOnDisk` once its
    * files are gone, `removed` once its course no longer lists it. Absent means on disk.
@@ -425,6 +426,17 @@ export const ExerciseSectionSchema = z.enum(["history", "getHelp"])
 
 export type ExerciseSection = z.infer<typeof ExerciseSectionSchema>
 
+/** What the ExerciseSubmission panel's buttons ask of the exercise it shows. */
+export const ExerciseActionSchema = z.enum([
+  "runTests",
+  "submit",
+  "logInToSubmit",
+  "openNextExercise",
+  "openExercise",
+])
+
+export type ExerciseAction = z.infer<typeof ExerciseActionSchema>
+
 /** One answer to a TMC submission's feedback question. */
 const FeedbackAnswerSchema = z.object({ questionId: z.number(), answer: z.string() })
 
@@ -438,6 +450,15 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("setPanel"),
     panel: PanelSchema,
+    // A CourseDetails panel's view, so it draws without asking for it first.
+    courseHomeView: CourseHomeViewSchema.optional(),
+  }),
+  // Every action running now, to every screen, on each change and again on "ready"; `finished`
+  // are those that ended well since the last one.
+  z.object({
+    type: z.literal("runningActions"),
+    actions: z.array(RunningActionSchema),
+    finished: z.array(FinishedActionSchema),
   }),
   // The course a CourseDetails panel shows, whenever anything it shows changes.
   z.object({
@@ -465,6 +486,13 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
     type: z.literal("restoreConfirmed"),
     target: targetPanelSchema("ExerciseSubmission"),
     key: z.string(),
+  }),
+  // The host has handled the message the named panel sent as `actionId`; what it started, if
+  // anything, shows in `runningActions` from then on.
+  z.object({
+    type: z.literal("actionSettled"),
+    target: targetPanelSchema("CourseDetails", "ExerciseSubmission"),
+    actionId: z.number(),
   }),
   // An action the screen started failed, or one of its buttons could not run.
   z.object({
@@ -525,29 +553,26 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     requestId: z.number(),
     sourcePanel: targetPanelSchema("CourseDetails").extend({ courseId: CourseIdentifierSchema }),
   }),
-  z.object({
-    type: z.literal("openCourseWorkspace"),
-    // The id, not the slug: the slug names a file the extension writes and opens, so
-    // the webview must not be the one choosing it.
-    courseId: CourseIdentifierSchema,
-  }),
-  // Acts on the course the named panel shows.
+  // Acts on the course the named panel shows; `actionSettled` echoes `actionId` once done.
   z.object({
     type: z.literal("courseAction"),
     sourcePanel: targetPanelSchema("CourseDetails"),
+    actionId: z.number(),
     action: CourseHomeActionSchema,
   }),
-  // Acts on one exercise of the course the named panel shows.
+  // Acts on one exercise of the course the named panel shows, settled like `courseAction`.
   z.object({
     type: z.literal("courseExerciseAction"),
     sourcePanel: targetPanelSchema("CourseDetails"),
+    actionId: z.number(),
     exerciseId: ExerciseIdentifierSchema,
     action: CourseHomeExerciseActionSchema,
   }),
-  // Installs a language extension the course home names as missing.
+  // Installs a language extension the course home names as missing, settled like `courseAction`.
   z.object({
     type: z.literal("installLanguageExtension"),
     sourcePanel: targetPanelSchema("CourseDetails"),
+    actionId: z.number(),
     extensionId: z.string(),
   }),
   // Refreshes the course the named panel shows.
@@ -586,16 +611,12 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     requestId: z.number(),
     sourcePanel: targetPanelSchema("ExerciseSubmission"),
   }),
-  // Stops the upload of the submission the named panel shows.
-  z.object({
-    type: z.literal("cancelSubmission"),
-    sourcePanel: targetPanelSchema("ExerciseSubmission"),
-  }),
-  // Runs an exercise command on the exercise the named panel shows.
+  // Runs an exercise command on the exercise the named panel shows, settled like `courseAction`.
   z.object({
     type: z.literal("exerciseAction"),
     sourcePanel: targetPanelSchema("ExerciseSubmission"),
-    action: z.enum(["runTests", "submit", "logInToSubmit", "openNextExercise", "openExercise"]),
+    actionId: z.number(),
+    action: ExerciseActionSchema,
   }),
   z.object({
     type: z.literal("sendFeedback"),
@@ -667,15 +688,23 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     // the scheme, which this does not.
     url: z.url(),
   }),
+  // Stops the running action `key`, if it can be stopped.
+  z.object({
+    type: z.literal("cancelAction"),
+    key: z.string(),
+  }),
   // an uncaught webview error, for the extension log
   z.object({
     type: z.literal("webviewError"),
     message: z.string(),
     stack: z.string().optional(),
   }),
+  // With `sourcePanel` and `actionId`, settled like `courseAction`; from other screens, untracked.
   z.object({
     type: z.literal("runCommand"),
     command: RunnableCommandSchema,
+    sourcePanel: targetPanelSchema("CourseDetails", "ExerciseSubmission").optional(),
+    actionId: z.number().optional(),
   }),
 ])
 

@@ -1,10 +1,22 @@
 <script lang="ts">
+  import { onMount } from "svelte"
+
+  import { announce } from "../utilities/a11y.svelte"
+
   interface Props {
     /** What is being waited for, e.g. "Loading courses". */
     label: string
+    /** Whether `label` is announced when the spinner appears; off where something else says it. */
+    isAnnounced?: boolean
   }
 
-  let { label }: Props = $props()
+  let { label, isAnnounced = true }: Props = $props()
+
+  onMount(() => {
+    if (isAnnounced) {
+      announce(label)
+    }
+  })
 </script>
 
 <!--

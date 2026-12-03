@@ -6,6 +6,8 @@
   // Entry and ignore patterns that stopped matching anything are how this config
   // rots into a rubber stamp, so they fail it.
   "treatConfigHintsAsErrors": true,
+  // The Windows Python launcher, which playwright/warmUpPython.ts runs as tmc-langs does.
+  "ignoreBinaries": ["py"],
   "ignoreIssues": {
     // Each data_vN module states one storage version's complete shape, members
     // no current code reads included; VS Code storage can still hold them.

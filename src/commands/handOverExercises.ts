@@ -1,6 +1,7 @@
 import * as fs from "fs-extra"
 import * as vscode from "vscode"
 
+import { ActionKeys } from "../../shared/lib"
 import {
   bringBackMovedExercises,
   findAccountSwitch,
@@ -9,7 +10,8 @@ import {
 } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import type { NotificationButton } from "../api/dialog"
-import { withOperation } from "../api/withOperation"
+import type { ReportedActionSpec } from "../ui/actionRegistry"
+import { runAction } from "../ui/actionRegistry"
 import { submissionViews } from "../ui/submissionViews"
 import { isGoneFromReachableParent, Logger, SerialQueue } from "../utilities"
 
@@ -103,31 +105,51 @@ async function offerToMoveAside(
     return false
   }
   const previousOwners = accountHandover.exercisesAccountIds
-  const moved = await withOperation(
+  const moved = await runAction(
     dialog,
-    { failure: "Failed to move the exercises aside." },
-    () => moveExercisesAside(actionContext),
+    handOverAction(
+      "Moving the other account's exercises aside",
+      "Failed to move the exercises aside.",
+    ),
+    async () => {
+      const folder = await moveExercisesAside(actionContext)
+      if (folder.err) {
+        return folder
+      }
+      // Their courses and progress are theirs too, and must not show to whoever logged in now.
+      const courses = await actionContext.startup.userData.takeAllCourses()
+      if (courses.err) {
+        Logger.warn("Could not set the other account's courses aside", courses.val)
+      }
+      await accountHandover.recordMovedAside({
+        folder: folder.val,
+        accountIds: previousOwners,
+        courses: courses.ok ? courses.val : undefined,
+      })
+      await accountHandover.setExercisesAccountIds([accountId])
+      return folder
+    },
   )
   if (moved.err) {
     return false
   }
-  // Their courses and progress are theirs too, and must not show to whoever logged in now.
-  const courses = await actionContext.startup.userData.takeAllCourses()
-  if (courses.err) {
-    Logger.warn("Could not set the other account's courses aside", courses.val)
-  }
-  await accountHandover.recordMovedAside({
-    folder: moved.val,
-    accountIds: previousOwners,
-    courses: courses.ok ? courses.val : undefined,
-  })
-  await accountHandover.setExercisesAccountIds([accountId])
   void dialog.notification(
     `Moved the other account's exercises to ${moved.val}. They come back when that account ` +
       "logs in here again.",
     openFolderButton(moved.val),
   )
   return true
+}
+
+/** Moving the exercises folder from one account to another, which nothing else may run beside. */
+function handOverAction(label: string, failure: string): ReportedActionSpec {
+  return {
+    key: ActionKeys.global("handOver"),
+    label,
+    feedback: { kind: "notification" },
+    whenRunning: "join",
+    failure: { failure },
+  }
 }
 
 /** Moves back the newest of `accountId`'s exercises that were moved aside, if any remain. */
@@ -152,9 +174,9 @@ async function bringBackOwnExercises(
   if (!newest) {
     return
   }
-  const brought = await withOperation(
+  const brought = await runAction(
     dialog,
-    { failure: "Failed to bring back your exercises." },
+    handOverAction("Bringing back your exercises", "Failed to bring back your exercises."),
     () => bringBackMovedExercises(actionContext, newest.folder),
   )
   if (brought.err) {

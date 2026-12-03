@@ -4,6 +4,8 @@ import * as path from "path"
 
 import * as fs from "fs-extra"
 import * as tmp from "tmp"
+import { vi } from "vitest"
+import * as vscode from "vscode"
 
 import type Dialog from "../../api/dialog"
 import { CliVerificationError, InitializationError } from "../../errors"
@@ -517,6 +519,13 @@ suite("ensureLangsUpdated end-to-end", function () {
       res.end(cli)
     })
     const [dialog] = createDialogMock()
+    const reported: (string | undefined)[] = []
+    vi.mocked(dialog.progressNotification).mockImplementation((_message, task) =>
+      task(
+        { report: ({ message }) => void reported.push(message) },
+        new vscode.CancellationTokenSource().token,
+      ),
+    )
     const folder = path.join(tmpDir.name, "cli")
 
     const result = await ensureLangsUpdated(folder, dialog, {
@@ -526,6 +535,49 @@ suite("ensureLangsUpdated end-to-end", function () {
 
     expect(result.ok).toBe(true)
     expect(cliAttempts).toBe(2)
+    expect(reported).toContainEqual(expect.stringMatching(/retrying \(1\/\d\)…$/))
+  })
+
+  test("fetches the checksum within the download's progress, retrying it too", async function () {
+    const cli = Buffer.from("served")
+    let shaAttempts = 0
+    let isProgressShown = false
+    let shaAttemptsWhileShown = 0
+    server = await startServer((req, res) => {
+      if ((req.url ?? "").endsWith(".sha256")) {
+        shaAttempts++
+        shaAttemptsWhileShown += isProgressShown ? 1 : 0
+        if (shaAttempts === 1) {
+          res.writeHead(503)
+          res.end("try again")
+          return
+        }
+        const body = `${sha256(cli)}  ${executable}`
+        res.writeHead(200, { "content-length": String(Buffer.byteLength(body)) })
+        res.end(body)
+        return
+      }
+      res.writeHead(200, { "content-length": String(cli.length) })
+      res.end(cli)
+    })
+    const [dialog] = createDialogMock()
+    vi.mocked(dialog.progressNotification).mockImplementation(async (_message, task) => {
+      isProgressShown = true
+      try {
+        return await task({ report: () => {} }, new vscode.CancellationTokenSource().token)
+      } finally {
+        isProgressShown = false
+      }
+    })
+
+    const result = await ensureLangsUpdated(path.join(tmpDir.name, "cli"), dialog, {
+      downloadUrl: serverUrl(server),
+      version,
+    })
+
+    expect(result.ok).toBe(true)
+    expect(shaAttempts).toBe(2)
+    expect(shaAttemptsWhileShown).toBe(2)
   })
 
   test("a cancelled download is not retried", async function () {

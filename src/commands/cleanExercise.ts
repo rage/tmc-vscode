@@ -3,10 +3,12 @@ import type * as vscode from "vscode"
 import { cleanExercise as cleanExerciseAction } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { failure } from "../api/withOperation"
+import { exerciseOperation } from "../ui/actionRegistry"
 import { runForExercise } from "./runForExercise"
 
 /**
- * Removes language specific meta files from exercise directory.
+ * Removes language specific meta files from exercise directory. Refused while another operation
+ * runs on the exercise: cleaning runs its build tool over the same files.
  */
 export async function cleanExercise(
   actionContext: ReadyActionContext,
@@ -24,6 +26,15 @@ export async function cleanExercise(
       actionContext.dialog.statusMessage(`Cleaned ${exercise.exerciseSlug}.`)
       return result
     },
-    { trustedCommand: "tmc.cleanExercise" },
+    {
+      trustedCommand: "tmc.cleanExercise",
+      action: (exercise) =>
+        exerciseOperation(
+          exercise.id,
+          "cleaning",
+          `Deleting the generated files of ${exercise.exerciseSlug}`,
+          { kind: "notification" },
+        ),
+    },
   )
 }

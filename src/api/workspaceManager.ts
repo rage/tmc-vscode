@@ -80,24 +80,32 @@ export interface CourseWorkspaceKey {
 const FOLDER_CHANGE_TIMEOUT_MS = 5_000
 
 /**
- * Runs `update`, an `updateWorkspaceFolders` call, and waits for the folder change event, which
- * VS Code fires only once it has saved the new folder list into the workspace file.
+ * Runs `update`, an `updateWorkspaceFolders` call. Unless VS Code refused it, returns the wait
+ * for the folder change event, which VS Code fires only once it has saved the new folder list
+ * into the workspace file.
  */
-async function updateWorkspaceFoldersAndWait(
+function startWorkspaceFoldersUpdate(
   update: () => boolean,
-): Promise<"changed" | "refused" | "timedOut"> {
+): "refused" | Promise<"changed" | "timedOut"> {
   let listener: vscode.Disposable | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const changed = new Promise<"changed" | "timedOut">((resolve) => {
     listener = vscode.workspace.onDidChangeWorkspaceFolders(() => resolve("changed"))
     timer = setTimeout(() => resolve("timedOut"), FOLDER_CHANGE_TIMEOUT_MS)
   })
-  try {
-    return update() ? await changed : "refused"
-  } finally {
+  const stopWaiting = (): void => {
     listener?.dispose()
     clearTimeout(timer)
   }
+  let isAccepted = false
+  try {
+    isAccepted = update()
+  } finally {
+    if (!isAccepted) {
+      stopWaiting()
+    }
+  }
+  return isAccepted ? changed.finally(stopWaiting) : "refused"
 }
 
 /**
@@ -192,6 +200,9 @@ export default class WorkspaceManager implements vscode.Disposable {
   // file's folder list unsaved, and addWorkspaceRecommendation's raw rewrite would lose a change
   // interleaved with it.
   private readonly _workspaceFileWrites = new SerialQueue()
+  // Settles once VS Code has reported every folder change asked for so far. Its change event sets
+  // the status of each exercise it adds or removes, so an open or close must not run before it.
+  private _foldersReported: Promise<void> = Promise.resolve()
 
   /** Fires after the known exercises, or whether one is open or closed, change. */
   public readonly onDidChangeExercises = this._exercisesChanged.event
@@ -684,6 +695,20 @@ export default class WorkspaceManager implements vscode.Disposable {
   }
 
   /**
+   * Whether `folder` may have a `.vscode/settings.json`, the one file its own settings come from:
+   * `false` only when the file is known to be missing.
+   */
+  public async mayHaveFolderSettings(folder: vscode.Uri): Promise<boolean> {
+    try {
+      await fs.access(path.join(folder.fsPath, ".vscode", "settings.json"))
+      return true
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      return code !== "ENOENT" && code !== "ENOTDIR"
+    }
+  }
+
+  /**
    * Writes `value` into a workspace folder's own `.vscode/settings.json` as is, like
    * {@link replaceWorkspaceSetting} does into the workspace file; VS Code creates the file if
    * it is missing.
@@ -794,9 +819,26 @@ export default class WorkspaceManager implements vscode.Disposable {
     )
   }
 
-  /** Puts `.tmc` first in the open course workspace, then its open exercises alphanumerically. */
+  /**
+   * Puts `.tmc` first in the open course workspace, then its open exercises alphanumerically.
+   *
+   * Settles once VS Code accepts or refuses the new folders, not when it has saved them;
+   * later workspace file writes still wait for the save.
+   */
   private _refreshActiveCourseWorkspace(): Promise<Result<void, Error>> {
-    return this._workspaceFileWrites.run(() => this._replaceWorkspaceFolders())
+    return new Promise((resolve, reject) => {
+      this._foldersReported = this._workspaceFileWrites.run(async () => {
+        try {
+          const replaced = this._replaceWorkspaceFolders()
+          resolve(replaced.err ? replaced : Ok.EMPTY)
+          if (replaced.ok) {
+            await replaced.val
+          }
+        } catch (e) {
+          reject(e)
+        }
+      })
+    })
   }
 
   /** The folders of the course's open exercises, in the order its workspace lists them. */
@@ -810,12 +852,13 @@ export default class WorkspaceManager implements vscode.Disposable {
       .map((x) => x.uri)
   }
 
-  private async _replaceWorkspaceFolders(): Promise<Result<void, Error>> {
+  /** @returns Once VS Code accepted the new folders, the wait for it to save them. */
+  private _replaceWorkspaceFolders(): Result<Promise<void>, Error> {
     const activeCourseWorkspace = this._activeCourseWorkspace
     const workspaceFolders = vscode.workspace.workspaceFolders
     if (!activeCourseWorkspace || !workspaceFolders) {
       Logger.debug("No course workspace to refresh the folders of.")
-      return Ok.EMPTY
+      return Ok(Promise.resolve())
     }
 
     const rootFolder = this._resources.workspaceRootFolder
@@ -830,7 +873,7 @@ export default class WorkspaceManager implements vscode.Disposable {
       )
     ) {
       Logger.debug("Workspace refresh was a no-op.")
-      return Ok.EMPTY
+      return Ok(Promise.resolve())
     }
 
     Logger.info("Refreshing workspace structure in the current workspace")
@@ -840,26 +883,28 @@ export default class WorkspaceManager implements vscode.Disposable {
 
     const deleteCount = workspaceFolders.length
     Logger.debug(`Replacing ${deleteCount} workspace folders with ${correctStructure.length}`)
-    const outcome = await updateWorkspaceFoldersAndWait(() =>
+    const saved = startWorkspaceFoldersUpdate(() =>
       vscode.workspace.updateWorkspaceFolders(0, deleteCount, ...correctStructure),
     )
-    if (outcome === "refused") {
+    if (saved === "refused") {
       Logger.error("Replace operation failed.")
       Logger.debug("Failed with folders:", ...correctStructure)
       return Err(new Error("Failed to refresh active workspace."))
     }
-    if (outcome === "timedOut") {
-      Logger.warn("VS Code did not confirm the workspace folder change in time.")
-    }
-    return Ok.EMPTY
+    return Ok(
+      saved.then((outcome) => {
+        if (outcome === "timedOut") {
+          Logger.warn("VS Code did not confirm the workspace folder change in time.")
+        }
+      }),
+    )
   }
 
   /**
    * The one place a course's exercises change between open and closed.
    *
-   * Records the resulting closed set first and gives up on a failed write, so the
-   * student never sees exercises open or close in a way the next
-   * {@link setExercises} silently reverts.
+   * Records the resulting closed set first, and gives up if that write fails, so the next
+   * {@link setExercises} cannot silently revert the change.
    *
    * @returns the exercises the request named — matched, not changed: one already
    * in the requested state is included.
@@ -877,6 +922,7 @@ export default class WorkspaceManager implements vscode.Disposable {
       this._exercises.filter((x) => x.backend === backend && x.courseSlug === courseSlug)
 
     return this._closedRecordWrite(backend, courseSlug, async () => {
+      await this._foldersReported
       if (!this._isClosedStateKnown) {
         return Err(
           new Error("Which exercises are closed could not be read. Refresh the courses and retry."),
@@ -886,14 +932,15 @@ export default class WorkspaceManager implements vscode.Disposable {
         .filter((x) => (isRequested(x) ? !open : x.status === ExerciseStatus.Closed))
         .map((x) => x.exerciseSlug)
 
-      const persisted = await this._persistClosedExercises(backend, courseSlug, closedAfterwards)
-      if (persisted.err) {
-        return persisted
+      const key = WorkspaceManager._courseKey(backend, courseSlug)
+      const fingerprint = WorkspaceManager._closedFingerprint(closedAfterwards)
+      if (this._recordedClosedExercises.get(key) !== fingerprint) {
+        const persisted = await this._persistClosedExercises(backend, courseSlug, closedAfterwards)
+        if (persisted.err) {
+          return persisted
+        }
+        this._recordedClosedExercises.set(key, fingerprint)
       }
-      this._recordedClosedExercises.set(
-        WorkspaceManager._courseKey(backend, courseSlug),
-        WorkspaceManager._closedFingerprint(closedAfterwards),
-      )
 
       // `setExercises` may have replaced the exercises while the write was in flight.
       const matched = courseExercises().filter((x) => isRequested(x))

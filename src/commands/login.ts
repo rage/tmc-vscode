@@ -118,7 +118,8 @@ export async function login(
       { isVisibleOnly: true },
     ).catch((e) => Logger.warn("Could not show the next walkthrough step", e))
   }
-  void refreshEverything(actionContext, { silent: true }).catch((e) =>
+  // A refresh already running may have started before the login, for the old session.
+  void refreshEverything(actionContext, { silent: true, isQueuedWhenBusy: true }).catch((e) =>
     Logger.error("Refresh after login failed", e),
   )
   return "loggedIn"

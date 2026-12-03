@@ -3,7 +3,7 @@ import * as path from "path"
 
 import type * as vscode from "vscode"
 
-import { SerializedMemento } from "../../storage/serializedMemento"
+import { SerializedMemento, WRITE_STAMP_KEY } from "../../storage/serializedMemento"
 
 interface PendingWrite {
   key: string
@@ -26,6 +26,11 @@ function createControlledMemento(): {
     get: <T>(key: string, defaultValue?: T): T | undefined =>
       (stored.has(key) ? stored.get(key) : defaultValue) as T | undefined,
     update: (key: string, value: unknown): Promise<void> => {
+      // Lands with the update made in the same tick, as in VS Code.
+      if (key === WRITE_STAMP_KEY) {
+        stored.set(key, value)
+        return Promise.resolve()
+      }
       inFlight++
       maxInFlight = Math.max(maxInFlight, inFlight)
       return new Promise<void>((resolve, reject) => {
@@ -163,7 +168,84 @@ suite("SerializedMemento", function () {
     await Promise.all(Array.from({ length: 50 }, (_, i) => unserialized.update(`key-${i}`, i)))
     expect(unserialized.keys().length).toBeLessThan(50)
   })
+
+  test("reads its own latest writes while VS Code echoes an older one back", async function () {
+    const vsCode = createEchoingMemento()
+    const serialized = new SerializedMemento(vsCode.memento)
+
+    await serialized.update("a", { value: 1 })
+    const echo = vsCode.snapshot()
+    await serialized.update("a", { value: 2 })
+    await serialized.update("b", "added")
+    await serialized.update("deleted", "kept")
+    const deletedEcho = vsCode.snapshot()
+    await serialized.update("deleted", undefined)
+
+    vsCode.restore(echo)
+    expect(serialized.get("a")).toEqual({ value: 2 })
+    expect(serialized.get("b")).toBe("added")
+    expect([...serialized.keys()].toSorted()).toEqual(["a", "b"])
+    vsCode.restore(deletedEcho)
+    expect(serialized.get("deleted")).toBeUndefined()
+    expect([...serialized.keys()].toSorted()).toEqual(["a", "b"])
+  })
+
+  test("stores again what an echo reverted with its next write", async function () {
+    const vsCode = createEchoingMemento()
+    const serialized = new SerializedMemento(vsCode.memento)
+
+    await serialized.update("a", 1)
+    const echo = vsCode.snapshot()
+    await serialized.update("a", 2)
+    await serialized.update("b", 2)
+    vsCode.restore(echo)
+    await serialized.update("c", 3)
+
+    expect(vsCode.memento.get("a")).toBe(2)
+    expect(vsCode.memento.get("b")).toBe(2)
+    expect(vsCode.memento.get("c")).toBe(3)
+  })
+
+  test("reads what another window wrote since", async function () {
+    const vsCode = createEchoingMemento()
+    const serialized = new SerializedMemento(vsCode.memento)
+
+    await serialized.update("a", 1)
+    await serialized.update("a", 2)
+    const otherWindow = new SerializedMemento(vsCode.memento)
+    await otherWindow.update("a", "other")
+
+    expect(serialized.get("a")).toBe("other")
+    expect(serialized.keys()).toEqual(["a"])
+  })
 })
+
+/** Applies updates at once, as VS Code does, with a snapshot of the stored values to echo back. */
+function createEchoingMemento(): {
+  memento: vscode.Memento
+  snapshot: () => Map<string, unknown>
+  restore: (snapshot: Map<string, unknown>) => void
+} {
+  let stored = new Map<string, unknown>()
+  return {
+    memento: {
+      keys: () => [...stored.keys()],
+      get: <T>(key: string): T | undefined => stored.get(key) as T | undefined,
+      update: (key: string, value: unknown): Promise<void> => {
+        if (value === undefined) {
+          stored.delete(key)
+        } else {
+          stored.set(key, structuredClone(value))
+        }
+        return Promise.resolve()
+      },
+    },
+    snapshot: () => structuredClone(stored),
+    restore: (snapshot) => {
+      stored = structuredClone(snapshot)
+    },
+  }
+}
 
 /** Drops any update that starts while another is in flight, as VS Code can. */
 function createLossyMemento(): vscode.Memento {

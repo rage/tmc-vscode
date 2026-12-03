@@ -4,8 +4,10 @@ import Langs from "../../api/langs"
 import { CLI_PROCESS_TIMEOUT, TEST_PROCESS_TIMEOUT } from "../../config/constants"
 import {
   CliCrashedError,
+  ConnectionTimeoutError,
   EmptyLangsResponseError,
   LangsResponseSchemaError,
+  presentationFor,
   SpawnError,
   TimeoutError,
 } from "../../errors"
@@ -688,7 +690,7 @@ suite("Langs CLI process cancellation", function () {
     }
   })
 
-  test("a process that outlives its timeout is killed and reported as a timeout", async function () {
+  test("a backend command that outlives its timeout is killed and reported as the server's", async function () {
     vi.useFakeTimers()
     try {
       const langs = newLangs()
@@ -697,7 +699,10 @@ suite("Langs CLI process cancellation", function () {
       vi.advanceTimersByTime(5000)
 
       const result = await pending
-      expect(result.val).toBeInstanceOf(TimeoutError)
+      expect(result.val).toBeInstanceOf(ConnectionTimeoutError)
+      expect(presentationFor(result.val as Error).message).toMatch(
+        /^The server did not answer in time/,
+      )
       expect((result.val as Error).message).toBe(
         "The TestMyCode tools did not finish within 5 s and were stopped.",
       )

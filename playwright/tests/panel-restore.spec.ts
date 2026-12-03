@@ -6,8 +6,8 @@ import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 
-// Panels do not retain a hidden webview, so every reveal and every window reload renders the
-// panel afresh from what the extension host holds.
+// The main panel keeps its document while hidden; a window reload renders it afresh from what the
+// extension host holds.
 vsCodeTest(
   "Course Details comes back after being hidden and after a window reload",
   async ({ page, webview }) => {
@@ -23,9 +23,10 @@ vsCodeTest(
       await expect(courseHeading).toBeVisible()
     })
 
-    await vsCodeTest.step("hide it behind another editor, which unloads it", async () => {
+    await vsCodeTest.step("hide it behind another editor, which keeps it loaded", async () => {
       await coursesView.runPaletteCommand("File: New Untitled Text File")
-      await expect(tmcWebviews).toHaveCount(0)
+      await expect(courseTab).not.toHaveAttribute("aria-selected", "true")
+      await expect(tmcWebviews).toHaveCount(1)
     })
 
     await vsCodeTest.step("show it again", async () => {

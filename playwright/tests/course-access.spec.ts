@@ -137,7 +137,7 @@ vsCodeTest(
         .getByRole("button", { name: "Remove Course", exact: true })
         .click()
 
-      await expect(courseHome.heading(COURSE_TITLE)).toBeHidden()
+      await courseHome.expectClosed(COURSE_TITLE)
       await expect(coursesView.row(COURSE_TITLE)).toHaveCount(0)
     })
   },

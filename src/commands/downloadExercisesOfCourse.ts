@@ -38,7 +38,7 @@ export async function downloadExercisesOfCourse(
   const onDisk = onDiskByCourse(workspaceManager.getExercises())(course.val)
   const ids = exercisesToDownload(course.val, onDisk, new Date(), scope)
   if (ids.length === 0) {
-    dialog.statusMessage(`Every exercise of ${title} is already downloaded.`)
+    void dialog.notification(`Every exercise of ${title} is already downloaded.`)
     return
   }
   const downloaded = await withOperation(

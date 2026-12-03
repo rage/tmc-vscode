@@ -11,19 +11,22 @@ import type {
 } from "../../../shared/lib"
 import {
   assertUnreachable,
+  courseHomeActionKey,
   CourseIdentifier,
   LocalCourseData,
   makeMoocKind,
 } from "../../../shared/lib"
 import * as actions from "../../actions"
 import type { ReadyActionContext } from "../../actions/types"
-import { installLanguageExtension, languageExtensionById } from "../../api/languageExtensions"
+import { languageExtensionById } from "../../api/languageExtensions"
 import type { FailureSink } from "../../api/withOperation"
 import { reportFailureIn, withOperation } from "../../api/withOperation"
 import { MOOC_BACKEND_URL, TMC_BACKEND_URL } from "../../config/constants"
 import { isSessionLost } from "../../errors"
+import { runAction } from "../../ui/actionRegistry"
 import { buildCourseHomeView } from "../../ui/courseHome"
 import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
+import { installWithFeedback } from "../../ui/languageExtensionOffer"
 import { lastExerciseReached } from "../../ui/lastExerciseReached"
 import { recentPolicyChanges } from "../../ui/recentPolicyChanges"
 import { recentUpdates } from "../../ui/recentUpdates"
@@ -55,24 +58,31 @@ export const courseDetailsHandlers = {
         return Err(new Error("This panel no longer shows a course."))
       }
       const { courseId } = route
-      // Silent: the panel that asked shows the failure, remedies included.
-      const updateResult = await withOperation(
+      const updateResult = await runAction(
         actionContext.dialog,
-        { failure: "Failed to update course.", silent: true },
-        () => actions.updateCourse(actionContext, courseId),
+        {
+          ...actions.courseRefreshSpec(actionContext, courseId, {
+            kind: "screen",
+            screen: { kind: "courseHome", courseId },
+          }),
+          doneLabel: "Course refreshed",
+          // Silent: the panel that asked shows the failure, remedies included.
+          failure: { failure: "Failed to update course.", silent: true },
+        },
+        () => actions.runCourseRefresh(actionContext, courseId),
       )
       // The panel that asked is on screen, so its notice is the whole announcement.
       if (updateResult.ok && updateResult.val.aiPolicyChange) {
         recentPolicyChanges.addChangeOf(updateResult.val.aiPolicyChange.course)
       }
-      // `updateCourse` does not rescan, and a course update can drop exercises still on disk.
-      const rescanResult = await actions.refreshLocalExercises(actionContext)
-      if (rescanResult.err) {
-        Logger.warn("Failed to rescan the local exercises", rescanResult.val)
-      }
       // A teacher's change to a downloaded exercise shows as an update only once checked for.
+      // Not awaited: the course home shows the check as a refresh while it runs, and its failure.
       if (updateResult.ok && updateResult.val.isUpdated) {
-        await vscode.commands.executeCommand("tmc.updateExercises", "silent", true)
+        vscode.commands
+          .executeCommand("tmc.updateExercises", "silent", true, courseId)
+          .then(undefined, (e) =>
+            Logger.error("Checking for exercise updates after a refresh failed", e),
+          )
       }
       if (updateResult.err) {
         actionContext.dialog.noteSessionLost(updateResult.val)
@@ -130,21 +140,20 @@ export const courseDetailsHandlers = {
   },
   installLanguageExtension: {
     requiresReady: true,
-    async handle(message): Promise<void> {
+    async handle(message, { host, actionContext }): Promise<void> {
       // The id comes from the webview, so it may only name an extension the course home offers.
       const extension = languageExtensionById(message.extensionId)
-      if (!extension) {
+      const route = shownCourseDetails(host, message.sourcePanel.id)
+      if (!extension || !route) {
         Logger.warn("Ignoring an install of an extension the course home does not offer")
         return
       }
-      await installLanguageExtension(extension)
-    },
-  },
-  openCourseWorkspace: {
-    requiresReady: true,
-    async handle(message): Promise<void> {
-      // Opening a workspace may ask first, which is the command layer's to do.
-      await vscode.commands.executeCommand("tmc.openCourseWorkspace", message.courseId)
+      await installWithFeedback(
+        actionContext.dialog,
+        extension,
+        { kind: "screen", screen: { kind: "courseHome", courseId: route.courseId } },
+        screenFailureSink(host, route),
+      )
     },
   },
 } satisfies Partial<HandlerMap>
@@ -177,9 +186,15 @@ async function runCourseAction(
       return
     }
     case "dismissNewExercises":
-      await withOperation(
+      await runAction(
         dialog,
-        { failure: "Failed to dismiss the new exercises.", shownIn },
+        {
+          key: courseHomeActionKey(courseId, action),
+          label: "Dismissing the new exercises",
+          feedback: { kind: "screen", screen: { kind: "courseHome", courseId } },
+          whenRunning: "join",
+          failure: { failure: "Failed to dismiss the new exercises.", shownIn },
+        },
         () => actionContext.startup.userData.clearFromNewExercises(courseId),
       )
       return
@@ -218,6 +233,10 @@ async function runCourseAction(
     case "closeCompletedExercises":
       await closeCompletedExercises(actionContext, courseId)
       return
+    case "openCourseWorkspace":
+      // Opening a workspace may ask first, which is the command layer's to do.
+      await vscode.commands.executeCommand("tmc.openCourseWorkspace", courseId)
+      return
     case "switchCourseWorkspace":
       await vscode.commands.executeCommand("tmc.switchWorkspace")
       return
@@ -243,9 +262,16 @@ async function runCourseAction(
         await vscode.commands.executeCommand("tmc.courseDetails", successorId)
         return
       }
-      const added = await withOperation(
+      // A course home reloaded meanwhile can ask again; that joins this one.
+      const added = await runAction(
         dialog,
-        { failure: "Failed to add the new version of the course.", shownIn },
+        {
+          key: courseHomeActionKey(courseId, action),
+          label: "Adding the new version of the course",
+          feedback: { kind: "screen", screen: { kind: "courseHome", courseId } },
+          whenRunning: "join",
+          failure: { failure: "Failed to add the new version of the course.", shownIn },
+        },
         () => actions.addNewCourse(actionContext, "", successorId),
       )
       if (added.ok) {
@@ -281,10 +307,15 @@ async function runExerciseAction(
   const { workspaceManager } = actionContext.startup
   switch (action) {
     case "open": {
+      // Before the folder joins the workspace, which can keep VS Code busy for seconds.
+      const onDisk = workspaceManager.getExercise(exerciseId)
+      if (onDisk) {
+        await showExerciseSourceFile(actionContext, onDisk)
+      }
       await openCourseExercises(actionContext, courseId, [exerciseId], PROGRESS_PLACE, shownIn)
-      const exercise = workspaceManager.getExercise(exerciseId)
-      if (exercise) {
-        await showExerciseSourceFile(actionContext, exercise)
+      const downloaded = !onDisk && workspaceManager.getExercise(exerciseId)
+      if (downloaded) {
+        await showExerciseSourceFile(actionContext, downloaded)
       }
       return
     }

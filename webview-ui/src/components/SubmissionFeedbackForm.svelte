@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FeedbackAnswer, FeedbackQuestion, WebviewError } from "../../../shared/lib"
+  import { focusWhen } from "../utilities/a11y.svelte"
   import { uiState } from "../utilities/uiState.svelte"
   import Button from "./Button.svelte"
   import ErrorNotice from "./ErrorNotice.svelte"
@@ -21,6 +22,8 @@
   const formId = $props.id()
   // Keyed by question id; a draft the student would lose to a hidden panel otherwise.
   const answers = uiState<Record<string, string>>("feedbackAnswers", {})
+  // The thanks take the focus from the Send button they replace, if it was pressed here.
+  let isSentHere = false
 
   function setAnswer(questionId: number, answer: string): void {
     answers.current = { ...answers.current, [questionId]: answer }
@@ -44,7 +47,15 @@
 
 <Section title="Give feedback">
   {#if status === "sent"}
-    <p>Thank you for your feedback.</p>
+    <p
+      tabindex="-1"
+      {@attach focusWhen(
+        () => isSentHere,
+        () => (isSentHere = false),
+      )}
+    >
+      Thank you for your feedback.
+    </p>
   {:else}
     {#each questions as question (question.id)}
       {@const questionId = `${formId}-question-${question.id}`}
@@ -86,8 +97,12 @@
     <div class="actions">
       <Button
         secondary
-        disabled={answered.length === 0 || status === "sending"}
-        onclick={() => onsend(answered)}
+        disabled={answered.length === 0}
+        pending={status === "sending"}
+        onclick={() => {
+          isSentHere = true
+          onsend(answered)
+        }}
       >
         {status === "sending" ? "Sending feedback…" : "Send feedback"}
       </Button>

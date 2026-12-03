@@ -3,6 +3,7 @@ import { findKeptCopy } from "../actions/keptCopies"
 import type { ReadyActionContext } from "../actions/types"
 import type { KeptCopy } from "../api/keptCopies"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import type { ActionRun } from "../ui/actionRegistry"
 
 interface DestructiveActionPrompt {
   /** The question, naming the exercise, e.g. "Reset part01-01?". */
@@ -21,6 +22,8 @@ interface DestructiveActionPrompt {
  * as a submission on tmc, as an ungraded backup on courses.mooc.fi. A state that already has a
  * copy, on the backend or as the template, is not offered for keeping again.
  *
+ * @param run The action that asks, shown as running while the student files are checked through
+ * the CLI before the modal can open, and out of the way while the modal waits.
  * @returns Whether to keep the state first, or `undefined` when the user cancelled — the caller
  * must then do nothing at all.
  */
@@ -28,16 +31,26 @@ export async function confirmSubmitBeforeDestructiveAction(
   actionContext: ReadyActionContext,
   exercise: Pick<WorkspaceExercise, "id" | "uri">,
   prompt: DestructiveActionPrompt,
+  run: ActionRun,
 ): Promise<boolean | undefined> {
-  const { message, replacement, verb, backend } = prompt
+  const { message, replacement, verb } = prompt
   const kept = await findKeptCopy(actionContext, exercise)
   if (kept) {
-    const confirmed = await actionContext.dialog.confirm(message, {
-      confirmLabel: verb,
-      detail: `Your current code, ${keptDescription(kept)}, will be replaced by ${replacement}.`,
-    })
+    const confirmed = await run.ask(
+      actionContext.dialog.confirm(message, {
+        confirmLabel: verb,
+        detail: `Your current code, ${keptDescription(kept)}, will be replaced by ${replacement}.`,
+      }),
+    )
     return confirmed ? false : undefined
   }
+  return run.ask(choose(actionContext, prompt))
+}
+
+function choose(
+  actionContext: ReadyActionContext,
+  { message, replacement, verb, backend }: DestructiveActionPrompt,
+): Promise<boolean | undefined> {
   if (backend === "mooc") {
     return actionContext.dialog.choose(
       message,

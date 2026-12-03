@@ -6,6 +6,10 @@
     /** A codicon name; shown only when every action in the bar has one. */
     icon?: string | undefined
     disabled?: boolean | undefined
+    /** Sent and not yet done: disabled, with a spinner in place of its icon. */
+    pending?: boolean | undefined
+    /** Tells the button apart across label changes, so it keeps focus; the label by default. */
+    key?: string | undefined
   }
 </script>
 
@@ -35,16 +39,18 @@
       <Button
         icon={hasIcons ? primary.icon : undefined}
         disabled={primary.disabled}
+        pending={primary.pending}
         onclick={primary.onclick}
       >
         {primary.label}
       </Button>
     {/if}
-    {#each secondary as action (action.label)}
+    {#each secondary as action (action.key ?? action.label)}
       <Button
         secondary
         icon={hasIcons ? action.icon : undefined}
         disabled={action.disabled}
+        pending={action.pending}
         onclick={action.onclick}
       >
         {action.label}

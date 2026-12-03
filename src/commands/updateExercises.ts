@@ -1,6 +1,7 @@
 import { Ok } from "ts-results"
 
 import {
+  ActionKeys,
   backendName,
   CourseIdentifier,
   ExerciseIdentifier,
@@ -10,9 +11,9 @@ import {
 import { checkForExerciseUpdates, downloadExerciseUpdates } from "../actions"
 import { describeExercises, exerciseName } from "../actions/exerciseNames"
 import type { ReadyActionContext } from "../actions/types"
-import { withOperation } from "../api/withOperation"
+import { reportFailureIn, withOperation } from "../api/withOperation"
 import { CertificateError, ConnectionError, isSessionLost, ProxyError } from "../errors"
-import { backgroundJobs } from "../ui/backgroundJobs"
+import { runAction } from "../ui/actionRegistry"
 import { recentUpdates } from "../ui/recentUpdates"
 import { shownCourseHome } from "../ui/shownCourseHome"
 import { updateablesRegistry } from "../ui/updateablesRegistry"
@@ -30,27 +31,43 @@ import { showCourseHomeButton } from "./showCourseHome"
  *
  * @param isRequested The user asked for the run although its mode is not `"loud"`, as a course
  * home's Refresh does, whose screen shows what the run finds: the cached answer is skipped too.
+ * @param courseHome The course whose home asked for the run, which shows it and its failure.
  */
 export async function updateExercises(
   actionContext: ReadyActionContext,
   mode?: "silent" | "promptless" | "loud",
   isRequested = mode === "loud" || mode === undefined,
+  courseHome?: CourseIdentifier,
 ): Promise<void> {
   const { dialog, settings } = actionContext
   const { userData } = actionContext.startup
   const silent = mode === "silent" || mode === "promptless"
+  // Only the palette leaves `mode` out; a refresh pass shows its own progress.
+  const isCommand = mode === undefined
   Logger.info("Checking for exercise updates")
 
-  const updateablesResult = await withOperation(
+  const shownIn = courseHome && shownCourseHome.failureSink(courseHome)
+  const updateablesResult = await runAction(
     dialog,
-    { failure: "Failed to check for exercise updates.", silent },
-    async () =>
-      Ok(
-        await backgroundJobs.run(
-          { label: "Checking for updates", screen: { kind: "coursesView" } },
-          () => checkForExerciseUpdates(actionContext, { forceRefresh: isRequested }),
-        ),
-      ),
+    {
+      // A check the student asked for waits for a background one, whose answer may be cached.
+      key: ActionKeys.global(isRequested ? "updateCheck" : "backgroundUpdateCheck"),
+      label: "Checking for exercise updates",
+      // A run the student asked for gets more than the spinner every background run gets.
+      feedback: courseHome
+        ? { kind: "screen", screen: { kind: "courseHome", courseId: courseHome } }
+        : isCommand || isRequested
+          ? { kind: "notification" }
+          : { kind: "background" },
+      screen: { kind: "coursesView" },
+      whenRunning: "join",
+      conflictsWith: (key) => key === ActionKeys.global("backgroundUpdateCheck"),
+      failure: shownIn
+        ? { failure: "Failed to check for exercise updates.", shownIn }
+        : { failure: "Failed to check for exercise updates.", silent },
+      retry: () => void updateExercises(actionContext, mode, isRequested, courseHome),
+    },
+    async () => Ok(await checkForExerciseUpdates(actionContext, { forceRefresh: isRequested })),
   )
   if (updateablesResult.err) {
     return
@@ -104,12 +121,16 @@ export async function updateExercises(
       error instanceof CertificateError ||
       error instanceof ProxyError,
   )
-  if (!silent && firstFailure) {
-    // One notification however many sites failed; the log has each one's error.
+  if ((!silent || shownIn) && firstFailure) {
+    // One report however many sites failed; the log has each one's error.
     for (const { backend, error } of failures.slice(1)) {
       Logger.error(`Failed to check ${backendName(backend)} for exercise updates.`, error)
     }
-    void dialog.reportError("Failed to check for exercise updates.", firstFailure.error)
+    if (shownIn) {
+      reportFailureIn(dialog, shownIn, "Failed to check for exercise updates.", firstFailure.error)
+    } else {
+      void dialog.reportError("Failed to check for exercise updates.", firstFailure.error)
+    }
   }
 
   const updateable = outdated.filter((x) => {
@@ -140,7 +161,9 @@ export async function updateExercises(
     const hasNewExercises = userData
       .getCourses()
       .some((course) => LocalCourseData.getNewExercises(course).length > 0)
-    if (!silent && failures.length === 0 && !hasNewExercises) {
+    if (isCommand && failures.length === 0 && !hasNewExercises) {
+      void dialog.notification(allClear(uncheckedCourses))
+    } else if (!silent && failures.length === 0 && !hasNewExercises) {
       dialog.statusMessage(allClear(uncheckedCourses))
     }
     return

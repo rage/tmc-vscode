@@ -10,6 +10,7 @@ import type { UserData } from "../../config/userdata"
 import { courseDetailsHandlers } from "../../panels/handlers/courseDetails"
 import type { PanelHost } from "../../panels/router"
 import { buildCourseHomeView } from "../../ui/courseHome"
+import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
 import { recentPolicyChanges } from "../../ui/recentPolicyChanges"
 import { recentUpdates } from "../../ui/recentUpdates"
 import { openCourseExercises } from "../../ui/treeview/treeCommands"
@@ -76,7 +77,7 @@ async function exerciseAction(
 ): Promise<PanelHost> {
   const shownHost = host(shown)
   await courseDetailsHandlers.courseExerciseAction.handle(
-    { type: "courseExerciseAction", sourcePanel: SOURCE, exerciseId, action },
+    { type: "courseExerciseAction", sourcePanel: SOURCE, actionId: 1, exerciseId, action },
     { host: shownHost, actionContext },
   )
   return shownHost
@@ -88,7 +89,7 @@ async function courseAction(
   shown: Panel = SHOWN,
 ): Promise<void> {
   await courseDetailsHandlers.courseAction.handle(
-    { type: "courseAction", sourcePanel: SOURCE, action },
+    { type: "courseAction", sourcePanel: SOURCE, actionId: 1, action },
     { host: host(shown), actionContext },
   )
 }
@@ -113,6 +114,17 @@ suite("the course home's exercise actions", function () {
       [idOfTmcExercise(1)],
       "coursesView",
       expect.objectContaining({ isVisible: expect.any(Function) }),
+    )
+  })
+
+  test("open shows an exercise on disk before its folder opens", async function () {
+    const actionContext = context()
+
+    await exerciseAction(actionContext, idOfTmcExercise(1), "open")
+
+    expect(showExerciseSourceFile).toHaveBeenCalledExactlyOnceWith(actionContext, ON_DISK)
+    expect(vi.mocked(showExerciseSourceFile).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(openCourseExercises).mock.invocationCallOrder[0] ?? 0,
     )
   })
 
@@ -192,12 +204,14 @@ suite("the course home's exercise actions", function () {
   })
 })
 
-const install = (extensionId: string): Promise<void> =>
-  courseDetailsHandlers.installLanguageExtension.handle({
-    type: "installLanguageExtension",
-    sourcePanel: SOURCE,
-    extensionId,
-  })
+async function install(extensionId: string): Promise<PanelHost> {
+  const shownHost = host()
+  await courseDetailsHandlers.installLanguageExtension.handle(
+    { type: "installLanguageExtension", sourcePanel: SOURCE, actionId: 1, extensionId },
+    { host: shownHost, actionContext: context() },
+  )
+  return shownHost
+}
 
 suite("the course home's course actions", function () {
   beforeEach(function () {
@@ -291,7 +305,7 @@ suite("the course home's course actions", function () {
     const shownHost = host()
 
     await courseDetailsHandlers.courseAction.handle(
-      { type: "courseAction", sourcePanel: SOURCE, action: "updateExercises" },
+      { type: "courseAction", sourcePanel: SOURCE, actionId: 7, action: "updateExercises" },
       { host: shownHost, actionContext },
     )
 
@@ -343,5 +357,32 @@ suite("the course home's course actions", function () {
     expect(executeCommand.mock.calls).toEqual([
       ["workbench.extensions.installExtension", "ms-python.python"],
     ])
+  })
+
+  test("an install that fails says so in the screen", async function () {
+    const executeCommand = vi
+      .spyOn(vscode.commands, "executeCommand")
+      .mockRejectedValue(new Error("offline"))
+    onTestFinished(() => executeCommand.mockRestore())
+
+    const shownHost = await install("ms-python.python")
+
+    expect(shownHost.post).toHaveBeenCalledExactlyOnceWith({
+      type: "operationFailed",
+      target: SOURCE,
+      failure: expect.objectContaining({
+        title: "Failed to install the Python extension.",
+        error: expect.objectContaining({ message: "Offline." }),
+      }),
+    })
+  })
+
+  test("Open Course Workspace opens the shown course's workspace", async function () {
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    onTestFinished(() => executeCommand.mockRestore())
+
+    await courseAction(context(), "openCourseWorkspace")
+
+    expect(executeCommand).toHaveBeenCalledExactlyOnceWith("tmc.openCourseWorkspace", COURSE)
   })
 })

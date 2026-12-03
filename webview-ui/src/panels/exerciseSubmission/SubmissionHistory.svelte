@@ -12,20 +12,25 @@
   import Spinner from "../../components/Spinner.svelte"
   import { announce, focusWhen } from "../../utilities/a11y.svelte"
   import { addMessageListener, createRequester } from "../../utilities/script"
+  import { uiState } from "../../utilities/uiState.svelte"
 
   interface Props {
     /** The host lists and restores the submissions of the exercise `sourcePanel` shows. */
     sourcePanel: TargetPanel<ExerciseSubmissionPanel>
     /** Why nothing can be restored now, as a sentence; restoring is offered when absent. */
     restoreRefusal?: string | undefined
+    /** Whether a listing is under way, for a refresh control outside this component. */
+    isLoading?: boolean
   }
 
   /** The body of the History section: an exercise's earlier submissions, to restore one. */
-  let { sourcePanel, restoreRefusal }: Props = $props()
+  let { sourcePanel, restoreRefusal, isLoading = $bindable(false) }: Props = $props()
 
   const request = createRequester()
 
-  let entries = $state.raw<SubmissionHistoryEntry[] | undefined>(undefined)
+  // Shown at once when the panel is shown again, while a fresh listing loads.
+  const lastListed = uiState<SubmissionHistoryEntry[] | null>("historyEntries", null)
+  let entries = $state.raw<SubmissionHistoryEntry[] | undefined>(lastListed.current ?? undefined)
   let loadError = $state<WebviewError | undefined>(undefined)
   // Asked for, and waiting on the host's confirmation modal; `restoringKey` once confirmed.
   let requestedKey = $state<string | undefined>(undefined)
@@ -45,7 +50,7 @@
     unrecognized: "Other",
   }
 
-  onMount(() => void load())
+  onMount(() => void load({ isQuiet: entries !== undefined }))
   // svelte-ignore state_referenced_locally -- the panel never changes: a new one remounts
   addMessageListener(sourcePanel as ExerciseSubmissionPanel, (message) => {
     if (message.type === "restoreConfirmed" && message.key === requestedKey) {
@@ -53,26 +58,35 @@
     }
   })
 
-  let isLoading = false
-
-  /** Lists the submissions again, e.g. for a refresh control outside this component. */
-  export async function load() {
+  /**
+   * Lists the submissions again, e.g. for a refresh control outside this component. The list
+   * shown stays until the new one replaces it.
+   *
+   * @param options.isQuiet Announces nothing, for a list shown again that only freshens.
+   */
+  export async function load({ isQuiet = false }: { isQuiet?: boolean } = {}) {
     if (isLoading) {
       return
     }
     isLoading = true
     loadError = undefined
-    entries = undefined
+    if (!isQuiet) {
+      announce("Loading submissions")
+    }
     const outcome = await request("requestSubmissionHistory", { sourcePanel })
     isLoading = false
     if (outcome.ok) {
       entries = outcome.value
+      lastListed.current = outcome.value
+    }
+    if (outcome.ok && !isQuiet) {
       announce(
         outcome.value.length === 0
           ? "No earlier submissions"
           : `${outcome.value.length} earlier ${outcome.value.length === 1 ? "entry" : "entries"}`,
       )
-    } else {
+    }
+    if (!outcome.ok) {
       loadError = outcome.error
     }
   }
@@ -183,11 +197,12 @@
 {#if loadError}
   <ErrorNotice error={loadError} title="Could not list the submissions">
     {#snippet actions()}
-      <Button secondary onclick={load}>Try Again</Button>
+      <Button secondary onclick={() => load()}>Try Again</Button>
     {/snippet}
   </ErrorNotice>
-{:else if entries === undefined}
-  <Spinner label="Loading submissions…" />
+{/if}
+{#if entries === undefined}
+  {#if !loadError}<Spinner label="Loading submissions…" isAnnounced={false} />{/if}
 {:else if entries.length === 0}
   <p>No earlier submissions yet.</p>
 {:else if graded.length === 0 || ungraded.length === 0}

@@ -32,6 +32,8 @@ export function createMockAuthState(loggedIn = true): AuthState {
   return {
     loggedIn,
     session: loggedIn ? { kind: "mooc" } : undefined,
+    isLoginUnknown: false,
+    isLoginCheckRetrying: false,
     refresh: vi.fn(async () => Ok(loggedIn)),
     set: vi.fn(async () => {}),
     isSessionExpired: false,

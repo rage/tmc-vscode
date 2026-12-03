@@ -4,8 +4,9 @@ import type { ExerciseIdentifier } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
 import { downloadAndOpenExercises } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
-import { reportFailureIn, withOperation } from "../api/withOperation"
+import { reportFailureIn } from "../api/withOperation"
 import { exerciseFor } from "../api/workspaceManager"
+import { folderOperation, runAction } from "../ui/actionRegistry"
 import { exerciseToContinue, openCourseId } from "../ui/courseHome"
 import { showExerciseSourceFile } from "../ui/exerciseSourceFile"
 import { lastExerciseReached } from "../ui/lastExerciseReached"
@@ -47,19 +48,33 @@ export async function openNextExercise(
     return
   }
   lastExerciseReached.clear(courseId)
-  // Shown in the course home, which lists the exercise and what can be done with it.
-  const opened = await withOperation(dialog, { failure: OPEN_NEXT_FAILED, silent: true }, () =>
-    downloadAndOpenExercises(actionContext, [nextId], courseId),
+  let isShown = false
+  // Before the folder joins the workspace, which can keep VS Code busy for seconds.
+  const showIfOnDisk = async (): Promise<void> => {
+    const next = workspaceManager.getExercise(nextId)
+    if (next && !isShown) {
+      isShown = true
+      await showExerciseSourceFile(actionContext, next)
+    }
+  }
+  const opened = await runAction(
+    dialog,
+    {
+      ...folderOperation([nextId], "opening", "Opening the next exercise", { kind: "statusBar" }),
+      // Shown in the course home, which lists the exercise and what can be done with it.
+      failure: { failure: OPEN_NEXT_FAILED, silent: true },
+    },
+    async () => {
+      await showIfOnDisk()
+      return downloadAndOpenExercises(actionContext, [nextId], courseId, undefined, showIfOnDisk)
+    },
   )
   if (opened.err) {
     await vscode.commands.executeCommand("tmc.courseDetails", courseId)
     reportFailureIn(dialog, shownCourseHome.failureSink(courseId), OPEN_NEXT_FAILED, opened.val)
     return
   }
-  const next = workspaceManager.getExercise(nextId)
-  if (next) {
-    await showExerciseSourceFile(actionContext, next)
-  }
+  await showIfOnDisk()
 }
 
 /** `undefined` once the user has been told why there is none, or dismissed the course pick. */

@@ -56,6 +56,7 @@ import type { InitializationError } from "../errors"
 import {
   LegacyTmcLoginEndedError,
   ConnectionError,
+  ConnectionTimeoutError,
   CliCrashedError,
   EmptyLangsResponseError,
   ForbiddenError,
@@ -65,6 +66,7 @@ import {
   RateLimitedError,
   RuntimeError,
   SpawnError,
+  SubmissionCancelledError,
   TimeoutError,
 } from "../errors"
 import { Logger, LogLevel, redactSecrets } from "../utilities/logger"
@@ -188,12 +190,13 @@ function loggableArg(arg: string): string {
 
 /**
  * Whether a failed call is known not to have reached its backend: the CLI never ran, could
- * not connect, or failed without an answer from the server.
+ * not connect, or failed without an answer from the server. A timeout is not known: the
+ * request may have been sent.
  */
 function neverReachedBackend(error: Error): boolean {
   return (
     error instanceof SpawnError ||
-    error instanceof ConnectionError ||
+    (error instanceof ConnectionError && !(error instanceof ConnectionTimeoutError)) ||
     error instanceof EmptyLangsResponseError ||
     (error instanceof RuntimeError && error.httpStatus === undefined)
   )
@@ -1023,7 +1026,9 @@ export default class Langs {
         async () => (await this._run(command)).map(() => "restored" as const),
         () => this._fetch(command, "mooc-old-submission-restore"),
       )
-    return saveOldState && target.kind === "tmc" ? this._submitting("tmc", restore) : restore()
+    return saveOldState && target.kind === "tmc"
+      ? this._submitting("tmc", undefined, restore)
+      : restore()
   }
 
   /**
@@ -1119,7 +1124,9 @@ export default class Langs {
         ),
         processTimeout: DOWNLOAD_PROCESS_TIMEOUT,
       })
-    return saveOldState && exerciseId.kind === "tmc" ? this._submitting("tmc", reset) : reset()
+    return saveOldState && exerciseId.kind === "tmc"
+      ? this._submitting("tmc", undefined, reset)
+      : reset()
   }
 
   /**
@@ -1132,12 +1139,15 @@ export default class Langs {
    * @param exerciseId Id of the exercise.
    * @param progressCallback Reports completion as a 0..1 fraction, the unit every
    * progress value in the extension uses.
+   * @param signal Stops the submission: before its turn in the throttle nothing is sent; after,
+   * the CLI is killed, which the server may have heard from already.
    */
   public async submitTmcExerciseAndWaitForResults(
     exerciseId: number,
     exercisePath: string,
     progressCallback?: (fraction: number, message?: string) => void,
     onSubmissionUrl?: (url: string) => void,
+    signal?: AbortSignal,
   ): Promise<Result<SubmissionFinished, Error>> {
     const onStdout = (res: StatusUpdateData): void => {
       progressCallback?.(res["percent-done"], res.message ?? undefined)
@@ -1148,7 +1158,7 @@ export default class Langs {
         onSubmissionUrl?.(res.data.show_submission_url)
       }
     }
-    return this._submitting("tmc", () =>
+    return this._submitting("tmc", signal, () =>
       this._fetch(
         {
           backend: "tmc",
@@ -1161,6 +1171,7 @@ export default class Langs {
           ),
           onStdout,
           onNotification: (notification) => this._showNotification(notification),
+          onInterruptHandle: interruptOn(signal),
           processTimeout: SUBMIT_PROCESS_TIMEOUT,
           interruptOnDeactivate: true,
         },
@@ -1179,13 +1190,14 @@ export default class Langs {
    *
    * @param exerciseId Mooc exercise id (a UUID string).
    * @param exercisePath Path to the local exercise directory.
+   * @param signal Stops the upload, as for {@link submitTmcExerciseAndWaitForResults}.
    */
   public async submitMoocExercise(
     exerciseId: string,
     exercisePath: string,
-    onInterruptHandle?: (interrupt: () => void) => void,
+    signal?: AbortSignal,
   ): Promise<Result<ExerciseTaskSubmissionResult, Error>> {
-    return this._submitting("mooc", () =>
+    return this._submitting("mooc", signal, () =>
       this._fetch(
         {
           backend: "mooc",
@@ -1198,7 +1210,7 @@ export default class Langs {
             exercisePath,
           ),
           onNotification: (notification) => this._showNotification(notification),
-          onInterruptHandle,
+          onInterruptHandle: interruptOn(signal),
           processTimeout: SUBMIT_PROCESS_TIMEOUT,
           interruptOnDeactivate: true,
         },
@@ -1265,7 +1277,7 @@ export default class Langs {
     }
     const res = await match(
       exerciseId,
-      () => this._submitting("tmc", () => this._fetch(command, "new-submission")),
+      () => this._submitting("tmc", undefined, () => this._fetch(command, "new-submission")),
       () => this._fetch(command, "mooc-paste"),
     )
     return res
@@ -1327,6 +1339,7 @@ export default class Langs {
    */
   private async _submitting<T>(
     backend: BackendKind,
+    signal: AbortSignal | undefined,
     submit: () => Promise<Result<T, Error>>,
   ): Promise<Result<T, Error>> {
     const previous = this._nextSubmissionAllowedTimestamp[backend]
@@ -1336,7 +1349,13 @@ export default class Langs {
     const wait = start - Date.now()
     if (wait > 0) {
       Logger.info(`Submitting in ${wait} ms, ${MINIMUM_SUBMISSION_INTERVAL} ms after the previous`)
-      await sleep(wait)
+      await Promise.race([sleep(wait), abortOf(signal)])
+    }
+    if (signal?.aborted) {
+      if (this._nextSubmissionAllowedTimestamp[backend] === claimed) {
+        this._nextSubmissionAllowedTimestamp[backend] = previous
+      }
+      return Err(new SubmissionCancelledError("The submission was cancelled before it was sent."))
     }
     const result = await submit()
     if (
@@ -1801,6 +1820,10 @@ ${error.message}`
           // `presentationFor` gives antivirus-exception advice for this class.
           return Err(new SpawnError(spawnFailure, stderr.text()))
         }
+        // A backend command that ran out of time was waiting on the server, not stuck itself.
+        if (error instanceof TimeoutError && commandArgs.backend !== undefined) {
+          return Err(new ConnectionTimeoutError(error.message, stderr.text()))
+        }
         if (error instanceof TimeoutError) {
           return Err(new TimeoutError(error.message, stderr.text()))
         }
@@ -2050,4 +2073,30 @@ function dataMatchesKind<T extends DataKind["output-data-kind"] | null>(
     data.data?.["output-data-kind"] === kind ||
     data.data?.["output-data-kind"] === "error"
   )
+}
+
+/** Hands a CLI process's interrupt to `signal`, killing it at once when already aborted. */
+function interruptOn(
+  signal: AbortSignal | undefined,
+): ((interrupt: () => void) => void) | undefined {
+  return (
+    signal &&
+    ((interrupt): void => {
+      if (signal.aborted) {
+        interrupt()
+      } else {
+        signal.addEventListener("abort", interrupt, { once: true })
+      }
+    })
+  )
+}
+
+/** Settles once `signal` aborts; never without one. */
+function abortOf(signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve()
+    }
+    signal?.addEventListener("abort", () => resolve(), { once: true })
+  })
 }

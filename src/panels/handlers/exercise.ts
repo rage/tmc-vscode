@@ -7,9 +7,13 @@ import type {
   RestoreOutcome,
   SubmissionHistoryEntry,
 } from "../../../shared/lib"
-import { LocalCourseData } from "../../../shared/lib"
+import { ActionKeys, LocalCourseData } from "../../../shared/lib"
 import * as actions from "../../actions"
+import type { ReadyActionContext } from "../../actions/types"
 import { reportFailureIn, withOperation } from "../../api/withOperation"
+import { actionRegistry } from "../../ui/actionRegistry"
+import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
+import { openCourseExercises } from "../../ui/treeview/treeCommands"
 import { Logger, PROSE_LOCALE } from "../../utilities"
 import { restoreSubmission } from "../restoreSubmission"
 import type { HandlerMap, PanelHost } from "../router"
@@ -93,12 +97,6 @@ export const exerciseHandlers = {
       )
     },
   },
-  cancelSubmission: {
-    requiresReady: true,
-    handle(message): void {
-      actions.cancelSubmissionUpload(message.sourcePanel.id)
-    },
-  },
   keepWaitingForGrading: {
     requiresReady: true,
     async handle(message, { host, actionContext }): Promise<Result<undefined, Error>> {
@@ -123,10 +121,17 @@ export const exerciseHandlers = {
       if (!shownExercisePanel(host, message.sourcePanel.id)) {
         return Err(new Error("This submission is no longer shown."))
       }
-      const sent = await actions.sendSubmissionFeedback(
-        actionContext,
-        message.sourcePanel.id,
-        message.answers,
+      const sent = await actionRegistry.start(
+        {
+          key: ActionKeys.screen(message.sourcePanel.id, "feedback"),
+          label: "Sending your feedback",
+          feedback: { kind: "statusBar" },
+          whenRunning: "reject",
+          busyMessage: "This submission's feedback is already being sent.",
+          doneLabel: "Feedback sent",
+        },
+        () =>
+          actions.sendSubmissionFeedback(actionContext, message.sourcePanel.id, message.answers),
       )
       if (sent.err) {
         Logger.error("Failed to send the submission feedback", sent.val)
@@ -152,8 +157,19 @@ export const exerciseHandlers = {
           return
         }
         const courseId = LocalCourseData.getCourseId(stored.val.course)
-        await withOperation(dialog, { failure: "Failed to open the exercise.", shownIn }, () =>
-          actions.downloadAndOpenExercises(actionContext, [shown.exerciseId], courseId),
+        const showOnDisk = async (): Promise<void> => {
+          const onDisk = actionContext.startup.workspaceManager.getExercise(shown.exerciseId)
+          if (onDisk) {
+            await showExerciseSourceFile(actionContext, onDisk)
+          }
+        }
+        await openCourseExercises(
+          actionContext,
+          courseId,
+          [shown.exerciseId],
+          "coursesView",
+          shownIn,
+          showOnDisk,
         )
         return
       }
@@ -163,19 +179,17 @@ export const exerciseHandlers = {
         return
       }
       if (message.action === "logInToSubmit") {
-        const isLoggedIn =
-          actionContext.authState.loggedIn ||
-          (await vscode.commands.executeCommand("tmc.showMoocLogin")) === "loggedIn"
-        if (isLoggedIn) {
-          await vscode.commands.executeCommand("tmc.submitExercise", exercise.uri)
-        }
+        // The button is done once the login screen shows; the login runs as long as it takes.
+        void logInThenSubmit(actionContext, exercise.uri).catch((e: unknown) =>
+          Logger.error("Logging in to submit failed", e),
+        )
         return
       }
+      await vscode.commands.executeCommand(EXERCISE_ACTION_COMMANDS[message.action], exercise.uri)
       if (message.action === "openNextExercise") {
-        // The result is done with, and its split would take the next exercise's file.
+        // The result is done with once the next exercise is open, and the button said so meanwhile.
         host.closeSidePanel()
       }
-      await vscode.commands.executeCommand(EXERCISE_ACTION_COMMANDS[message.action], exercise.uri)
     },
   },
   copyToClipboard: {
@@ -191,6 +205,18 @@ export const exerciseHandlers = {
     },
   },
 } satisfies Partial<HandlerMap>
+
+async function logInThenSubmit(
+  actionContext: ReadyActionContext,
+  exerciseUri: vscode.Uri,
+): Promise<void> {
+  const isLoggedIn =
+    actionContext.authState.loggedIn ||
+    (await vscode.commands.executeCommand("tmc.showMoocLogin")) === "loggedIn"
+  if (isLoggedIn) {
+    await vscode.commands.executeCommand("tmc.submitExercise", exerciseUri)
+  }
+}
 
 /** The submissions each panel's History last listed, by panel id; the newest panels only. */
 const listings = new Map<number, actions.OldSubmission[]>()

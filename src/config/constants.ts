@@ -71,7 +71,16 @@ export const FOCUS_REFRESH_INTERVAL = 10 * 60 * 1000
 /** Above the CLI's 30 s connect timeout, so a slow network is not taken for a failure. */
 export const STARTUP_AUTH_CHECK_TIMEOUT = 45 * 1000
 
-/** How long after a startup login check that could not answer to ask again. */
+/**
+ * How long activation waits for the startup login check before going on without its answer.
+ * A command run meanwhile waits for activation, so the wait is kept short.
+ */
+export const STARTUP_AUTH_CHECK_WAIT = 3 * 1000
+
+/** The first wait after a startup login check that could not answer, doubled per retry. */
+export const FIRST_AUTH_RETRY_DELAY = 5 * 1000
+
+/** The longest wait between retries of a startup login check that could not answer. */
 export const DEFERRED_AUTH_CHECK_DELAY = 60 * 1000
 
 /** How often focusing the window may recheck the login another window may have changed. */

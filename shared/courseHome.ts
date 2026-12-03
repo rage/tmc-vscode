@@ -11,6 +11,13 @@ export const LOGGED_OUT_MESSAGE = "You were logged out. Log in again."
 export const NOT_LOGGED_IN_MESSAGE =
   "Log in with your MOOC.fi account to download and submit exercises."
 
+/** What every surface says while the login check has not answered yet. */
+export const CHECKING_LOGIN_MESSAGE = "Checking your MOOC.fi login…"
+
+/** What shows while the login check keeps failing for want of a connection, and is retried. */
+export const LOGIN_CHECK_RETRYING_MESSAGE =
+  "Could not reach MOOC.fi to check your login. Trying again…"
+
 const BackendKindSchema = z.enum(["tmc", "mooc"]) satisfies z.ZodType<BackendKind>
 
 /** A deadline as the course home prints it, formatted on the host in English. */
@@ -178,6 +185,7 @@ export const CourseHomeActionSchema = z.enum([
   "dismissAiPolicyChange",
   "dismissLastExerciseReached",
   "closeCompletedExercises",
+  "openCourseWorkspace",
   "switchCourseWorkspace",
   "revealInCoursesView",
   "findCourseOnline",

@@ -25,6 +25,7 @@ import type { WalkthroughMilestone } from "../../window/walkthrough"
 import { tmcLocalCourse } from "../fixtures/courses"
 import { idOfMoocCourse, idOfTmcCourse } from "../fixtures/identifiers"
 import { createDegradedContext, createMockActionContext } from "../mocks/actionContext"
+import { commandTableFor } from "../support/commandTable"
 
 // Every command the extension registers, across `registerServiceFreeCommands`,
 // `registerCommands` and `registerTesting`. Declared here rather than derived, so a command silently
@@ -118,13 +119,11 @@ function registerAndCollect(actionContext: ActionContext = createMockActionConte
   context: vscode.ExtensionContext
   actionContext: ActionContext
 } {
-  const ids: string[] = []
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
   const registerCommand = vi.spyOn(vscode.commands, "registerCommand").mockImplementation(((
     id: string,
     handler: (...args: unknown[]) => Promise<unknown>,
   ) => {
-    ids.push(id)
     handlers.set(id, handler)
     return { dispose: vi.fn() }
     // oxlint-disable-next-line typescript/no-explicit-any
@@ -135,8 +134,9 @@ function registerAndCollect(actionContext: ActionContext = createMockActionConte
     globalStorageUri: vscode.Uri.file("/tmp/global-storage"),
   } as unknown as vscode.ExtensionContext
 
-  registerServiceFreeCommands(context, actionContext.dialog)
-  const serviceFreeIds = [...ids]
+  const table = commandTableFor(context, actionContext.dialog)
+  registerServiceFreeCommands(table)
+  const serviceFreeIds = table.definedIds
   const testController = isReady(actionContext)
     ? registerTesting(context, {
         ...actionContext,
@@ -149,9 +149,10 @@ function registerAndCollect(actionContext: ActionContext = createMockActionConte
         },
       })
     : undefined
-  registerCommands(context, actionContext, testController)
+  registerCommands(table, context, actionContext, testController)
+  table.markActivated()
   registerCommand.mockRestore()
-  return { ids, serviceFreeIds, handlers, context, actionContext }
+  return { ids: table.definedIds, serviceFreeIds, handlers, context, actionContext }
 }
 
 /** A menu item: a command, or a submenu (`tmc.exercise`) whose own items are a menu too. */
@@ -434,10 +435,11 @@ suite("registerCommands", function () {
   test("the Courses view has exactly one welcome for each startup and login state", function () {
     const { viewsWelcome = [] } = packageJson().contributes
     const states = [
-      { Initialized: false, Degraded: false, LoggedIn: false },
-      { Initialized: false, Degraded: true, LoggedIn: false },
-      { Initialized: true, Degraded: false, LoggedIn: false },
-      { Initialized: true, Degraded: false, LoggedIn: true },
+      { Initialized: false, Degraded: false, LoggedIn: false, CheckingLogin: true },
+      { Initialized: false, Degraded: true, LoggedIn: false, CheckingLogin: false },
+      { Initialized: true, Degraded: false, LoggedIn: false, CheckingLogin: true },
+      { Initialized: true, Degraded: false, LoggedIn: false, CheckingLogin: false },
+      { Initialized: true, Degraded: false, LoggedIn: true, CheckingLogin: false },
     ]
     for (const state of states) {
       const shown = viewsWelcome.filter((entry) =>
@@ -925,18 +927,18 @@ suite("registered command handlers", function () {
   })
 
   test.each([
-    [undefined, undefined],
-    ["silent" as const, undefined],
-    ["silent" as const, true],
+    [undefined, undefined, undefined],
+    ["silent" as const, undefined, undefined],
+    ["silent" as const, true, idOfTmcCourse(1)],
   ])(
-    "tmc.updateExercises passes the mode %s, requested %s, through to commands.updateExercises",
-    async function (mode, isRequested) {
+    "tmc.updateExercises passes the mode %s, requested %s and course home %o through",
+    async function (mode, isRequested, courseHome) {
       const updateExercises = vi.spyOn(commands, "updateExercises").mockResolvedValue(undefined)
       const { handlers, actionContext } = registerAndCollect()
 
-      await handlers.get("tmc.updateExercises")?.(mode, isRequested)
+      await handlers.get("tmc.updateExercises")?.(mode, isRequested, courseHome)
 
-      expect(updateExercises).toHaveBeenCalledWith(actionContext, mode, isRequested)
+      expect(updateExercises).toHaveBeenCalledWith(actionContext, mode, isRequested, courseHome)
     },
   )
 
@@ -987,11 +989,11 @@ suite("registered command handlers", function () {
     revealExercise.mockResolvedValue(true)
     await handlers.get("tmc.revealInCoursesView")?.(uri)
     expect(revealExercise).toHaveBeenCalledWith(uri)
-    expect(actionContext.dialog.statusMessage).not.toHaveBeenCalled()
+    expect(actionContext.dialog.notification).not.toHaveBeenCalled()
 
     revealExercise.mockResolvedValue(false)
     await handlers.get("tmc.revealInCoursesView")?.(uri)
-    expect(actionContext.dialog.statusMessage).toHaveBeenCalledWith(
+    expect(actionContext.dialog.notification).toHaveBeenCalledWith(
       "This exercise is not in the Courses view.",
     )
   })

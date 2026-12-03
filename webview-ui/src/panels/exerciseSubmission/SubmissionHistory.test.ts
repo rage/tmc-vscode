@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/svelte"
 import { tick } from "svelte"
 
 import type { SubmissionHistoryEntry } from "../../../../shared/lib"
-import { dispatchToWebview, postedMessages, replyToRequest } from "../../test/setup"
+import { dispatchToWebview, postedMessages, reloadDocument, replyToRequest } from "../../test/setup"
+import { enterScreen } from "../../utilities/uiState.svelte"
 import SubmissionHistory from "./SubmissionHistory.svelte"
 
 const sourcePanel = { id: 4, type: "ExerciseSubmission" } as const
@@ -203,6 +204,32 @@ suite("SubmissionHistory component", () => {
     expect(postedMessages).toHaveBeenCalledWith(
       expect.objectContaining({ type: "requestSubmissionHistory" }),
     )
+  })
+
+  test("shown again, lists what it last listed at once, quietly freshening it meanwhile", async () => {
+    const shownPanel = { ...sourcePanel } as unknown as Parameters<typeof enterScreen>[0]
+    enterScreen(shownPanel)
+    render(SubmissionHistory, { props: { sourcePanel } })
+    listWith([passed])
+    await screen.findByText("Latest submission")
+
+    reloadDocument()
+    postedMessages.mockClear()
+    enterScreen(shownPanel)
+    render(SubmissionHistory, { props: { sourcePanel } })
+
+    expect(screen.queryByText("Loading submissions…")).not.toBeInTheDocument()
+    expect(rowTexts()).toHaveLength(1)
+    expect(postedMessages).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "requestSubmissionHistory" }),
+    )
+    listWith([passed, entry()])
+    await vi.waitFor(() => expect(rowTexts()).toHaveLength(2))
+    // Past the announcer's delay, so a refresh's announcement would have landed.
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 150)
+    })
+    expect(screen.getByTestId("announcer")).not.toHaveTextContent("2 earlier entries")
   })
 
   test("lists without Restore, saying why, when nothing can be restored now", async () => {

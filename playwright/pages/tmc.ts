@@ -165,7 +165,10 @@ export class TmcPage {
   }
 
   public getSidePanel(): FrameLocator {
-    return this.page.frameLocator(`.webview.ready`).last().frameLocator("iframe#active-frame")
+    return this.page
+      .frameLocator(`.webview.ready:visible`)
+      .last()
+      .frameLocator("iframe#active-frame")
   }
 
   /** The webview whose screen is headed `heading`, whichever editor group it is in. */
@@ -176,7 +179,16 @@ export class TmcPage {
       for (let index = (await webviews.count()) - 1; index >= 0; index--) {
         const screen = webviews.nth(index).contentFrame().frameLocator("iframe#active-frame")
         if ((await screen.getByRole("heading", { level: 1, name: heading }).count()) > 0) {
-          found = screen
+          // By its own URL, not its position: a retained main panel keeps its frame in the
+          // page, so frames before this one can come and go.
+          const src = await webviews.nth(index).getAttribute("src")
+          if (src === null) {
+            continue
+          }
+          found = this.page
+            .locator(`iframe.webview.ready[src=${JSON.stringify(src)}]`)
+            .contentFrame()
+            .frameLocator("iframe#active-frame")
           return
         }
       }

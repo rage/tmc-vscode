@@ -32,7 +32,9 @@ export function nextExerciseOf(
   const course = userData.getCourse(courseId)
   const nextId = course.ok ? nextExerciseAfter(course.val, exerciseId, new Date()) : undefined
   const next = nextId && userData.getExercise(nextId)
-  return next?.ok ? { name: LocalCourseExercise.getSlug(next.val.exercise) } : undefined
+  return next?.ok && nextId
+    ? { id: nextId, name: LocalCourseExercise.getSlug(next.val.exercise) }
+    : undefined
 }
 
 /**

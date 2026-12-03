@@ -3,8 +3,13 @@ import { tick } from "svelte"
 import { vi } from "vitest"
 
 import type { ExerciseTaskSubmissionStatus, SubmissionFinished } from "../../../shared/langsSchema"
-import type { ExerciseSubmissionPanel, FeedbackQuestion, SubmissionView } from "../../../shared/lib"
-import { makeMoocKind, makeTmcKind, unwrap } from "../../../shared/lib"
+import type {
+  ExerciseSubmissionPanel,
+  FeedbackQuestion,
+  RunningAction,
+  SubmissionView,
+} from "../../../shared/lib"
+import { ActionKeys, makeMoocKind, makeTmcKind, unwrap } from "../../../shared/lib"
 import {
   gradingUnavailableView,
   inProgressView,
@@ -100,6 +105,26 @@ async function progressBar(): Promise<HTMLElement> {
   return (await withinShadowRoot(host)).getByRole("progressbar", {
     name: "Processing submission",
   })
+}
+
+/** Tells the panel the host has finished the action it sent as `actionId`. */
+function settle(actionId: number, shown: ExerciseSubmissionPanel = panel): void {
+  dispatchToWebview({
+    type: "actionSettled",
+    target: { id: shown.id, type: shown.type },
+    actionId,
+  })
+}
+
+/** The id of the exercise action the panel posted last. */
+function postedActionId(): number {
+  const posted = postedMessages.mock.calls
+    .map(([message]) => message)
+    .findLast((message) => message.type === "exerciseAction")
+  if (posted?.type !== "exerciseAction") {
+    throw new Error("no exercise action was posted")
+  }
+  return posted.actionId
 }
 
 suite("ExerciseSubmission panel (in progress)", () => {
@@ -209,7 +234,7 @@ suite("ExerciseSubmission panel (failures)", () => {
     expect(screen.queryByText("Close", { selector: "vscode-button" })).not.toBeInTheDocument()
   })
 
-  test("offers the failure's remedy", async () => {
+  test("offers the failure's remedy, shown as working until the host settles it", async () => {
     render(ExerciseSubmission, { props: { panel: moocPanel } })
     showView(
       moocPanel.id,
@@ -219,12 +244,19 @@ suite("ExerciseSubmission panel (failures)", () => {
       }),
     )
 
-    ;(await screen.findByRole("button", { name: "Log In" })).click()
+    const logIn = await screen.findByRole("button", { name: "Log In" })
+    logIn.click()
 
     expect(postedMessages).toHaveBeenCalledWith({
       type: "runCommand",
       command: "tmc.showMoocLogin",
+      sourcePanel: { id: moocPanel.id, type: "ExerciseSubmission" },
+      actionId: expect.any(Number),
     })
+    await vi.waitFor(() => expect(logIn).toHaveAttribute("aria-busy", "true"))
+    const posted = postedMessages.mock.calls.at(-1)![0]
+    settle(posted.type === "runCommand" ? posted.actionId! : 0, moocPanel)
+    await vi.waitFor(() => expect(logIn).not.toHaveAttribute("aria-busy"))
   })
 
   test("announces whether the host managed to copy the server's output", async () => {
@@ -290,7 +322,7 @@ suite("ExerciseSubmission panel (teacher review)", () => {
       explanation: undefined,
       heldPointsMax: 1,
       pendingReview: "The points wait for a teacher's review.",
-      nextExercise: { name: "lists" },
+      nextExercise: { id: makeTmcKind({ tmcExerciseId: 2 }), name: "lists" },
     })
 
     expect(await screen.findByRole("button", { name: "Next: lists" })).toBeInTheDocument()
@@ -606,7 +638,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
     showView(panel.id, {
       ...tmcResultView(submissionFinished({ all_tests_passed: true }), [], 2),
       isExercisePassed: true,
-      nextExercise: { name: "part01-02_world" },
+      nextExercise: { id: makeTmcKind({ tmcExerciseId: 2 }), name: "part01-02_world" },
     })
     postedMessages.mockClear()
 
@@ -617,6 +649,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
 
     expect(postedMessages).toHaveBeenCalledWith({
       type: "exerciseAction",
+      actionId: expect.any(Number),
       sourcePanel: { id: panel.id, type: panel.type },
       action: "openNextExercise",
     })
@@ -646,7 +679,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
         1,
       ),
       isExercisePassed: true,
-      nextExercise: { name: "part01-02_world" },
+      nextExercise: { id: makeTmcKind({ tmcExerciseId: 2 }), name: "part01-02_world" },
     })
 
     await screen.findByRole("heading", { name: "Passed" })
@@ -670,6 +703,8 @@ suite("ExerciseSubmission panel (mooc results)", () => {
     expect(isSecondary(runTests)).toBe(false)
     expect(isSecondary(submitAgain)).toBe(true)
     runTests.click()
+    settle(postedActionId())
+    await tick()
     submitAgain.click()
 
     expect(postedMessages.mock.calls.map(([message]) => message.action)).toEqual([
@@ -696,6 +731,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
 
     expect(postedMessages).toHaveBeenCalledWith({
       type: "exerciseAction",
+      actionId: expect.any(Number),
       sourcePanel: { id: panel.id, type: panel.type },
       action: "openExercise",
     })
@@ -788,7 +824,10 @@ suite("ExerciseSubmission panel (mooc results)", () => {
       requestId: expect.any(Number),
       sourcePanel: { id: moocPanel.id, type: "ExerciseSubmission" },
     })
-    expect(await screen.findByRole("button", { name: "Keep Waiting" })).toHaveAttribute("disabled")
+    expect(await screen.findByRole("button", { name: /^Keep Waiting/ })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    )
 
     showView(moocPanel.id, inProgressView("grading", { steps: ["Grading in progress"] }))
     expect(await screen.findByRole("button", { name: "Run in Background" })).toBeInTheDocument()
@@ -807,7 +846,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
     expect(
       await screen.findByText("Already waiting for this submission's grading."),
     ).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Keep Waiting" })).not.toHaveAttribute("disabled")
+    expect(screen.getByRole("button", { name: "Keep Waiting" })).not.toHaveAttribute("aria-busy")
   })
 })
 
@@ -869,7 +908,7 @@ suite("ExerciseSubmission panel (results hub)", () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, {
       ...standingView(tmcExercise(true), "https://tmc.mooc.fi/exercises/1/solution"),
-      nextExercise: { name: "part01-02_name" },
+      nextExercise: { id: makeTmcKind({ tmcExerciseId: 2 }), name: "part01-02_name" },
     })
 
     expect(await screen.findByRole("heading", { name: "Passed" })).toBeInTheDocument()
@@ -918,6 +957,7 @@ suite("ExerciseSubmission panel (results hub)", () => {
 
     expect(postedMessages).toHaveBeenCalledWith({
       type: "exerciseAction",
+      actionId: expect.any(Number),
       sourcePanel: { id: panel.id, type: panel.type },
       action: "submit",
     })
@@ -977,6 +1017,7 @@ suite("ExerciseSubmission panel (results hub)", () => {
 
     expect(postedMessages).toHaveBeenCalledWith({
       type: "exerciseAction",
+      actionId: expect.any(Number),
       sourcePanel: { id: panel.id, type: panel.type },
       action: "logInToSubmit",
     })
@@ -1223,5 +1264,191 @@ suite("ExerciseSubmission panel shown again after being hidden", () => {
       "aria-expanded",
       "false",
     )
+  })
+})
+
+/** The submission running on `shown`'s exercise, as the host says. */
+function submitting(shown: ExerciseSubmissionPanel): RunningAction {
+  return {
+    key: ActionKeys.exercise(shown.exerciseId),
+    label: "Submitting",
+    operation: "submitting",
+    isCancellable: false,
+  }
+}
+
+suite("ExerciseSubmission panel (acting on a click)", () => {
+  test("shows a clicked action as working, holds the others and sends it once", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, standingView(tmcExercise(false), undefined))
+    const runTests = await screen.findByRole("button", { name: "Run Tests" })
+    postedMessages.mockClear()
+
+    runTests.click()
+    await tick()
+    runTests.click()
+    screen.getByRole("button", { name: "Submit" }).click()
+
+    expect(postedMessages).toHaveBeenCalledOnce()
+    expect(runTests).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByRole("button", { name: "Submit" })).toHaveAttribute("disabled")
+
+    settle(postedActionId())
+    await tick()
+    expect(runTests).not.toHaveAttribute("aria-busy")
+    expect(screen.getByRole("button", { name: "Submit" })).not.toHaveAttribute("disabled")
+  })
+
+  test("an action stops working once a view shows where it got to", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, standingView(tmcExercise(false), undefined))
+    ;(await screen.findByRole("button", { name: "Run Tests" })).click()
+    await tick()
+
+    showView(panel.id, testedLocallyView(LOCAL_PASS_AT))
+
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "Submit" })).not.toHaveAttribute("aria-busy"),
+    )
+  })
+
+  test("offers Cancel only while the host can stop the submission", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, inProgressView("uploading", { steps: [] }))
+    await screen.findByRole("button", { name: "Run in Background" })
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
+
+    dispatchToWebview({
+      type: "runningActions",
+      actions: [{ ...submitting(panel), isCancellable: true }],
+      finished: [],
+    })
+
+    expect(await screen.findByRole("button", { name: "Cancel" })).toBeInTheDocument()
+  })
+
+  test("Cancel says it is cancelling and is sent once, until the upload ends", async () => {
+    render(ExerciseSubmission, { props: { panel: moocPanel } })
+    showView(moocPanel.id, inProgressView("uploading", { steps: [] }))
+    dispatchToWebview({
+      type: "runningActions",
+      actions: [{ ...submitting(moocPanel), isCancellable: true }],
+      finished: [],
+    })
+    const cancel = await screen.findByRole("button", { name: "Cancel" })
+    postedMessages.mockClear()
+
+    cancel.click()
+    await tick()
+    cancel.click()
+
+    expect(postedMessages).toHaveBeenCalledExactlyOnceWith({
+      type: "cancelAction",
+      key: ActionKeys.exercise(moocPanel.exerciseId),
+    })
+    expect(await screen.findByRole("button", { name: /^Cancelling…/ })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    )
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("announcer")).toHaveTextContent("Cancelling the submission"),
+    )
+
+    showView(moocPanel.id, inProgressView("grading", { steps: [] }))
+    showView(moocPanel.id, inProgressView("uploading", { steps: [] }))
+    expect(await screen.findByRole("button", { name: "Cancel" })).not.toHaveAttribute("aria-busy")
+  })
+
+  test("Keep Waiting shows itself working and says what the host does", async () => {
+    vi.useFakeTimers()
+    try {
+      render(ExerciseSubmission, { props: { panel: moocPanel } })
+      showMoocGrading(moocGrading({ grading_progress: "Pending" }))
+      await vi.advanceTimersByTimeAsync(0)
+
+      screen.getByRole("button", { name: "Keep Waiting" }).click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(screen.getByRole("button", { name: /^Keep Waiting/ })).toHaveAttribute(
+        "aria-busy",
+        "true",
+      )
+      dispatchToWebview({
+        type: "runningActions",
+        actions: [{ ...submitting(moocPanel), label: "Waiting for grading of loops" }],
+        finished: [],
+      })
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(screen.getByTestId("announcer")).toHaveTextContent("Waiting for grading of loops")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("names nothing it does not know yet before the host's first view", () => {
+    render(ExerciseSubmission, { props: { panel } })
+    expect(screen.getByRole("heading", { name: "Loading…" })).toBeInTheDocument()
+  })
+
+  test("History keeps its list on screen while it lists again", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, standingView(tmcExercise(false), undefined))
+    ;(await screen.findByRole("button", { name: "History" })).click()
+    await vi.waitFor(() =>
+      expect(postedMessages).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "requestSubmissionHistory" }),
+      ),
+    )
+    replyToRequest("requestSubmissionHistory", {
+      ok: true,
+      value: [
+        {
+          key: "s1",
+          createdAt: "2026-01-01T00:00:00Z",
+          dateLabel: "1 January",
+          kind: "submission",
+          status: "All tests passed",
+          isPassed: true,
+          isNewestGraded: true,
+          isShared: false,
+        },
+      ],
+    })
+    await screen.findByText("1 January")
+
+    const refreshHost = screen.getByTitle("Refresh History")
+    ;(await withinShadowRoot(refreshHost)).getByRole("button").click()
+
+    await vi.waitFor(() =>
+      expect(screen.getByTitle("Refreshing History…")).toHaveAttribute("aria-busy", "true"),
+    )
+    expect(screen.getByText("1 January")).toBeInTheDocument()
+
+    replyToRequest("requestSubmissionHistory", { ok: false, error: { message: "offline" } })
+    expect(await screen.findByText("offline")).toBeInTheDocument()
+    expect(screen.getByText("1 January")).toBeInTheDocument()
+  })
+
+  test("a sent feedback form shows it is sending, then hands the focus to the thanks", async () => {
+    const questions: FeedbackQuestion[] = [{ id: 2, kind: "text", question: "Free feedback" }]
+    const result = tmcResultView(
+      submissionFinished({ feedback_answer_url: FEEDBACK_URL }),
+      questions,
+      2,
+    )
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, result)
+    await screen.findByRole("heading", { name: "Give feedback" })
+
+    await sendFeedback()
+    expect(await screen.findByRole("button", { name: /^Sending feedback…/ })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    )
+    replyToRequest("sendFeedback", { ok: true })
+    showView(panel.id, feedbackSent(result))
+
+    const thanks = await screen.findByText("Thank you for your feedback.")
+    await vi.waitFor(() => expect(thanks).toHaveFocus())
   })
 })

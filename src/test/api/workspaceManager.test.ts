@@ -398,6 +398,13 @@ suite("WorkspaceManager class", function () {
       expect(updateWorkspaceFolders).not.toHaveBeenCalled()
     })
 
+    test("records nothing when the closed set would stay as recorded", async function () {
+      const result = await manager.openCourseExercises("tmc", courseSlug, [open.id])
+
+      expect(result.ok).toBe(true)
+      expect(record).not.toHaveBeenCalled()
+    })
+
     test("drops the reopened exercise from the recorded closed set", async function () {
       await manager.openCourseExercises("tmc", courseSlug, [closed.id])
 
@@ -670,6 +677,51 @@ suite("WorkspaceManager class", function () {
       await vi.waitFor(() => expect(saveFolderChange).toBeDefined())
       saveFolderChange?.()
       expect((await refresh).ok).toBe(true)
+    })
+
+    test("an open settles once VS Code accepts the folders, before it has saved them", async function () {
+      const closed = exercise("tmc", courseSlug, "hello_world", ExerciseStatus.Closed)
+      const manager = new WorkspaceManager(resources, persistForCourse, [closed])
+
+      const opened = await manager.openCourseExercises("tmc", courseSlug, [closed.id])
+      const settingsWrite = manager.replaceWorkspaceSetting("editor.inlineSuggest.enabled", false)
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
+
+      expect(opened.ok).toBe(true)
+      expect(saveFolderChange).toBeDefined()
+      expect(update).not.toHaveBeenCalled()
+      saveFolderChange?.()
+      await settingsWrite
+      expect(update).toHaveBeenCalledOnce()
+    })
+
+    test("a close waits until VS Code has reported the folders of the open before it", async function () {
+      const closed = exercise("tmc", courseSlug, "hello_world", ExerciseStatus.Closed)
+      const manager = new WorkspaceManager(resources, persistForCourse, [closed])
+
+      await manager.openCourseExercises("tmc", courseSlug, [closed.id])
+      const closing = manager.closeCourseExercises("tmc", courseSlug, [closed.id])
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
+      expect(manager.getExercise(closed.id)?.status).toBe(ExerciseStatus.Open)
+      isWorkspaceFileDirty = false
+      notifyFolderChange({ added: [folderOf(closed.uri, closed.exerciseSlug)], removed: [] })
+
+      expect((await closing).ok).toBe(true)
+      expect(manager.getExercise(closed.id)?.status).toBe(ExerciseStatus.Closed)
+    })
+
+    test("an open VS Code refuses the folders of fails at once", async function () {
+      const closed = exercise("tmc", courseSlug, "hello_world", ExerciseStatus.Closed)
+      stubWorkspace("updateWorkspaceFolders", () => false)
+      const manager = new WorkspaceManager(resources, persistForCourse, [closed])
+
+      const opened = await manager.openCourseExercises("tmc", courseSlug, [closed.id])
+
+      expect(opened.err).toBe(true)
     })
 
     test("writes anyway once VS Code has not confirmed a folder change in time", async function () {
@@ -1342,6 +1394,28 @@ suite("WorkspaceManager class", function () {
         { uri: tmcExercise.uri },
       )
     })
+  })
+})
+
+suite("mayHaveFolderSettings", function () {
+  test("is false only for a folder known to have no settings file", async function () {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-settings-"))
+    onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }))
+    const withSettings = path.join(root, "with")
+    fs.mkdirSync(path.join(withSettings, ".vscode"), { recursive: true })
+    fs.writeFileSync(path.join(withSettings, ".vscode", "settings.json"), "{}")
+    const notAFolder = path.join(root, "file")
+    fs.writeFileSync(notAFolder, "")
+    const manager = new WorkspaceManager(
+      new Resources(WORKSPACE_FILE_FOLDER, PROJECTS_DIRECTORY),
+      persistForCourse,
+    )
+    const check = (folder: string): Promise<boolean> =>
+      manager.mayHaveFolderSettings(vscode.Uri.file(folder))
+
+    expect(await check(withSettings)).toBe(true)
+    expect(await check(path.join(root, "without"))).toBe(false)
+    expect(await check(notAFolder)).toBe(false)
   })
 })
 

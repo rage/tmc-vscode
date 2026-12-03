@@ -1,7 +1,9 @@
+import { Ok } from "ts-results"
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
-import { BackgroundJobs } from "../../ui/backgroundJobs"
+import type { ActionRun, ActionScreen } from "../../ui/actionRegistry"
+import { ActionRegistry } from "../../ui/actionRegistry"
 import type { FailedUpdate } from "../../ui/failedUpdates"
 import { BackgroundStatusBarItem } from "../../ui/statusBarBackground"
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
@@ -22,12 +24,32 @@ function failure(exerciseName: string): FailedUpdate {
 suite("BackgroundStatusBarItem", function () {
   let failed: FailedUpdate[]
   let changed: vscode.EventEmitter<void>
-  let jobs: BackgroundJobs
+  let registry: ActionRegistry
+  // Runs `body` as an action of `options.label`, which ends once `body` settles.
+  const jobs = {
+    run: (
+      options: { label: string; screen: ActionScreen },
+      body: (run: ActionRun) => Promise<void>,
+    ): Promise<unknown> =>
+      registry.start(
+        {
+          key: options.label,
+          label: options.label,
+          feedback: { kind: "statusBar" },
+          screen: options.screen,
+          whenRunning: "reject",
+        },
+        async (run) => {
+          await body(run)
+          return Ok.EMPTY
+        },
+      ),
+  }
   let disposables: vscode.Disposable[]
 
   beforeEach(function () {
     failed = []
-    jobs = new BackgroundJobs()
+    registry = new ActionRegistry()
     changed = new vscode.EventEmitter<void>()
     disposables = []
   })
@@ -40,7 +62,7 @@ suite("BackgroundStatusBarItem", function () {
   function createItem(): ReturnType<typeof fakeStatusBarItems>[number] {
     const created = fakeStatusBarItems()
     const statusBarItem = new BackgroundStatusBarItem({
-      jobs,
+      actions: registry,
       failedUpdates: { all: () => failed, onDidChange: changed.event },
     })
     disposables.push(statusBarItem)

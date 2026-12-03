@@ -9,9 +9,11 @@ import type { ExerciseIdentifier, SubmissionHistoryEntry } from "../../shared/li
 import { assertUnreachable, makeMoocKind, makeTmcKind, match, unwrap } from "../../shared/lib"
 import type { RestoreTarget } from "../api/langs"
 import type { WorkspaceExercise } from "../api/workspaceManager"
-import { exerciseOperations } from "../ui/exerciseOperations"
+import type { ActionRun } from "../ui/actionRegistry"
+import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { formatTimestamp, parseDate } from "../utilities/dateDeadline"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
+import { forgetExerciseSourceFiles } from "./findExerciseSourceFile"
 import { fingerprintStudentFiles, recordKeptCopy } from "./keptCopies"
 import type { ReadyActionContext } from "./types"
 
@@ -160,15 +162,19 @@ export function submissionHistory(
  * state on the backend first.
  *
  * Rejects as a `BottleneckError` while another operation on the exercise is in flight.
+ *
+ * @param run The restore action already holding the exercise, as History starts it before asking;
+ * without it the restore starts its own.
  */
 export async function restoreOldSubmission(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
   target: RestoreTarget,
   submitFirst: boolean,
+  run?: ActionRun,
 ): Promise<Result<MoocOldSubmissionRestore, Error>> {
   const { langs, keptCopies } = actionContext.startup
-  return exerciseOperations.run(exercise.id, "restoring", async () => {
+  const restore = async (): Promise<Result<MoocOldSubmissionRestore, Error>> => {
     let keptFingerprint: string | undefined
     if (submitFirst) {
       const saved = await saveExerciseDocuments(exercise)
@@ -178,11 +184,22 @@ export async function restoreOldSubmission(
       keptFingerprint = await fingerprintStudentFiles(actionContext, exercise)
     }
     const restored = await langs.restoreSubmission(target, exercise.uri.fsPath, submitFirst)
+    forgetExerciseSourceFiles()
     if (restored.ok && restored.val !== "nothing-to-download") {
       const { id } = exercise
       await keptCopies.record(id, id.kind === "mooc" ? "backup" : "submission", keptFingerprint)
       await recordKeptCopy(actionContext, exercise, "restore")
     }
     return restored
-  })
+  }
+  if (run) {
+    return restore()
+  }
+  const spec = exerciseOperation(
+    exercise.id,
+    "restoring",
+    `Restoring a submission of ${exercise.exerciseSlug}`,
+    { kind: "screen", screen: resultsScreenOf(exercise) },
+  )
+  return actionRegistry.start(spec, restore)
 }

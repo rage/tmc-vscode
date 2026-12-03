@@ -1,9 +1,17 @@
 import { upperFirst } from "lodash"
 import type { Webview, WebviewOptions, WebviewPanel } from "vscode"
-import { Disposable, extensions, Uri, ViewColumn, window } from "vscode"
+import { Disposable, env, extensions, Uri, ViewColumn, window } from "vscode"
 import type * as vscode from "vscode"
 
-import type { ExerciseSubmissionPanel, LoginPanel, Panel, SubmissionView } from "../../shared/lib"
+import type {
+  CourseDetailsPanel,
+  CourseHomeView,
+  ExerciseSubmissionPanel,
+  FinishedAction,
+  LoginPanel,
+  Panel,
+  SubmissionView,
+} from "../../shared/lib"
 import {
   assertUnreachable,
   CourseIdentifier,
@@ -22,6 +30,7 @@ import type { ActionContext } from "../actions/types"
 import { isReady } from "../actions/types"
 import type { StoredExercise, UserData } from "../config/userdata"
 import { getExerciseIncludingClosedChapters } from "../config/userdata"
+import { actionRegistry } from "../ui/actionRegistry"
 import { buildCourseHomeView } from "../ui/courseHome"
 import { exerciseStandingView, leadsOnFrom, nextExerciseOf } from "../ui/exerciseStanding"
 import { failedUpdates } from "../ui/failedUpdates"
@@ -79,6 +88,10 @@ export class TmcPanel {
   // Until "ready", messages are only buffered: that handshake is the single path that
   // renders a panel, for a new document and one reloaded after being hidden alike.
   private _isWebviewReady = false
+  // A course change came while the retained course home was hidden; it is redrawn on reveal.
+  private _isCourseHomeViewStale = false
+  // The actions that ended well since the running actions were last posted.
+  private _finishedActions: FinishedAction[] = []
 
   // latest message per type targeted at _route's id, resent after it on "ready"
   // so a reload doesn't lose one-shot results that already fired
@@ -210,15 +223,34 @@ export class TmcPanel {
         })
       }
     }
+    // The course home each login screen replaced on screen, by login panel id, to go back to.
+    // One hidden behind the exercise file, as at Log In to Submit, must not come back over it.
+    const replacedCourseHomes = new Map<number, CourseDetailsPanel>()
     return Disposable.from(
       loginScreens.onDidOpen((panel) => {
+        const replaced = TmcPanel.mainPanel?._route
+        if (replaced?.type === "CourseDetails" && TmcPanel.mainPanel?._panel.visible) {
+          replacedCourseHomes.set(panel.id, replaced)
+        }
         TmcPanel.renderMain(extensionContext, actionContext, panel)
         post(panel)
       }),
       loginScreens.onDidUpdate(({ panel }) => post(panel)),
       loginScreens.onDidRequestClose((panel) => {
-        if (TmcPanel.mainPanel?._route?.id === panel.id) {
-          TmcPanel.mainPanel.dispose()
+        const replaced = replacedCourseHomes.get(panel.id)
+        replacedCourseHomes.delete(panel.id)
+        const main = TmcPanel.mainPanel
+        if (main?._route?.id !== panel.id) {
+          return
+        }
+        const isCourseAdded =
+          replaced !== undefined &&
+          isReady(actionContext) &&
+          actionContext.startup.userData.getCourse(replaced.courseId).ok
+        if (isCourseAdded) {
+          main._render({ ...replaced, id: nextPanelId() })
+        } else {
+          main.dispose()
         }
       }),
     )
@@ -242,6 +274,11 @@ export class TmcPanel {
     return [TmcPanel.mainPanel, TmcPanel.sidePanel].some(
       (shown) => shown !== undefined && !shown._isDisposed && shown._panel.visible,
     )
+  }
+
+  /** Whether the webview's document lives on while hidden, so messages still reach it. */
+  private get _isRetainedWhenHidden(): boolean {
+    return this._panel.options?.retainContextWhenHidden === true
   }
 
   /** Tells the two panels' log lines apart. */
@@ -274,8 +311,12 @@ export class TmcPanel {
       return
     }
     // A `reply` is left out: the reloaded webview asks again, and a replayed answer to the
-    // request of a page that no longer exists settles nothing.
-    if (message.type !== "reply" && message.target.id === this._route?.id) {
+    // request of a page that no longer exists settles nothing. So is an action's acknowledgement.
+    if (
+      message.type !== "reply" &&
+      message.type !== "actionSettled" &&
+      message.target.id === this._route?.id
+    ) {
       // Each failure is resent, not only the latest: a reloaded screen lists them all.
       const key =
         message.type === "operationFailed"
@@ -362,8 +403,9 @@ export class TmcPanel {
     const existing = isMain ? TmcPanel.mainPanel : TmcPanel.sidePanel
     if (existing !== undefined) {
       Logger.info(`Revealing the ${existing._webviewName} for "${route.type}"`)
-      // Rendering the shown screen again would reload its document for nothing.
-      if (existing._route?.id !== route.id) {
+      // Rendering the shown screen again would reload its document for nothing, and lose what
+      // the student started there.
+      if (existing._route?.id !== route.id && !showsSameScreen(existing._route, route)) {
         existing._render(route)
       }
       // A side panel Error Details put among the exercise files goes back beside them.
@@ -397,6 +439,9 @@ export class TmcPanel {
     const webviewPanel = window.createWebviewPanel(panelViewType, "TestMyCode", showOptions, {
       ...webviewOptions(extensionContext.extensionUri),
       enableFindWidget: true,
+      // The course home hides behind every exercise file it opens, and reloading it costs seconds
+      // over Remote-SSH. A reloaded results panel would also drop replies still under way.
+      retainContextWhenHidden: true,
     })
     const created = TmcPanel._adopt(webviewPanel, extensionContext, actionContext, route, isMain)
     if (isMain) {
@@ -412,10 +457,13 @@ export class TmcPanel {
    * saved. One whose screen cannot be shown any more, or whose activation failures this one
    * did not repeat, is closed instead. A restored side panel is always closed: the submission
    * it showed lived only in the previous extension host's memory.
+   *
+   * @param actionContext Awaited before a panel is restored, so registering early lets a restored
+   * tab say TestMyCode is starting meanwhile; `undefined` when activation failed, which closes it.
    */
   public static registerSerializers(
     extensionContext: vscode.ExtensionContext,
-    actionContext: ActionContext,
+    actionContext: ActionContext | Promise<ActionContext | undefined>,
   ): Disposable {
     const main = TmcPanel._registerMainSerializer(extensionContext, actionContext)
     // Without a serializer VS Code would restore the side panel's editor group empty.
@@ -432,12 +480,16 @@ export class TmcPanel {
 
   private static _registerMainSerializer(
     extensionContext: vscode.ExtensionContext,
-    actionContext: ActionContext,
+    pendingActionContext: ActionContext | Promise<ActionContext | undefined>,
   ): Disposable {
     return window.registerWebviewPanelSerializer(MAIN_PANEL_VIEW_TYPE, {
       deserializeWebviewPanel: async (webviewPanel, state) => {
-        const route = restoredRoute(state, actionContext, extensionContext)
-        if (!route || TmcPanel.mainPanel !== undefined) {
+        if (pendingActionContext instanceof Promise) {
+          webviewPanel.webview.html = startingContent()
+        }
+        const actionContext = await pendingActionContext
+        const route = actionContext && restoredRoute(state, actionContext, extensionContext)
+        if (!actionContext || !route || TmcPanel.mainPanel !== undefined) {
           Logger.info("Closing a restored main panel, which has no screen to show")
           webviewPanel.dispose()
           return
@@ -485,12 +537,16 @@ export class TmcPanel {
     this._isMain = isMain
 
     this._panel.onDidDispose(() => this.dispose(), null, this._disposables)
-    // A hidden webview's document is destroyed; the one VS Code loads on reveal sends "ready".
+    // Unless retained, a hidden webview's document is destroyed; the one VS Code loads on
+    // reveal sends "ready".
     this._panel.onDidChangeViewState(
       ({ webviewPanel }) => {
         if (webviewPanel.visible) {
           this._awaitReady()
-        } else {
+          if (this._isCourseHomeViewStale) {
+            this._onDidChangeCourses(undefined)
+          }
+        } else if (!this._isRetainedWhenHidden) {
           this._isWebviewReady = false
           this._stopAwaitingReady()
         }
@@ -538,6 +594,11 @@ export class TmcPanel {
         }),
       )
     }
+
+    this._disposables.push(
+      actionRegistry.onDidFinish((finished) => this._finishedActions.push(finished)),
+      actionRegistry.onDidChange(() => this._postRunningActions()),
+    )
 
     const handlerContext: HandlerContext = {
       host: this._createHost(extensionContext),
@@ -612,7 +673,7 @@ export class TmcPanel {
 
   /**
    * Keeps a CourseDetails screen and its tab title on the course's current state. Not
-   * buffered: the screen asks for it whenever its document loads.
+   * buffered: a document that loads gets the view with its panel.
    *
    * @param changed The one course that changed; `undefined` when any may have.
    */
@@ -629,15 +690,20 @@ export class TmcPanel {
       this.dispose()
       return
     }
-    // Hidden, the document is gone, and the one loaded on reveal asks for the view itself.
+    // A document loaded on reveal gets the view with its panel.
     if (!this._isWebviewReady) {
+      return
+    }
+    this._panel.title = panelTitle(route, this._actionContext)
+    // Building the view is the costly part, and a hidden screen has no one to show it to.
+    this._isCourseHomeViewStale = !this._panel.visible
+    if (this._isCourseHomeViewStale) {
       return
     }
     const view = buildCourseHomeView(this._actionContext, route.courseId)
     if (view.err) {
       return
     }
-    this._panel.title = panelTitle(route, this._actionContext)
     this._postTransient({
       type: "setCourseHomeView",
       target: { id: route.id, type: route.type },
@@ -681,7 +747,38 @@ export class TmcPanel {
     this._messageBuffer.clear()
     this._panel.title = panelTitle(route, this._actionContext)
     if (this._isWebviewReady && !this._isDisposed) {
-      renderPanel(route, this._panel.webview)
+      renderPanel(route, this._panel.webview, this._courseHomeViewOf(route))
+    }
+  }
+
+  /** Sends the webview every running action, and those that ended well since the last time. */
+  private _postRunningActions(): void {
+    if (!this._isWebviewReady || this._isDisposed) {
+      return
+    }
+    const finished = this._finishedActions
+    this._finishedActions = []
+    postMessageToWebview(
+      this._panel.webview,
+      { type: "runningActions", actions: actionRegistry.snapshot(), finished },
+      this._webviewName,
+    )
+  }
+
+  /**
+   * The view a CourseDetails `route` opens on, sent with it to save the screen asking; without
+   * one the screen asks, and shows why the view cannot be built.
+   */
+  private _courseHomeViewOf(route: Panel): CourseHomeView | undefined {
+    if (route.type !== "CourseDetails" || !isReady(this._actionContext)) {
+      return undefined
+    }
+    try {
+      const view = buildCourseHomeView(this._actionContext, route.courseId)
+      return view.ok ? view.val : undefined
+    } catch (error) {
+      Logger.warn("Could not build the course home view to send with its panel", error)
+      return undefined
     }
   }
 
@@ -690,7 +787,7 @@ export class TmcPanel {
     if (this._isWebviewReady || this._readyTimeout !== undefined) {
       return
     }
-    this._readyTimeout = setTimeout(() => this._replace(), READY_TIMEOUT_MS)
+    this._readyTimeout = setTimeout(() => this._replace(), readyTimeoutMs())
   }
 
   private _stopAwaitingReady(): void {
@@ -706,7 +803,7 @@ export class TmcPanel {
       return
     }
     Logger.warn(
-      `The ${this._webviewName} did not say "ready" within ${READY_TIMEOUT_MS} ms, replacing it`,
+      `The ${this._webviewName} did not say "ready" within ${readyTimeoutMs()} ms, replacing it`,
     )
     const showOptions = {
       viewColumn: this._panel.viewColumn ?? ViewColumn.Active,
@@ -737,11 +834,24 @@ export class TmcPanel {
       return
     }
     // Not `_render`, which would clear the buffer about to be resent.
-    renderPanel(route, this._panel.webview)
+    renderPanel(route, this._panel.webview, this._courseHomeViewOf(route))
     for (const buffered of this._messageBuffer.values()) {
       postMessageToWebview(this._panel.webview, buffered, this._webviewName)
     }
+    // A new document knows of nothing running; one that announced an end need not hear it again.
+    this._finishedActions = []
+    if (actionRegistry.running.length > 0) {
+      this._postRunningActions()
+    }
   }
+}
+
+/** Whether `next` is the screen `shown` already is, which then needs only revealing. */
+function showsSameScreen(shown: Panel | undefined, next: Panel): boolean {
+  if (shown?.type === "CourseDetails" && next.type === "CourseDetails") {
+    return CourseIdentifier.equals(shown.courseId, next.courseId)
+  }
+  return shown?.type === "AddCourse" && next.type === "AddCourse"
 }
 
 /**
@@ -869,6 +979,13 @@ const FAILURES_RESENT = 5
 /** How long a shown document may go without saying "ready" before its panel is replaced. */
 export const READY_TIMEOUT_MS = 10_000
 
+/** {@link READY_TIMEOUT_MS} over a remote connection, which can load the bundle that slowly. */
+export const REMOTE_READY_TIMEOUT_MS = 30_000
+
+function readyTimeoutMs(): number {
+  return env.remoteName === undefined ? READY_TIMEOUT_MS : REMOTE_READY_TIMEOUT_MS
+}
+
 function webviewOptions(extensionUri: Uri): WebviewOptions {
   return {
     enableScripts: true,
@@ -986,7 +1103,28 @@ function webviewContent(webview: Webview, extensionUri: Uri): string {
                 />
                 <script defer nonce="${nonce}" src="${scriptUri}"></script>
             </head>
-            <body></body>
+            <body>
+                <!-- Until the bundle runs; it hides once the app mounts beside it. -->
+                <style nonce="${nonce}">
+                    #tmc-loading:not(:only-child) { display: none; }
+                </style>
+                <p id="tmc-loading" role="status">Loading TestMyCode…</p>
+            </body>
+            </html>
+      `
+}
+
+/** What a restored tab shows while activation has yet to adopt it; it runs no script. */
+function startingContent(): string {
+  return /*html*/ `
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <title>TestMyCode</title>
+                <meta charset="UTF-8" />
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none';" />
+            </head>
+            <body><p role="status">Starting TestMyCode…</p></body>
             </html>
       `
 }

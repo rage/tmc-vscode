@@ -1,11 +1,14 @@
 import * as path from "path"
 
 import * as fs from "fs-extra"
+import { Ok } from "ts-results"
 import * as vscode from "vscode"
 
+import { ActionKeys } from "../../shared/lib"
 import { EXTENSION_VERSION, TMC_LANGS_CONFIG_DIR } from "../config/constants"
 import Storage from "../storage"
 import { v0, v1, v3 } from "../storage/data"
+import { actionRegistry } from "../ui/actionRegistry"
 import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
 import { isSamePath, Logger, versionChangeSince } from "../utilities"
 import { listWalkthroughUnlessUpdated, openWalkthroughWhenRegistered } from "../window/walkthrough"
@@ -101,7 +104,18 @@ export async function deferActivation(
   for (const id of commandIds) {
     standIns.push(
       vscode.commands.registerCommand(id, async (...args: unknown[]) => {
-        await activateOnce()
+        await actionRegistry.start(
+          {
+            key: ActionKeys.global("startup"),
+            label: "Starting TestMyCode",
+            feedback: { kind: "notification" },
+            whenRunning: "join",
+          },
+          async () => {
+            await activateOnce()
+            return Ok.EMPTY
+          },
+        )
         return vscode.commands.executeCommand(id, ...args)
       }),
     )

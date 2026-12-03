@@ -1,7 +1,7 @@
 {
   "name": "test-my-code",
   "displayName": "TestMyCode",
-  "version": "3.9.1",
+  "version": "3.9.2",
   "description": "TestMyCode extension for Visual Studio Code",
   "categories": [
     "Education",
@@ -914,11 +914,16 @@
       {
         "view": "tmcView",
         "when": "test-my-code:Degraded",
-        "contents": "TestMyCode could not start, so its courses and exercises are unavailable.\n[Show Details](command:tmc.viewInitializationErrorHelp)\n[Restart Extension Host](command:workbench.action.restartExtensionHost)\n[Show Logs](command:tmc.logs)"
+        "contents": "TestMyCode could not start, so its courses and exercises are unavailable.\n[Show Details](command:tmc.viewInitializationErrorHelp)\n[Try Again](command:workbench.action.restartExtensionHost)\n[Show Logs](command:tmc.logs)"
       },
       {
         "view": "tmcView",
-        "when": "test-my-code:Initialized && !test-my-code:LoggedIn",
+        "when": "test-my-code:Initialized && test-my-code:CheckingLogin",
+        "contents": "Checking your MOOC.fi login…"
+      },
+      {
+        "view": "tmcView",
+        "when": "test-my-code:Initialized && !test-my-code:CheckingLogin && !test-my-code:LoggedIn",
         "contents": "Log in with your MOOC.fi account to download and submit exercises.\n[Log In](command:tmc.showMoocLogin)\n[Read the Installation Guide](https://www.mooc.fi/en/installation/vscode)"
       },
       {

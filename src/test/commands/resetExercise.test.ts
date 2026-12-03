@@ -11,11 +11,12 @@ import { ExerciseStatus } from "../../api/workspaceManager"
 import { resetExercise } from "../../commands/resetExercise"
 import type { UserData } from "../../config/userdata"
 import { AiUseRefusedError } from "../../errors"
-import { exerciseOperations } from "../../ui/exerciseOperations"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { revertExerciseDocuments, saveExerciseDocuments } from "../../window/exerciseDocuments"
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
+import { holdExercise, runningLabels } from "../support/actions"
 
 vi.mock("../../window/exerciseDocuments", () => ({
   revertExerciseDocuments: vi.fn(async () => {}),
@@ -130,16 +131,31 @@ suite("Reset exercise command", function () {
     expect(reset).toHaveBeenCalledExactlyOnceWith(expect.anything(), uri.fsPath, false)
   })
 
-  test("shows progress while resetting and says in the status bar when done", async function () {
+  test("shows the reset from the click and says in the status bar when done", async function () {
     const context = actionContext("Reset Without Backup")
+
+    const resetting = resetExercise(context, uri)
+
+    expect(actionRegistry.running).toMatchObject([
+      { label: "Checking ex-1", operation: "resetting", feedback: { kind: "notification" } },
+    ])
+    await resetting
+    expect(context.dialog.statusMessage).toHaveBeenCalledExactlyOnceWith("Reset ex-1.")
+  })
+
+  test("checks the code before asking, and AI use under the reset's label", async function () {
+    const context = actionContext("Back Up and Reset")
+    let labelDuringAiCheck: string | undefined
+    context.startup.aiUseGate = {
+      refusal: async () => {
+        labelDuringAiCheck = runningLabels()[0]
+        return undefined
+      },
+    } as unknown as AiUseGate
 
     await resetExercise(context, uri)
 
-    expect(context.dialog.progressNotification).toHaveBeenCalledWith(
-      "Resetting ex-1…",
-      expect.any(Function),
-    )
-    expect(context.dialog.statusMessage).toHaveBeenCalledExactlyOnceWith("Reset ex-1.")
+    expect(labelDuringAiCheck).toBe("Backing up and resetting ex-1")
   })
 
   test("resets nothing when the confirmation is cancelled", async function () {
@@ -149,13 +165,11 @@ suite("Reset exercise command", function () {
   })
 
   test("refuses to reset while a submission of the same exercise is in flight", async function () {
-    const submission = exerciseOperations
-      .claim([idOfMoocExercise("mooc-ex-uuid")], "submitting")
-      .unwrap()
+    const submission = holdExercise(idOfMoocExercise("mooc-ex-uuid"), "submitting")
     try {
       await resetExercise(actionContext("Back Up and Reset"), uri)
     } finally {
-      submission.releaseAll()
+      await submission.finish()
     }
 
     expect(reset).not.toHaveBeenCalled()

@@ -10,6 +10,8 @@ import { withOperation } from "../api/withOperation"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { exerciseFor } from "../api/workspaceManager"
 import type { RetryOffer } from "../api/workspaceTrustGate"
+import type { ActionRun, ActionSpec } from "../ui/actionRegistry"
+import { runAction } from "../ui/actionRegistry"
 import { Logger } from "../utilities"
 
 /**
@@ -28,6 +30,8 @@ import { Logger } from "../utilities"
  * @param options.retryOffer What to ask before running the command again once trusted; without
  * it the command runs again unasked.
  * @param options.shownIn The screen of the exercise that shows a failure while it is on screen.
+ * @param options.action The action `body` runs as, started before the trust check; `body` then
+ * gets its run. Without it `body` reports through its own actions.
  * @returns What `body` returned, or `Err` when there was no exercise to run it against.
  * A failure has already been reported by the time this resolves.
  */
@@ -35,11 +39,12 @@ export async function runForExercise<T>(
   actionContext: ReadyActionContext,
   resource: vscode.Uri | undefined,
   label: string,
-  body: (exercise: WorkspaceExercise) => Promise<Result<T, Error>>,
+  body: (exercise: WorkspaceExercise, run: ActionRun | undefined) => Promise<Result<T, Error>>,
   options: {
     trustedCommand?: string
     retryOffer?: (exercise: WorkspaceExercise) => RetryOffer
     shownIn?: (exercise: WorkspaceExercise) => FailureSink
+    action?: (exercise: WorkspaceExercise) => ActionSpec
   } = {},
 ): Promise<Result<T, Error>> {
   const { dialog } = actionContext
@@ -58,17 +63,18 @@ export async function runForExercise<T>(
   }
 
   const { trustedCommand, retryOffer } = options
-  const run = (): Promise<Result<T, Error>> => {
+  const runChecked = (run: ActionRun | undefined): Promise<Result<T, Error>> => {
     const trusted = trustedCommand
       ? checkTrustRetrying(actionContext, trustedCommand, exercise, retryOffer?.(exercise))
       : Ok.EMPTY
-    return trusted.err ? Promise.resolve(trusted) : body(exercise)
+    return trusted.err ? Promise.resolve(trusted) : body(exercise, run)
   }
-  const failure = `${label} failed.`
   const shownIn = options.shownIn?.(exercise)
-  return shownIn
-    ? withOperation(dialog, { failure, shownIn }, run)
-    : withOperation(dialog, { failure }, run)
+  const failure = { failure: `${label} failed.`, ...(shownIn ? { shownIn } : {}) }
+  const action = options.action?.(exercise)
+  return action
+    ? runAction(dialog, { ...action, failure }, runChecked)
+    : withOperation(dialog, failure, () => runChecked(undefined))
 }
 
 /**

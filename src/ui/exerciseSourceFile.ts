@@ -6,8 +6,8 @@ import type { WorkspaceExercise } from "../api/workspaceManager"
 import { Logger } from "../utilities"
 
 /**
- * Opens the exercise's main source file in an editor. Never rejects: the exercise is already
- * open by the time this runs, so a file that cannot be shown is only logged.
+ * Opens the exercise's main source file in an editor. Never rejects: opening the exercise does
+ * not depend on it, so a file that cannot be shown is only logged.
  *
  * @returns Whether a file was opened; `false` when the exercise holds no source file.
  */

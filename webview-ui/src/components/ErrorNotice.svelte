@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte"
 
   import type { WebviewError } from "../../../shared/lib"
+  import { commandRunner } from "../utilities/commands.svelte"
   import { vscode } from "../utilities/vscode"
   import Button from "./Button.svelte"
   import Notice from "./Notice.svelte"
@@ -20,11 +21,15 @@
   let { error, kind = "error", title, ondismiss, dismissLabel, actions }: Props = $props()
 
   const remedies = $derived(error.actions ?? [])
+  const commands = commandRunner()
 </script>
 
 {#snippet allActions()}
   {#each remedies as remedy (remedy.command)}
-    <Button onclick={() => vscode.postMessage({ type: "runCommand", command: remedy.command })}>
+    <Button
+      pending={commands.isPending(remedy.command)}
+      onclick={() => commands.run(remedy.command)}
+    >
       {remedy.label}
     </Button>
   {/each}

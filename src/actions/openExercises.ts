@@ -65,12 +65,16 @@ export async function openExercises(
 /**
  * Opens given exercises, first downloading any not present locally: the Courses view offers
  * Open on exercises never downloaded.
+ *
+ * @param onDownloaded Runs once the exercises are on disk, before they join the workspace,
+ * which can take seconds: e.g. to show the file the student is waiting for.
  */
 export async function downloadAndOpenExercises(
   actionContext: ReadyActionContext,
   exerciseIdsToOpen: ExerciseIdentifier[],
   courseId: CourseIdentifier,
   progressPlace?: DownloadProgressPlace,
+  onDownloaded?: () => Promise<void>,
 ): Promise<Result<OpenedExercises & Warned, Error>> {
   const { userData, workspaceManager } = actionContext.startup
 
@@ -99,6 +103,7 @@ export async function downloadAndOpenExercises(
     }
     warnings.push(...downloaded.val.warnings)
   }
+  await onDownloaded?.()
 
   const opened = await openExercises(actionContext, exerciseIdsToOpen, courseId)
   if (opened.err) {

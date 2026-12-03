@@ -932,7 +932,7 @@ export const SCENARIOS: Scenario[] = [
       submissionViewMessage(submissionPanel.id, {
         ...tmcResultView(submissionFinished({ points: ["1.3", "1.4"] }), [], 2),
         isExercisePassed: true,
-        nextExercise: { name: "part01-04_exercise" },
+        nextExercise: { id: makeTmcKind({ tmcExerciseId: 104 }), name: "part01-04_exercise" },
       }),
     ],
   },
@@ -963,7 +963,10 @@ export const SCENARIOS: Scenario[] = [
           3,
         ),
         isExercisePassed: true,
-        nextExercise: { name: "Average of three numbers" },
+        nextExercise: {
+          id: makeMoocKind({ moocExerciseId: "average" }),
+          name: "Average of three numbers",
+        },
       }),
     ],
   },
@@ -1140,7 +1143,10 @@ export const SCENARIOS: Scenario[] = [
         pendingReview:
           "The points wait for a teacher's review, which starts once you complete and lock the chapter.",
         isExercisePassed: false,
-        nextExercise: { name: "Product of two numbers" },
+        nextExercise: {
+          id: makeMoocKind({ moocExerciseId: "product" }),
+          name: "Product of two numbers",
+        },
       }),
     ],
   },

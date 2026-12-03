@@ -6,10 +6,10 @@ import * as vscode from "vscode"
 
 import type { MoocDownloadFailure } from "../../../shared/langsSchema"
 import type { ExerciseStatus } from "../../../shared/lib"
-import { ExerciseIdentifier } from "../../../shared/lib"
-import { downloadOrUpdateExercises, downloadsSettled, findKeptCopy } from "../../actions"
+import { ActionKeys, ExerciseIdentifier } from "../../../shared/lib"
+import { downloadOrUpdateExercises, findKeptCopy } from "../../actions"
 import type { ReadyActionContext } from "../../actions/types"
-import Dialog from "../../api/dialog"
+import type Dialog from "../../api/dialog"
 import type Langs from "../../api/langs"
 import type {
   ClosedChapterOfExercise,
@@ -21,10 +21,9 @@ import type { Warned } from "../../api/withOperation"
 import type Settings from "../../config/settings"
 import * as errors from "../../errors"
 import { BottleneckError, CourseAccessLostError, InvalidTokenError } from "../../errors"
-import type { BackgroundJob } from "../../ui/backgroundJobs"
-import { backgroundJobs } from "../../ui/backgroundJobs"
+import type { RunningAction } from "../../ui/actionRegistry"
+import { actionRegistry } from "../../ui/actionRegistry"
 import { downloadFailures } from "../../ui/downloadFailures"
-import { exerciseOperations } from "../../ui/exerciseOperations"
 import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
 import { idOfMoocExercise, idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext, createMockAuthState } from "../mocks/actionContext"
@@ -130,10 +129,7 @@ suite("downloadOrUpdateExercises action", function () {
     const snapshot = (): void => {
       recorded.push(WATCHED_IDS.map((id) => [id, shownStatus(id)]))
     }
-    subscriptions = [
-      exerciseOperations.onDidChange(snapshot),
-      downloadFailures.onDidChange(snapshot),
-    ]
+    subscriptions = [actionRegistry.onDidChange(snapshot), downloadFailures.onDidChange(snapshot)]
   })
 
   afterEach(function () {
@@ -183,9 +179,9 @@ suite("downloadOrUpdateExercises action", function () {
 
   test("shows a requested download in a cancellable notification, an automatic one in the status bar", async function () {
     tmcMockValues.downloadTmcExercises = createDownloadResult([helloWorld], [])
-    const labels: string[] = []
-    const subscription = backgroundJobs.onDidChange(() =>
-      labels.push(...backgroundJobs.running.map((job) => job.label)),
+    const seen = new Set<RunningAction>()
+    const subscription = actionRegistry.onDidChange(() =>
+      actionRegistry.running.forEach((action) => seen.add(action)),
     )
     onTestFinished(() => subscription.dispose())
 
@@ -195,26 +191,27 @@ suite("downloadOrUpdateExercises action", function () {
     })
 
     expect(
-      vi.mocked(dialogMock.progressNotification).mock.calls.map(([, , options]) => options),
-    ).toEqual([{ cancellable: true, location: vscode.ProgressLocation.Notification }])
-    expect(new Set(labels)).toEqual(new Set(["Downloading hello_world"]))
+      [...seen].map(({ label, feedback, isCancellable }) => [label, feedback.kind, isCancellable]),
+    ).toEqual([
+      ["Downloading hello_world", "notification", true],
+      ["Downloading hello_world", "background", false],
+    ])
   })
 
-  test("is a long job, notified while its course home is hidden, when it updates", async function () {
+  test("shows a course home's update there, and in a notification while it is hidden", async function () {
     tmcMockValues.downloadTmcExercises = createDownloadResult([helloWorld], [])
-    const seen: BackgroundJob[] = []
-    const subscription = backgroundJobs.onDidChange(() => seen.push(...backgroundJobs.running))
+    const seen: RunningAction[] = []
+    const subscription = actionRegistry.onDidChange(() => seen.push(...actionRegistry.running))
     onTestFinished(() => subscription.dispose())
 
     await downloadOrUpdateExercises(actionContext(), [idOfTmcExercise(1)], TEST_COURSE_ID, {
       isUpdate: true,
-      isUnrequested: true,
+      progressPlace: "coursesView",
     })
 
     expect(seen[0]).toMatchObject({
       label: "Updating hello_world",
-      screen: { kind: "courseHome", courseId: TEST_COURSE_ID },
-      isLong: true,
+      feedback: { kind: "screen", screen: { kind: "courseHome", courseId: TEST_COURSE_ID } },
     })
   })
 
@@ -222,7 +219,7 @@ suite("downloadOrUpdateExercises action", function () {
     const heldAfterDownload: (string | undefined)[] = []
     fakeDownloads(tmcMock, async (_ids, onDownloaded) => {
       onDownloaded({ id: helloWorld.id, fraction: 1 })
-      heldAfterDownload.push(exerciseOperations.current(helloWorld.id))
+      heldAfterDownload.push(actionRegistry.operationOn(helloWorld.id))
       return createDownloadResult([helloWorld], [])
     })
 
@@ -232,32 +229,7 @@ suite("downloadOrUpdateExercises action", function () {
     await downloadOrUpdateExercises(actionContext(), [idOfTmcExercise(1)], TEST_COURSE_ID)
 
     expect(heldAfterDownload).toEqual(["downloading", undefined])
-    expect(exerciseOperations.current(helloWorld.id)).toBeUndefined()
-  })
-
-  test("downloadsSettled waits for a running download to end", async function () {
-    const finish = Promise.withResolvers<void>()
-    fakeDownloads(tmcMock, async () => {
-      await finish.promise
-      return createDownloadResult([helloWorld], [])
-    })
-    const downloading = downloadOrUpdateExercises(
-      actionContext(),
-      [idOfTmcExercise(1)],
-      TEST_COURSE_ID,
-    )
-    let isSettled = false
-    const settled = downloadsSettled().then(() => {
-      isSettled = true
-    })
-
-    await vi.waitFor(() => expect(tmcMock.downloadTmcExercises).toHaveBeenCalled())
-    expect(isSettled).toBe(false)
-    finish.resolve()
-    await downloading
-    await settled
-
-    expect(isSettled).toBe(true)
+    expect(actionRegistry.operationOn(helloWorld.id)).toBeUndefined()
   })
 
   test("says a failed update failed to update", async function () {
@@ -469,10 +441,10 @@ suite("downloadOrUpdateExercises action", function () {
   test("claims a whole download at once", async function () {
     const ids = Array.from({ length: 50 }, (_, index) => idOfTmcExercise(index + 1))
     const claimedAtFirstChange: boolean[] = []
-    const subscription = exerciseOperations.onDidChange(() => {
+    const subscription = actionRegistry.onDidChange(() => {
       if (claimedAtFirstChange.length === 0) {
         claimedAtFirstChange.push(
-          ids.every((id) => exerciseOperations.isRunning(id, "downloading")),
+          ids.every((id) => actionRegistry.operationOn(id) === "downloading"),
         )
       }
     })
@@ -486,14 +458,14 @@ suite("downloadOrUpdateExercises action", function () {
   test("marks a running download for a view drawn meanwhile, and clears it after", async function () {
     let duringDownload: unknown
     fakeDownloads(tmcMock, async () => {
-      duringDownload = exerciseOperations.isRunning(idOfTmcExercise(1), "downloading")
+      duringDownload = actionRegistry.operationOn(idOfTmcExercise(1)) === "downloading"
       return createDownloadResult([helloWorld], [])
     })
 
     await downloadOrUpdateExercises(actionContext(), [idOfTmcExercise(1)], TEST_COURSE_ID)
 
     expect(duringDownload).toBe(true)
-    expect(exerciseOperations.isRunning(idOfTmcExercise(1), "downloading")).toBe(false)
+    expect(actionRegistry.operationOn(idOfTmcExercise(1)) === "downloading").toBe(false)
   })
 
   test("refuses to download an exercise already downloading, without calling tmc-langs", async function () {
@@ -514,7 +486,7 @@ suite("downloadOrUpdateExercises action", function () {
 
     expect(second.err && second.val).toBeInstanceOf(BottleneckError)
     expect(tmcMock.downloadTmcExercises).toHaveBeenCalledOnce()
-    expect(exerciseOperations.isRunning(idOfTmcExercise(2), "downloading")).toBe(false)
+    expect(actionRegistry.operationOn(idOfTmcExercise(2)) === "downloading").toBe(false)
   })
 
   test("should return ids of successful downloads", async function () {
@@ -875,7 +847,7 @@ const WATCHED_IDS = [
 
 /** An exercise's status as the Courses view derives it while it is not on disk. */
 function shownStatus(id: ExerciseIdentifier): ExerciseStatus {
-  if (exerciseOperations.isRunning(id, "downloading")) {
+  if (actionRegistry.operationOn(id) === "downloading") {
     return "downloading"
   }
   return downloadFailures.has(id) ? "downloadFailed" : "closed"
@@ -911,11 +883,11 @@ suite("downloadOrUpdateExercises cancellation and progress", function () {
   const tmcIds = [idOfTmcExercise(1), idOfTmcExercise(2)]
   const moocIds = [idOfMoocExercise("mooc-1"), idOfMoocExercise("mooc-2")]
 
-  let cancel: () => void
-  let token: vscode.CancellationToken
-  let progressReports: { message?: string; increment?: number }[]
   let tmcMock: Langs
   let downloadedIdsPerCall: ExerciseIdentifier[][]
+
+  // As the Cancel of its notification or screen does.
+  const cancel = (): void => actionRegistry.cancel(ActionKeys.exercise(moocIds[0]!))
 
   const actionContext = (): ReadyActionContext => ({
     ...createMockActionContext({
@@ -927,50 +899,12 @@ suite("downloadOrUpdateExercises cancellation and progress", function () {
         } as never,
       },
     }),
-    // The real Dialog, so the fractions the action reports pass through the
-    // production increment wrapper before they are asserted on.
-    dialog: new Dialog(),
     settings: createSettingsMock()[0],
   })
 
   beforeEach(function () {
     ;[tmcMock] = createTMCMock()
     downloadedIdsPerCall = []
-    progressReports = []
-    const cancellationListeners: (() => void)[] = []
-    let cancellationRequested = false
-    cancel = (): void => {
-      cancellationRequested = true
-      cancellationListeners.forEach((listener) => listener())
-    }
-    token = {
-      get isCancellationRequested(): boolean {
-        return cancellationRequested
-      },
-      onCancellationRequested: (listener: () => void) => {
-        cancellationListeners.push(listener)
-        return { dispose: (): void => {} }
-      },
-    } as unknown as vscode.CancellationToken
-    vi.spyOn(vscode.window, "withProgress").mockImplementation((async (
-      _options: unknown,
-      task: (
-        progress: { report: (value: { message?: string; increment?: number }) => void },
-        cancellationToken: vscode.CancellationToken,
-      ) => Promise<unknown>,
-    ) =>
-      task(
-        {
-          report: (value): void => {
-            progressReports.push(value)
-          },
-        },
-        token,
-      )) as unknown as typeof vscode.window.withProgress)
-  })
-
-  afterEach(function () {
-    vi.restoreAllMocks()
   })
 
   test("never asks for the mooc exercises once the tmc download is cancelled", async function () {
@@ -1031,7 +965,7 @@ suite("downloadOrUpdateExercises cancellation and progress", function () {
     expect(interruptedLegs).toEqual([moocIds])
   })
 
-  test("keeps the progress bar moving while the second backend downloads", async function () {
+  test("keeps its progress rising while the second backend downloads", async function () {
     fakeDownloads(tmcMock, async (ids, onDownloaded) => {
       // Each backend counts its own exercises from 0 to 1, as the CLI does.
       ids.forEach((id, index) =>
@@ -1044,15 +978,16 @@ suite("downloadOrUpdateExercises cancellation and progress", function () {
       return downloadedAll(ids)
     })
 
+    const fractions: (number | undefined)[] = []
+    const subscription = actionRegistry.onDidChange(() =>
+      fractions.push(...actionRegistry.running.map(({ fraction }) => fraction)),
+    )
+    onTestFinished(() => subscription.dispose())
+
     await downloadOrUpdateExercises(actionContext(), [...tmcIds, ...moocIds], TEST_COURSE_ID)
 
-    // The wrapper drops any report that does not advance the bar, so the mooc
-    // leg's messages only survive if the fraction kept climbing past the tmc leg.
-    expect(progressReports.filter((report) => (report.increment ?? 0) > 0)).toEqual([
-      { increment: 25, message: "Downloaded 1" },
-      { increment: 25, message: "Downloaded 2" },
-      { increment: 25, message: "Downloaded mooc-1" },
-      { increment: 25, message: "Downloaded mooc-2" },
+    expect([...new Set(fractions.filter((fraction) => fraction !== undefined))]).toEqual([
+      0.25, 0.5, 0.75, 1,
     ])
   })
 })

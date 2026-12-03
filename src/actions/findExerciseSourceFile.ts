@@ -42,6 +42,17 @@ const DEFAULT_STUDENT_PATHS = ["src", "R"]
 const MAX_DEPTH = 6
 const MAX_ENTRIES = 2000
 
+// By exercise folder: finding one costs a CLI run and a walk of the folder.
+const foundSourceFiles = new Map<string, string>()
+// Bumped by each forget, so that a find started before one does not store its stale answer.
+let foundSourceFilesGeneration = 0
+
+/** Forgets every main source file found so far; call after anything rewrites exercise files. */
+export function forgetExerciseSourceFiles(): void {
+  foundSourceFiles.clear()
+  foundSourceFilesGeneration++
+}
+
 function isSourceFile(fileName: string): boolean {
   const extension = path.extname(fileName).toLowerCase()
   if (!SOURCE_EXTENSIONS.has(extension)) {
@@ -103,18 +114,31 @@ export async function findMainSourceFile(
 /**
  * The exercise's main source file, from the student files tmc-langs names for it, else from
  * the language plugins' default folders. `undefined` when the exercise holds no source file.
+ *
+ * A file found before is answered again while it exists, until {@link forgetExerciseSourceFiles}.
  */
 export async function findExerciseSourceFile(
   actionContext: ReadyActionContext,
   exercise: Pick<WorkspaceExercise, "uri" | "exerciseSlug">,
 ): Promise<string | undefined> {
   const exercisePath = exercise.uri.fsPath
+  const known = foundSourceFiles.get(exercisePath)
+  if (known !== undefined && (await fs.stat(known).catch(() => undefined))?.isFile()) {
+    return known
+  }
+  const generation = foundSourceFilesGeneration
   const studentPaths = await actionContext.startup.langs.getStudentFilePaths(exercisePath)
   if (studentPaths.err) {
     Logger.warn(`Could not read the student files of ${exercise.exerciseSlug}`, studentPaths.val)
   }
-  return (
+  const found =
     (studentPaths.ok ? await findMainSourceFile(exercisePath, studentPaths.val) : undefined) ??
     (await findMainSourceFile(exercisePath, DEFAULT_STUDENT_PATHS))
-  )
+  // A guess from the default folders is not kept: the CLI may name the right file next time.
+  if (found === undefined || studentPaths.err || generation !== foundSourceFilesGeneration) {
+    foundSourceFiles.delete(exercisePath)
+  } else {
+    foundSourceFiles.set(exercisePath, found)
+  }
+  return found
 }

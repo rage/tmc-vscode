@@ -4,6 +4,8 @@
     label: string
     onclick: () => void
     disabled?: boolean | undefined
+    /** Sent and not yet done: disabled, with a spinner. */
+    pending?: boolean | undefined
   }
 
   /** One thing the student should know about the course, and what they can do about it. */
@@ -51,7 +53,12 @@
           {#if actions.length > 0}
             <div class="actions">
               {#each actions as action (action.label)}
-                <Button secondary disabled={action.disabled} onclick={action.onclick}>
+                <Button
+                  secondary
+                  disabled={action.disabled}
+                  pending={action.pending}
+                  onclick={action.onclick}
+                >
                   {action.label}
                 </Button>
               {/each}
