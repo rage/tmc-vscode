@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.9.2] - 2026-12-03
+
+### Changed
+
+- Buttons respond at once: a button whose work is running shows a spinner and says what it is doing, and clicking it again waits for that work instead of starting it twice.
+- Opening an exercise from the course home opens its files sooner.
+- A refresh and a submit running together share one update of the course, and a submission's history stays shown while it reloads.
+
 ## [3.9.1] - 2026-11-27
 
 ### Fixed
