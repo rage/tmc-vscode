@@ -15,6 +15,7 @@
   import StatusBanner from "../components/StatusBanner.svelte"
   import ToolbarButton from "../components/ToolbarButton.svelte"
   import { announce } from "../utilities/a11y.svelte"
+  import { commandRunner, remedyButton } from "../utilities/commands.svelte"
   import { createRequester, HOST_STATE_TIMEOUT_MS } from "../utilities/script"
   import { restoreScroll } from "../utilities/uiState.svelte"
   import { vscode } from "../utilities/vscode"
@@ -49,6 +50,8 @@
       restoreScroll()
     })
   })
+
+  const commands = commandRunner()
 
   function runCommand(command: RunnableCommand) {
     vscode.postMessage({ type: "runCommand", command })
@@ -94,15 +97,7 @@
     if (topic.kind === "operation" && topic.details) {
       const [remedy] = topic.details.actions
       return {
-        primary: remedy
-          ? {
-              label: remedy.label,
-              onclick: () =>
-                "url" in remedy
-                  ? vscode.postMessage({ type: "openLinkInBrowser", url: remedy.url })
-                  : runCommand(remedy.command),
-            }
-          : showLogs,
+        primary: remedy ? remedyButton(remedy, commands) : showLogs,
         secondary: remedy ? [showLogs, copyDetails] : [copyDetails, reportIssue],
       }
     }

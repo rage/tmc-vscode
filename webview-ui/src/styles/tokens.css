@@ -23,6 +23,7 @@
   --tmc-font-size-mono: var(--vscode-editor-font-size, 13px);
 
   --tmc-fg-muted: var(--vscode-descriptionForeground);
+  --tmc-link: var(--vscode-textLink-foreground);
 
   /* Icon colours only: these fail text contrast on light themes. charts.green comes first
      because testing.iconPassed stays #73c991, 2:1 on white, in light themes. */

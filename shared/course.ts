@@ -369,6 +369,17 @@ export function submitRefusalSentence(
   }
 }
 
+/**
+ * The sentence that stands in for a part's browser exercises left out of the view, e.g. "2 more
+ * exercises are done on the course page."
+ *
+ * @param isAll The part shows no other exercises, so these are not "more".
+ */
+export function hiddenBrowserExercisesSentence(count: number, isAll: boolean): string {
+  const exercises = `${count}${isAll ? "" : " more"} ${count === 1 ? "exercise is" : "exercises are"}`
+  return `${exercises} done on the course page.`
+}
+
 /** What a teacher's review of an exercise waits for. */
 export type PendingReview = NonNullable<SharedMoocCourseExercise["pendingReview"]>
 

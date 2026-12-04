@@ -67,7 +67,7 @@ import { recordMoocEnrollment } from "./courseAccess"
 import { fingerprintStudentFiles } from "./keptCopies"
 import { pendingGradings } from "./pendingGradings"
 import { refreshCourseFor } from "./refreshCourse"
-import { browserOnlyRefusal, storedExerciseOf } from "./storedExercise"
+import { storedExerciseInEditor, storedExerciseOf } from "./storedExercise"
 import type { ReadyActionContext } from "./types"
 
 /** What a backend answered a submission with, reduced to what the shared flow acts on. */
@@ -447,21 +447,26 @@ export async function checkCanSubmit(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
 ): Promise<Result<SubmitReady, Error>> {
-  const stored = await storedExerciseWithAccess(actionContext, exercise)
-  if (stored.err) {
-    return stored
+  const withAccess = await storedExerciseWithAccess(actionContext, exercise)
+  if (withAccess.err) {
+    return withAccess
   }
-  const { course, exercise: courseExercise } = stored.val
   const submit = submitterFor(actionContext.startup.langs, exercise.backend, exercise.id)
   if (!submit) {
     return Err(
       new Error(`${exercise.exerciseSlug} is not a ${backendName(exercise.backend)} exercise.`),
     )
   }
-  const browserOnly = browserOnlyRefusal(courseExercise, "submitted from VS Code")
-  if (browserOnly) {
-    return Err(browserOnly)
+  const stored = await storedExerciseInEditor(
+    actionContext,
+    exercise,
+    withAccess.val,
+    "submitted from VS Code",
+  )
+  if (stored.err) {
+    return stored
   }
+  const { course, exercise: courseExercise } = stored.val
   // courses.mooc.fi refuses with a typed reason itself, and stored data can be out of date.
   const refusal = course.kind === "mooc" ? undefined : submitRefusalOf(courseExercise, new Date())
   if (refusal) {

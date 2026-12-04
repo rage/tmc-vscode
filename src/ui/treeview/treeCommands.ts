@@ -26,6 +26,7 @@ import { showExerciseSourceFile } from "../exerciseSourceFile"
 import { updateablesRegistry } from "../updateablesRegistry"
 import type { CoursesTreeItem, CoursesViewRow } from "./treeview"
 import {
+  BrowserExercisesTreeItem,
   COURSES_VIEW_ID,
   ExerciseTreeItem,
   exerciseItems,
@@ -49,7 +50,9 @@ export function targetRows(
   }
   return selection?.includes(clicked)
     ? selection.filter(
-        (row): row is CoursesTreeItem => !(row instanceof TrustCourseWorkspaceTreeItem),
+        (row): row is CoursesTreeItem =>
+          !(row instanceof TrustCourseWorkspaceTreeItem) &&
+          !(row instanceof BrowserExercisesTreeItem),
       )
     : [clicked]
 }
@@ -322,15 +325,16 @@ function byCourse(
 /**
  * Opens the course material page an exercise is on.
  *
- * @param target An exercise row, or a file or folder of an exercise on disk.
+ * @param target An exercise row, the row of a part's browser exercises, or a file or folder of an
+ * exercise on disk.
  */
 export async function openExerciseMaterial(
   actionContext: ReadyActionContext,
-  target: CoursesTreeItem | vscode.Uri | undefined,
+  target: CoursesTreeItem | BrowserExercisesTreeItem | vscode.Uri | undefined,
 ): Promise<void> {
   const url =
     target === undefined || target instanceof vscode.TreeItem
-      ? target instanceof ExerciseTreeItem
+      ? target instanceof ExerciseTreeItem || target instanceof BrowserExercisesTreeItem
         ? target.materialUrl
         : undefined
       : materialUrlOf(actionContext, target)

@@ -28,7 +28,7 @@
   import TestResults from "../components/TestResults.svelte"
   import ToolbarButton from "../components/ToolbarButton.svelte"
   import { announce } from "../utilities/a11y.svelte"
-  import { provideCommandRunner } from "../utilities/commands.svelte"
+  import { provideCommandRunner, remedyButton } from "../utilities/commands.svelte"
   import { runningActions } from "../utilities/runningActions.svelte"
   import { listenForFailures } from "../utilities/screenFailures.svelte"
   import { addMessageListener, createRequester } from "../utilities/script"
@@ -202,18 +202,7 @@
   // svelte-ignore state_referenced_locally -- the panel identity never changes: a new one remounts
   const commands = provideCommandRunner(panel)
   const remedies = $derived(
-    (shownError?.actions ?? []).map((remedy): BarAction =>
-      "url" in remedy
-        ? {
-            label: remedy.label,
-            onclick: () => vscode.postMessage({ type: "openLinkInBrowser", url: remedy.url }),
-          }
-        : {
-            label: remedy.label,
-            pending: commands.isPending(remedy.command),
-            onclick: () => commands.run(remedy.command),
-          },
-    ),
+    (shownError?.actions ?? []).map((remedy): BarAction => remedyButton(remedy, commands)),
   )
 
   /** The state's one suggested next step and its alternative; the rest is in `menuActions`. */

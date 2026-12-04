@@ -431,6 +431,12 @@
           "default": false,
           "description": "(Experimental) List the courses you are enrolled in on courses.mooc.fi in Add Course, so you can add them. Courses you have already added keep working when this is off.",
           "order": 5
+        },
+        "testMyCode.showBrowserExercises": {
+          "type": "boolean",
+          "default": false,
+          "description": "List the courses.mooc.fi exercises that are done on the course page, not in VS Code. When this is off, each chapter only says how many it has. Exercises already on this computer are always listed.",
+          "order": 6
         }
       }
     },

@@ -618,6 +618,7 @@ async function activateInner(
     coursesTree.setSource({
       getCourses: () => ready.userData.getCourses(),
       onDidChangeCourses: ready.userData.onDidChangeCourses,
+      showBrowserExercises: () => readyContext.settings.getShowBrowserExercises(),
       workspaceManager: ready.workspaceManager,
     })
   }

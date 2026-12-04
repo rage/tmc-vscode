@@ -1,12 +1,13 @@
 import type { Result } from "ts-results"
-import { Err } from "ts-results"
+import { Err, Ok } from "ts-results"
 
 import type { LocalCourseExercise } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import type { StoredExercise } from "../config/userdata"
 import { BrowserOnlyExerciseError, ChapterNotOpenError, ExerciseRemovedError } from "../errors"
-import { proseDateTime } from "../utilities"
+import { Logger, proseDateTime } from "../utilities"
+import { refreshCourseFor } from "./refreshCourse"
 import type { ReadyActionContext } from "./types"
 
 /**
@@ -46,12 +47,34 @@ export function storedExerciseOf(
 }
 
 /**
- * The refusal of an exercise on disk that is now done on the course page, which tmc-langs would
- * refuse with no reason the student can act on; `undefined` for any other exercise.
+ * `stored`, unless it is now done on the course page: then rechecked against a refreshed course,
+ * as the teacher may have moved it back to VS Code. Errs with `BrowserOnlyExerciseError` while it
+ * stays on the course page, which tmc-langs would refuse with no reason the student can act on.
  *
  * @param refused What cannot be done, e.g. "submitted from VS Code".
  */
-export function browserOnlyRefusal(
+export async function storedExerciseInEditor(
+  actionContext: ReadyActionContext,
+  exercise: Pick<WorkspaceExercise, "id" | "courseId" | "exerciseSlug">,
+  stored: StoredExercise,
+  refused: string,
+): Promise<Result<StoredExercise, Error>> {
+  if (!browserOnlyRefusal(stored.exercise, refused)) {
+    return Ok(stored)
+  }
+  const updated = await refreshCourseFor(actionContext, exercise.courseId)
+  if (updated.err) {
+    Logger.warn("Failed to recheck whether the exercise is done on the course page.", updated.val)
+  }
+  const current = storedExerciseOf(actionContext, exercise)
+  if (current.err) {
+    return current
+  }
+  const refusal = browserOnlyRefusal(current.val.exercise, refused)
+  return refusal ? Err(refusal) : current
+}
+
+function browserOnlyRefusal(
   exercise: LocalCourseExercise,
   refused: string,
 ): BrowserOnlyExerciseError | undefined {

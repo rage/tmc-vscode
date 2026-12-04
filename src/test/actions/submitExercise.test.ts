@@ -738,6 +738,33 @@ suite("submitExercise action, mooc", () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
+  test("submits once the refresh finds the exercise moved back to VS Code", async () => {
+    const [stored] = moocCourse.exercises
+    const course: MoocLocalCourseData = {
+      ...moocCourse,
+      exercises: [{ ...stored!, browserOnly: true }],
+    }
+    const { actionContext } = contextFor(makeMoocKind(course), {
+      submitMoocExercise: vi.fn(async () =>
+        Ok({
+          task_submission_id: TASK_SUBMISSION_ID,
+          slide_submission_id: "slide-submission-1",
+          exercise_page_url: EXERCISE_PAGE_URL,
+        }),
+      ),
+      waitForMoocGrading: vi.fn(async () => Ok(grading({}))),
+    })
+    vi.mocked(updateCourse).mockImplementationOnce(async () => {
+      course.exercises = [stored!]
+      return Ok({ isUpdated: true, warnings: [] })
+    })
+
+    const result = await submitExercise(actionContext, moocExercise)
+
+    expect(result.ok).toBe(true)
+    expect(actionContext.startup.langs.submitMoocExercise).toHaveBeenCalledOnce()
+  })
+
   test("checking whether it can submit refuses as the submit would, and submits nothing", async () => {
     const pastDeadline = {
       ...tmcCourse,

@@ -9,7 +9,7 @@ import { saveExerciseDocuments } from "../window/exerciseDocuments"
 import { checkAiUse } from "./checkAiUse"
 import { checkWorkspaceTrust } from "./checkWorkspaceTrust"
 import { fingerprintStudentFiles } from "./keptCopies"
-import { browserOnlyRefusal } from "./storedExercise"
+import { storedExerciseInEditor } from "./storedExercise"
 import type { ReadyActionContext } from "./types"
 
 /** A paste link, and whether it is an earlier paste's, reused because the code is unchanged. */
@@ -24,8 +24,8 @@ export interface PasteLink {
  *
  * Reports nothing: the caller shows the failure where the user asked from. A paste without a
  * link is an `Err`, never an empty `Ok`. Errs with `AiUseRefusedError` while AI assistance may
- * be on, `WorkspaceUntrustedError` in Restricted Mode, and `CourseAccessLostError` while the
- * backend refuses the course.
+ * be on, `WorkspaceUntrustedError` in Restricted Mode, `BrowserOnlyExerciseError` for an exercise
+ * now done on the course page, and `CourseAccessLostError` while the backend refuses the course.
  */
 export async function pasteExercise(
   actionContext: ReadyActionContext,
@@ -63,9 +63,16 @@ export async function pasteExercise(
         return Err(new Error("Get Help is not available in an exam."))
       }
       const stored = userData.getExercise(exerciseId)
-      const browserOnly = stored.ok && browserOnlyRefusal(stored.val.exercise, "sent for help")
-      if (browserOnly) {
-        return Err(browserOnly)
+      if (stored.ok) {
+        const inEditor = await storedExerciseInEditor(
+          actionContext,
+          exercise,
+          stored.val,
+          "sent for help",
+        )
+        if (inEditor.err) {
+          return inEditor
+        }
       }
       const trusted = checkWorkspaceTrust(actionContext)
       if (trusted.err) {

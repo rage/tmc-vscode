@@ -1031,6 +1031,18 @@ suite("the course home", () => {
     await vi.waitFor(() => expect(screen.queryByText(/Nothing left to do/)).not.toBeInTheDocument())
   })
 
+  test("with nothing left in VS Code, points to the course page for its browser exercises", async () => {
+    const view = courseHomeView({ isAllDone: true })
+    await renderHome({
+      ...view,
+      parts: view.parts.map((part) => ({ ...part, browserExercises: { count: 1 } })),
+    })
+
+    expect(screen.getByRole("list", { name: "Course notices" })).toHaveTextContent(
+      "Every exercise in VS Code is passed or closed for submissions. Check the course page for the ones done there.",
+    )
+  })
+
   test("with nothing else left, says an exercise waits for review rather than nothing is left", async () => {
     await renderHome(
       courseHomeView({
@@ -1099,6 +1111,42 @@ suite("the course home", () => {
     await tick()
 
     expect(screen.queryByRole("menuitem", { name: "Open Course Material" })).not.toBeInTheDocument()
+  })
+
+  test("says how many more of a part's exercises are done on the course page, linking to it", async () => {
+    await renderHome(
+      courseHomeView({
+        backend: "mooc",
+        parts: [
+          {
+            key: "loops",
+            name: "Loops",
+            isDefaultOpen: true,
+            exercises: [courseHomeExercise(1, "for_loop", { passed: true })],
+            browserExercises: { count: 2, url: "https://courses.example/loops" },
+          },
+          {
+            key: "quizzes",
+            name: "Quizzes",
+            isDefaultOpen: true,
+            exercises: [],
+            browserExercises: { count: 1 },
+          },
+        ],
+      }),
+      moocPanel(),
+    )
+
+    expect(screen.getByText("1/1 passed")).toBeInTheDocument()
+    expect(screen.getByText(/2 more exercises are done on the course page\./)).toBeInTheDocument()
+    expect(screen.getByText(/^\s*1 exercise is done on the course page\./)).toBeInTheDocument()
+    expect(screen.queryByText("0/0 passed")).not.toBeInTheDocument()
+    await fireEvent.click(screen.getByRole("button", { name: "Open course page" }))
+
+    expect(postedMessages).toHaveBeenCalledWith({
+      type: "openLinkInBrowser",
+      url: "https://courses.example/loops",
+    })
   })
 
   test("opens an exercise's course material page from its row", async () => {

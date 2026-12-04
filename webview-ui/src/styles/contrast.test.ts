@@ -23,6 +23,7 @@ const BODY_TEXT = "var(--vscode-editor-foreground)"
 const PAIRINGS: Pairing[] = [
   { name: "body text", foreground: BODY_TEXT, minimum: TEXT },
   { name: "muted text", foreground: "var(--tmc-fg-muted)", minimum: TEXT },
+  { name: "link text", foreground: "var(--tmc-link)", minimum: TEXT },
   {
     name: "code block text",
     foreground: BODY_TEXT,

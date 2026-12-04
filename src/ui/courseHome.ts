@@ -63,7 +63,7 @@ function isOnDisk(exercise: ExerciseView): boolean {
 }
 
 function courseView(
-  { startup }: ReadyActionContext,
+  { startup, settings }: ReadyActionContext,
   course: LocalCourseData,
   now: Date,
 ): PartView[] {
@@ -73,6 +73,7 @@ function courseView(
     updateable: updateablesRegistry.get(LocalCourseData.getCourseId(course)),
     isRemoved: (id) => updateablesRegistry.isRemoved(id),
     now,
+    showBrowserExercises: settings.getShowBrowserExercises(),
   })
 }
 
@@ -170,7 +171,9 @@ export function buildCourseHomeView(
           },
         }
       : {}),
-    isAllDone: exercises.length > 0 && nextExercise === undefined,
+    isAllDone:
+      (exercises.length > 0 || parts.some((part) => part.hiddenBrowserExercises)) &&
+      nextExercise === undefined,
     hasReachedLastExercise: lastExerciseReached.has(courseId),
     newExercises: exercises
       .filter((ex) => ex.status === "new" && newKeys.has(ExerciseIdentifier.key(ex.id)))
@@ -203,6 +206,12 @@ export function buildCourseHomeView(
           : "Other exercises"
         : partLabel(part.name),
       isDefaultOpen: part.isDefaultOpen,
+      ...(part.hiddenBrowserExercises && {
+        browserExercises: {
+          count: part.hiddenBrowserExercises.count,
+          url: part.hiddenBrowserExercises.pageUrl,
+        },
+      }),
       ...(part.opensAt
         ? {
             locked: {

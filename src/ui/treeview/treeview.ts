@@ -13,6 +13,7 @@ import {
   SOFT_DEADLINE_PENALTY,
   SUBMIT_REFUSAL_ICONS,
   SUBMIT_REFUSAL_LABELS,
+  hiddenBrowserExercisesSentence,
   submitRefusalSentence,
   arePointsHeldForReview,
   pendingReviewSentence,
@@ -31,7 +32,7 @@ import { downloadFailures } from "../downloadFailures"
 import { pointsText } from "../points"
 import { tooltipOf } from "../tooltip"
 import { updateablesRegistry } from "../updateablesRegistry"
-import type { ExerciseView, PartView } from "./courseViewModel"
+import type { ExerciseView, HiddenBrowserExercises, PartView } from "./courseViewModel"
 import { buildCourseView, onDiskByCourse, shownDeadline } from "./courseViewModel"
 
 /** The id of the TestMyCode view, for `withProgress({ location: { viewId } })` too. */
@@ -41,6 +42,8 @@ export const COURSES_VIEW_ID = "tmcView"
 export interface CoursesTreeSource {
   getCourses: () => LocalCourseData[]
   onDidChangeCourses: vscode.Event<unknown>
+  /** `testMyCode.showBrowserExercises`; see `CourseViewState`. */
+  showBrowserExercises: () => boolean
   workspaceManager: Pick<
     WorkspaceManager,
     | "activeCourse"
@@ -73,8 +76,14 @@ interface RenderContext {
 /** A course, part or exercise row of the Courses view; the view's row commands receive these. */
 export type CoursesTreeItem = CourseTreeItem | PartTreeItem | ExerciseTreeItem
 
+/** A row directly under a course: a part, or for a course with no parts an exercise or hint row. */
+type CourseChildRow = PartTreeItem | ExerciseTreeItem | BrowserExercisesTreeItem
+
 /** Any row of the Courses view. */
-export type CoursesViewRow = CoursesTreeItem | TrustCourseWorkspaceTreeItem
+export type CoursesViewRow =
+  | CoursesTreeItem
+  | TrustCourseWorkspaceTreeItem
+  | BrowserExercisesTreeItem
 
 /** The Courses view's first row while its course workspace is in Restricted Mode. */
 export class TrustCourseWorkspaceTreeItem extends vscode.TreeItem {
@@ -84,6 +93,43 @@ export class TrustCourseWorkspaceTreeItem extends vscode.TreeItem {
     this.description = "to run tests and submit"
     this.iconPath = new vscode.ThemeIcon("workspace-untrusted")
     this.command = { command: TRUST_COURSE_WORKSPACE_COMMAND, title: "Trust Course Workspace" }
+  }
+}
+
+/**
+ * The row that stands in for a part's browser exercises the view leaves out, which opens the
+ * course page they are done on.
+ */
+export class BrowserExercisesTreeItem extends vscode.TreeItem {
+  public readonly materialUrl: string | undefined
+  private readonly _sentence: string
+
+  public constructor(
+    public readonly parent: CourseTreeItem | PartTreeItem,
+    hidden: HiddenBrowserExercises,
+    isAll: boolean,
+  ) {
+    super(countOf(hidden.count, "exercise"), vscode.TreeItemCollapsibleState.None)
+    this.id = `${parent.id}/:browserExercises`
+    this.description = "on the course page"
+    this.accessibilityInformation = {
+      label: `${countOf(hidden.count, "exercise")}, on the course page`,
+    }
+    this.iconPath = new vscode.ThemeIcon("globe", new vscode.ThemeColor("disabledForeground"))
+    this.materialUrl = hidden.pageUrl
+    this.contextValue = "browserExercises"
+    this._sentence = hiddenBrowserExercisesSentence(hidden.count, isAll)
+    if (hidden.pageUrl) {
+      this.command = {
+        command: "tmc.openExerciseMaterial",
+        title: "Open Course Page",
+        arguments: [this],
+      }
+    }
+  }
+
+  public buildTooltip(): vscode.MarkdownString {
+    return tooltipOf([this._sentence])
   }
 }
 
@@ -100,8 +146,8 @@ export class CourseTreeItem extends vscode.TreeItem {
   public readonly courseId: CourseIdentifier
   public readonly parent: undefined = undefined
   private readonly _tooltipLines: string[]
-  private readonly _buildChildren: () => (PartTreeItem | ExerciseTreeItem)[]
-  private _children: (PartTreeItem | ExerciseTreeItem)[] | undefined
+  private readonly _buildChildren: () => CourseChildRow[]
+  private _children: CourseChildRow[] | undefined
 
   public constructor(course: LocalCourseData, parts: PartView[], context: RenderContext) {
     const title = LocalCourseData.getCourseTitle(course)
@@ -185,14 +231,26 @@ export class CourseTreeItem extends vscode.TreeItem {
     ])
     this.command = { command: "tmc.courseDetails", title: "Show Course", arguments: [this] }
     const courseContext = { ...context, isCourseWorkspace: isActive }
+    const [onlyPart] = parts
     this._buildChildren = () =>
-      parts.length === 1 && parts[0]?.isUngrouped
-        ? exercises.map((ex) => new ExerciseTreeItem(this, this.courseId, ex, courseContext))
+      parts.length === 1 && onlyPart?.isUngrouped
+        ? [
+            ...exercises.map((ex) => new ExerciseTreeItem(this, this.courseId, ex, courseContext)),
+            ...(onlyPart.hiddenBrowserExercises
+              ? [
+                  new BrowserExercisesTreeItem(
+                    this,
+                    onlyPart.hiddenBrowserExercises,
+                    exercises.length === 0,
+                  ),
+                ]
+              : []),
+          ]
         : parts.map((part) => new PartTreeItem(this, part, courseContext))
   }
 
   /** The course's parts, or its exercises directly when none of them names a part. */
-  public get children(): (PartTreeItem | ExerciseTreeItem)[] {
+  public get children(): CourseChildRow[] {
     this._children ??= this._buildChildren()
     return this._children
   }
@@ -210,7 +268,7 @@ export class PartTreeItem extends vscode.TreeItem {
   public readonly courseId: CourseIdentifier
   /** The mooc chapter the part is; `undefined` for a tmc part or the ungrouped exercises. */
   public readonly chapterName: string | undefined
-  public readonly children: ExerciseTreeItem[]
+  public readonly children: (ExerciseTreeItem | BrowserExercisesTreeItem)[]
   private readonly _tooltipLines: string[]
 
   public constructor(
@@ -229,16 +287,19 @@ export class PartTreeItem extends vscode.TreeItem {
     this.chapterName = part.number === undefined ? undefined : part.name
     this.id = `${parent.id}/${part.key}`
     const passed = part.exercises.filter((ex) => ex.passed).length
+    const shownCount = part.exercises.length
+    const hidden = part.hiddenBrowserExercises
     const shownNextDeadline = part.nextDeadline && !context.isOffline ? part.nextDeadline : null
     const nextDeadline = shownNextDeadline
       ? formatDeadline(shownNextDeadline, context.now, context.locale)
       : undefined
     this._tooltipLines = showFacts(this, label, [
-      {
-        description: `${passed}/${part.exercises.length} passed`,
-        spoken: `${passed} of ${part.exercises.length} passed`,
-        tooltip: `${passed} of ${part.exercises.length} exercises passed`,
+      shownCount > 0 && {
+        description: `${passed}/${shownCount} passed`,
+        spoken: `${passed} of ${shownCount} passed`,
+        tooltip: `${passed} of ${shownCount} exercises passed`,
       },
+      hidden && { tooltip: hiddenBrowserExercisesSentence(hidden.count, shownCount === 0) },
       shownNextDeadline && {
         description: `next deadline ${formatDeadlineBriefly(shownNextDeadline, context.now, context.locale)}`,
         spoken: `next deadline ${nextDeadline}`,
@@ -262,9 +323,11 @@ export class PartTreeItem extends vscode.TreeItem {
         tooltip: "This chapter is locked, so its exercises can no longer be submitted.",
       },
     ])
+    const total = shownCount + (hidden?.count ?? 0)
+    const isAllPassed = total > 0 && passed + (hidden?.passedCount ?? 0) === total
     this.iconPath = new vscode.ThemeIcon(
-      passed === part.exercises.length ? "pass-filled" : "list-tree",
-      passed === part.exercises.length ? new vscode.ThemeColor("charts.green") : undefined,
+      isAllPassed ? "pass-filled" : "list-tree",
+      isAllPassed ? new vscode.ThemeColor("charts.green") : undefined,
     )
     this.contextValue = [
       "part",
@@ -272,9 +335,10 @@ export class PartTreeItem extends vscode.TreeItem {
       ...(part.exercises.some((ex) => ex.status === "closed") ? ["hasClosed"] : []),
       ...(part.exercises.some((ex) => ex.status === "opened") ? ["hasOpened"] : []),
     ].join(".")
-    this.children = part.exercises.map(
-      (ex) => new ExerciseTreeItem(this, this.courseId, ex, context),
-    )
+    this.children = [
+      ...part.exercises.map((ex) => new ExerciseTreeItem(this, this.courseId, ex, context)),
+      ...(hidden ? [new BrowserExercisesTreeItem(this, hidden, shownCount === 0)] : []),
+    ]
   }
 
   public buildTooltip(): vscode.MarkdownString {
@@ -708,7 +772,9 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
       this._drawnRows = drawnRows(roots, this._isRestricted)
       return this._isRestricted ? [new TrustCourseWorkspaceTreeItem(), ...roots] : roots
     }
-    return element instanceof ExerciseTreeItem || element instanceof TrustCourseWorkspaceTreeItem
+    return element instanceof ExerciseTreeItem ||
+      element instanceof TrustCourseWorkspaceTreeItem ||
+      element instanceof BrowserExercisesTreeItem
       ? []
       : element.children
   }
@@ -812,6 +878,7 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
     if (!this._views) {
       const onDiskOf = onDiskByCourse(this._source?.workspaceManager.getExercises() ?? [])
       const now = new Date()
+      const showBrowserExercises = this._source?.showBrowserExercises() ?? false
       this._views = this._visibleCourses().map((course) => {
         const courseId = LocalCourseData.getCourseId(course)
         const parts = buildCourseView(course, {
@@ -820,6 +887,7 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
           updateable: updateablesRegistry.get(courseId),
           isRemoved: (id) => updateablesRegistry.isRemoved(id),
           now,
+          showBrowserExercises,
         })
         return { course, parts }
       })
@@ -871,7 +939,7 @@ export function downloadStatusOf(
  * below the trust row while `isRestricted`.
  */
 function drawnRows(items: readonly CoursesTreeItem[], isRestricted: boolean): string {
-  const drawn = (item: CoursesTreeItem): unknown => [
+  const drawn = (item: CoursesTreeItem | BrowserExercisesTreeItem): unknown => [
     item.id,
     item.label,
     item.description,
@@ -882,13 +950,20 @@ function drawnRows(items: readonly CoursesTreeItem[], isRestricted: boolean): st
     item.buildTooltip().value,
     item instanceof ExerciseTreeItem
       ? item.exerciseUri?.fsPath
-      : item.children.map((child) => drawn(child)),
+      : item instanceof BrowserExercisesTreeItem
+        ? item.materialUrl
+        : item.children.map((child) => drawn(child)),
   ]
   return JSON.stringify([isRestricted, items.map((item) => drawn(item))])
 }
 
 /** Every exercise under `item`, in view order. */
-export function exerciseItems(item: CoursesTreeItem): ExerciseTreeItem[] {
+export function exerciseItems(
+  item: CoursesTreeItem | BrowserExercisesTreeItem,
+): ExerciseTreeItem[] {
+  if (item instanceof BrowserExercisesTreeItem) {
+    return []
+  }
   return item instanceof ExerciseTreeItem
     ? [item]
     : item.children.flatMap((child) => exerciseItems(child))

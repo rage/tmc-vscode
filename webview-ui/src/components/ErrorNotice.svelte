@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte"
 
   import type { WebviewError } from "../../../shared/lib"
-  import { commandRunner } from "../utilities/commands.svelte"
+  import { commandRunner, remedyButton } from "../utilities/commands.svelte"
   import { vscode } from "../utilities/vscode"
   import Button from "./Button.svelte"
   import Notice from "./Notice.svelte"
@@ -25,18 +25,9 @@
 </script>
 
 {#snippet allActions()}
-  {#each remedies as remedy (remedy.label)}
-    {#if "url" in remedy}
-      {@const { url } = remedy}
-      <Button onclick={() => vscode.postMessage({ type: "openLinkInBrowser", url })}>
-        {remedy.label}
-      </Button>
-    {:else}
-      {@const { command } = remedy}
-      <Button pending={commands.isPending(command)} onclick={() => commands.run(command)}>
-        {remedy.label}
-      </Button>
-    {/if}
+  {#each remedies as remedy ("url" in remedy ? remedy.url : remedy.command)}
+    {@const { label, pending, onclick } = remedyButton(remedy, commands)}
+    <Button {pending} {onclick}>{label}</Button>
   {/each}
   {@render actions?.()}
   {#if error.detailsId !== undefined}
