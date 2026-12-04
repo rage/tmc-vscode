@@ -26,6 +26,7 @@ import type { OperationWarning, Warned } from "../api/withOperation"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import type { StoredExercise, UserData } from "../config/userdata"
 import {
+  BrowserOnlyExerciseError,
   ChapterLockedError,
   CourseAccessLostError,
   ExerciseLockedError,
@@ -66,7 +67,7 @@ import { recordMoocEnrollment } from "./courseAccess"
 import { fingerprintStudentFiles } from "./keptCopies"
 import { pendingGradings } from "./pendingGradings"
 import { refreshCourseFor } from "./refreshCourse"
-import { storedExerciseOf } from "./storedExercise"
+import { browserOnlyRefusal, storedExerciseOf } from "./storedExercise"
 import type { ReadyActionContext } from "./types"
 
 /** What a backend answered a submission with, reduced to what the shared flow acts on. */
@@ -457,6 +458,10 @@ export async function checkCanSubmit(
       new Error(`${exercise.exerciseSlug} is not a ${backendName(exercise.backend)} exercise.`),
     )
   }
+  const browserOnly = browserOnlyRefusal(courseExercise, "submitted from VS Code")
+  if (browserOnly) {
+    return Err(browserOnly)
+  }
   // courses.mooc.fi refuses with a typed reason itself, and stored data can be out of date.
   const refusal = course.kind === "mooc" ? undefined : submitRefusalOf(courseExercise, new Date())
   if (refusal) {
@@ -618,6 +623,11 @@ function refusalError(refusal: SubmitRefusal, exercise: LocalCourseExercise): Er
   const chapterName = exercise.kind === "mooc" ? exercise.data.chapter?.name : undefined
   const sentence = submitRefusalSentence(refusal, name, chapterName)
   switch (refusal) {
+    case "browserOnly":
+      return new BrowserOnlyExerciseError(
+        sentence,
+        exercise.kind === "mooc" ? exercise.data.pageUrl : undefined,
+      )
     case "chapterNotUnlockedYet":
     case "chapterCompletedAndLocked":
       return new ChapterLockedError(sentence)

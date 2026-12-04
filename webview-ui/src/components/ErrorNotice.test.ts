@@ -38,6 +38,24 @@ suite("ErrorNotice component", () => {
     })
   })
 
+  test("offers a link remedy as a button that opens its page in the browser", async () => {
+    render(ErrorNotice, {
+      props: {
+        error: {
+          message: "Quiz is now done on the course page.",
+          actions: [{ label: "Open Course Page", url: "https://courses.example/quiz" }],
+        },
+      },
+    })
+
+    ;(await screen.findByRole("button", { name: "Open Course Page" })).click()
+
+    expect(postedMessages).toHaveBeenCalledWith({
+      type: "openLinkInBrowser",
+      url: "https://courses.example/quiz",
+    })
+  })
+
   test("puts the caller's actions after the remedies", async () => {
     render(ErrorNotice, {
       props: {

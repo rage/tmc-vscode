@@ -25,13 +25,18 @@
 </script>
 
 {#snippet allActions()}
-  {#each remedies as remedy (remedy.command)}
-    <Button
-      pending={commands.isPending(remedy.command)}
-      onclick={() => commands.run(remedy.command)}
-    >
-      {remedy.label}
-    </Button>
+  {#each remedies as remedy (remedy.label)}
+    {#if "url" in remedy}
+      {@const { url } = remedy}
+      <Button onclick={() => vscode.postMessage({ type: "openLinkInBrowser", url })}>
+        {remedy.label}
+      </Button>
+    {:else}
+      {@const { command } = remedy}
+      <Button pending={commands.isPending(command)} onclick={() => commands.run(command)}>
+        {remedy.label}
+      </Button>
+    {/if}
   {/each}
   {@render actions?.()}
   {#if error.detailsId !== undefined}

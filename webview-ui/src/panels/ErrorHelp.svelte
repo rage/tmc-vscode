@@ -95,7 +95,13 @@
       const [remedy] = topic.details.actions
       return {
         primary: remedy
-          ? { label: remedy.label, onclick: () => runCommand(remedy.command) }
+          ? {
+              label: remedy.label,
+              onclick: () =>
+                "url" in remedy
+                  ? vscode.postMessage({ type: "openLinkInBrowser", url: remedy.url })
+                  : runCommand(remedy.command),
+            }
           : showLogs,
         secondary: remedy ? [showLogs, copyDetails] : [copyDetails, reportIssue],
       }

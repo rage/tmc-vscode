@@ -82,6 +82,10 @@ suite("submitRefusalOf", () => {
     expect(submitRefusalOf(mooc({ deadline: "2026-11-14T00:00:00Z" }), now)).toBeUndefined()
   })
 
+  test("refuses a browser exercise before its own other reasons", () => {
+    expect(submitRefusalOf(mooc({ browserOnly: true, outOfTries: true }), now)).toBe("browserOnly")
+  })
+
   test("refuses a used-up try limit, also once passed", () => {
     expect(submitRefusalOf(mooc({ outOfTries: true }), now)).toBe("outOfTries")
     expect(submitRefusalOf(mooc({ passed: true, triesLeft: 0 }), now)).toBe("outOfTries")

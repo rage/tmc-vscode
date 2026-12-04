@@ -2,8 +2,9 @@ import * as vscode from "vscode"
 
 import type { CourseIdentifier } from "../../shared/lib"
 import { backendName, LocalCourseData, NOT_LOGGED_IN_MESSAGE } from "../../shared/lib"
+import type { ErrorAction } from "../errors"
 import { isSessionLost, presentationFor } from "../errors"
-import { Logger } from "../utilities"
+import { Logger, openWebLink } from "../utilities"
 import { errorDetails } from "./errorDetails"
 
 /** One quick-pick row: what the user reads and what picking it yields. */
@@ -29,6 +30,16 @@ export function separator(label: string): Separator {
 
 /** A notification button: label and press callback. Resolved by identity, so labels may repeat. */
 export type NotificationButton = [label: string, callback: () => void]
+
+/** The notification button that runs an error's remedy. */
+export function remedyButton(action: ErrorAction): NotificationButton {
+  return [
+    action.label,
+    "url" in action
+      ? (): void => void openWebLink(action.url)
+      : (): void => void vscode.commands.executeCommand(action.command),
+  ]
+}
 
 type NotificationAction = vscode.MessageItem & { callback: () => void }
 
@@ -185,13 +196,7 @@ export default class Dialog {
       return
     }
     const presentation = presentationFor(error)
-    const buttons = [
-      ...extraButtons,
-      ...presentation.actions.map<NotificationButton>(({ label, command }) => [
-        label,
-        (): void => void vscode.commands.executeCommand(command),
-      ]),
-    ]
+    const buttons = [...extraButtons, ...presentation.actions.map((action) => remedyButton(action))]
     if (presentation.isHeldBack) {
       Logger.info(message, error)
       return this.warningNotification(presentation.message, ...buttons)

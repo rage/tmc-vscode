@@ -1,6 +1,5 @@
 import type { Result } from "ts-results"
 import { Err } from "ts-results"
-import * as vscode from "vscode"
 
 import type { ExerciseIdentifier } from "../../shared/lib"
 import { toError } from "../../shared/lib"
@@ -13,6 +12,7 @@ import {
 import { Logger } from "../utilities"
 import type Dialog from "./dialog"
 import type { NotificationButton } from "./dialog"
+import { remedyButton } from "./dialog"
 
 /**
  * The screen an operation started from, showing its failure in place of a notification.
@@ -178,10 +178,7 @@ function reportFailure(dialog: Dialog, options: OperationOptions, error: Error):
       const presentation = presentationFor(refused)
       void dialog.warningNotification(
         presentation.message,
-        ...presentation.actions.map<NotificationButton>(({ label, command }) => [
-          label,
-          (): void => void vscode.commands.executeCommand(command),
-        ]),
+        ...presentation.actions.map((action) => remedyButton(action)),
       )
     }
     return

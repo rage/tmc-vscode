@@ -1,10 +1,11 @@
 import type { Result } from "ts-results"
 import { Err } from "ts-results"
 
+import type { LocalCourseExercise } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import type { StoredExercise } from "../config/userdata"
-import { ChapterNotOpenError, ExerciseRemovedError } from "../errors"
+import { BrowserOnlyExerciseError, ChapterNotOpenError, ExerciseRemovedError } from "../errors"
 import { proseDateTime } from "../utilities"
 import type { ReadyActionContext } from "./types"
 
@@ -42,4 +43,22 @@ export function storedExerciseOf(
     )
   }
   return stored
+}
+
+/**
+ * The refusal of an exercise on disk that is now done on the course page, which tmc-langs would
+ * refuse with no reason the student can act on; `undefined` for any other exercise.
+ *
+ * @param refused What cannot be done, e.g. "submitted from VS Code".
+ */
+export function browserOnlyRefusal(
+  exercise: LocalCourseExercise,
+  refused: string,
+): BrowserOnlyExerciseError | undefined {
+  return exercise.kind === "mooc" && exercise.data.browserOnly
+    ? new BrowserOnlyExerciseError(
+        `${exercise.data.name} is now done on the course page, so it can't be ${refused}.`,
+        exercise.data.pageUrl,
+      )
+    : undefined
 }

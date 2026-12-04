@@ -12,7 +12,12 @@ import { failure } from "../../api/withOperation"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import { runForExercise } from "../../commands/runForExercise"
-import { BottleneckError, CourseAccessLostError, WorkspaceUntrustedError } from "../../errors"
+import {
+  BottleneckError,
+  BrowserOnlyExerciseError,
+  CourseAccessLostError,
+  WorkspaceUntrustedError,
+} from "../../errors"
 import { idOfMoocCourse, idOfMoocExercise, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { restrictedTrustGate } from "../support/trustGate"
@@ -43,6 +48,7 @@ function contextFor(langsMethods: Record<string, unknown>): ReadyActionContext {
       langs: langsMethods as unknown as ReadyStartup["langs"],
       userData: {
         getCourse: () => Ok({ kind: "mooc", data: {} }),
+        getExercise: () => Err(new Error("not stored")),
       } as unknown as ReadyStartup["userData"],
       workspaceManager: {
         getExercise: (id: ExerciseIdentifier) => ({ ...moocExercise, id }),
@@ -79,11 +85,26 @@ suite("paste action", () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
+  test("sends nothing for an exercise now done on the course page", async () => {
+    const { actionContext, submit } = contextWith(Ok("https://tmc.mooc.fi/paste/abc123"))
+    actionContext.startup.userData = {
+      getCourse: () => Ok({ kind: "mooc", data: {} }),
+      getExercise: () =>
+        Ok({ exercise: { kind: "mooc", data: { name: "quiz", browserOnly: true } } }),
+    } as unknown as ReadyStartup["userData"]
+
+    const result = await pasteExercise(actionContext, TMC_ID)
+
+    expect(result.val).toBeInstanceOf(BrowserOnlyExerciseError)
+    expect(submit).not.toHaveBeenCalled()
+  })
+
   test("sends nothing for a course its backend refuses", async () => {
     const { actionContext, submit } = contextWith(Ok("https://tmc.mooc.fi/paste/abc123"))
     actionContext.startup.userData = {
       getCourse: () =>
         Ok({ kind: "mooc", data: { accessLoss: { reason: "forbidden", checkedAt: 0 } } }),
+      getExercise: () => Err(new Error("not stored")),
     } as unknown as ReadyStartup["userData"]
 
     const result = await pasteExercise(actionContext, TMC_ID)
@@ -149,6 +170,7 @@ suite("paste action", () => {
         } as unknown as ReadyStartup["langs"],
         userData: {
           getCourse: () => Ok({ kind: "mooc", data: {} }),
+          getExercise: () => Err(new Error("not stored")),
         } as unknown as ReadyStartup["userData"],
         workspaceManager: {
           getExercise: () => ({ ...moocExercise, uri: vscode.Uri.file(root) }),
@@ -208,6 +230,7 @@ function moocWorkspaceContext(): {
       langs: {} as unknown as ReadyStartup["langs"],
       userData: {
         getCourse: () => Ok({ kind: "mooc", data: {} }),
+        getExercise: () => Err(new Error("not stored")),
       } as unknown as ReadyStartup["userData"],
       workspaceManager: {
         getExercise: () => exercise,

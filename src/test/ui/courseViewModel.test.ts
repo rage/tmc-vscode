@@ -483,6 +483,26 @@ suite("nextExerciseAfter", () => {
     expect(nextExerciseAfter(courseData, idOfMoocExercise("a"), NOW)).toEqual(idOfMoocExercise("c"))
   })
 
+  test("skips a browser exercise, which cannot be opened in VS Code", () => {
+    const courseData = moocCourse([
+      moocExercise("a", "first", { passed: true }),
+      moocExercise("b", "quiz", { browserOnly: true }),
+      moocExercise("c", "third"),
+    ])
+
+    expect(nextExerciseAfter(courseData, idOfMoocExercise("a"), NOW)).toEqual(idOfMoocExercise("c"))
+  })
+
+  test("finds the next one after an exercise on disk that is now a browser exercise", () => {
+    const courseData = moocCourse([
+      moocExercise("a", "first"),
+      moocExercise("b", "now_quiz", { browserOnly: true }),
+      moocExercise("c", "third"),
+    ])
+
+    expect(nextExerciseAfter(courseData, idOfMoocExercise("b"), NOW)).toEqual(idOfMoocExercise("c"))
+  })
+
   test("is nothing when every other exercise is done", () => {
     const courseData = course([
       exercise({ id: 1, name: "part01-01_hello" }),

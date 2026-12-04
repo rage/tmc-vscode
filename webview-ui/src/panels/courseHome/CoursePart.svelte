@@ -136,7 +136,9 @@
 
   /** Why an unpassed exercise cannot be submitted, unless its state already says so. */
   function shownRefusal(exercise: CourseHomeExercise) {
-    return exercise.passed || exercise.status === "expired" ? undefined : exercise.submitRefusal
+    return exercise.passed || exercise.status === "expired" || exercise.status === "browserOnly"
+      ? undefined
+      : exercise.submitRefusal
   }
 
   function triesLeftText(triesLeft: number): string {

@@ -1,5 +1,6 @@
 import { langsError } from "../api/langsErrors"
 import {
+  BrowserOnlyExerciseError,
   CertificateError,
   FileAccessError,
   ForbiddenError,
@@ -129,7 +130,9 @@ suite("presentationFor", function () {
     [new ProjectsDirUnreachableError("gone"), "tmc.changeTmcDataPath"],
     [new LoginClientRejectedError("client"), "workbench.extensions.action.checkForUpdates"],
   ])("%s offers its remedy", (error, command) => {
-    expect(presentationFor(error).actions.map((action) => action.command)).toEqual([command])
+    expect(
+      presentationFor(error).actions.map((action) => "command" in action && action.command),
+    ).toEqual([command])
   })
 
   // Logging in again cannot make tmc.mooc.fi accept the login.
@@ -179,6 +182,20 @@ suite("presentationFor", function () {
     expect(isSubmitRefusal(error)).toBe(true)
   })
 
+  test("an exercise now done on the course page offers to open that page", function () {
+    const error = new BrowserOnlyExerciseError(
+      "Quiz is now done on the course page.",
+      "https://x.fi/p",
+    )
+
+    expect(presentationFor(error)).toEqual({
+      message: "Quiz is now done on the course page.",
+      actions: [{ label: "Open Course Page", url: "https://x.fi/p" }],
+      isHeldBack: true,
+    })
+    expect(isSubmitRefusal(error)).toBe(true)
+  })
+
   test("a dropped enrollment does not name the backend", function () {
     const withBackend = presentationFor(
       Object.assign(new NotEnrolledError("not enrolled"), { backend: "tmc" as const }),
@@ -193,7 +210,7 @@ suite("presentationFor", function () {
     )
 
     expect(presentation.message).toContain("download them again")
-    expect(presentation.actions.map((action) => action.command)).toContain(
+    expect(presentation.actions.map((action) => "command" in action && action.command)).toContain(
       "workbench.action.restartExtensionHost",
     )
   })

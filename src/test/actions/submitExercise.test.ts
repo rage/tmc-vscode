@@ -32,6 +32,7 @@ import { runForExercise } from "../../commands/runForExercise"
 import {
   AiUseRefusedError,
   BottleneckError,
+  BrowserOnlyExerciseError,
   CourseAccessLostError,
   DeadlinePassedError,
   ExerciseNotFoundError,
@@ -715,6 +716,25 @@ suite("submitExercise action, mooc", () => {
     const result = await submitExercise(actionContext, moocExercise)
 
     expect(result.val).toBeInstanceOf(WorkspaceUntrustedError)
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  test("refuses an exercise now done on the course page, linking to that page", async () => {
+    const submit = vi.fn()
+    const nowBrowserOnly = {
+      ...moocCourse,
+      exercises: [
+        { ...moocCourse.exercises[0]!, browserOnly: true, pageUrl: "https://courses.mooc.fi/p" },
+      ],
+    }
+    const { actionContext } = contextFor(makeMoocKind(nowBrowserOnly), {
+      submitMoocExercise: submit,
+    })
+
+    const result = await submitExercise(actionContext, moocExercise)
+
+    expect(result.val).toBeInstanceOf(BrowserOnlyExerciseError)
+    expect((result.val as BrowserOnlyExerciseError).pageUrl).toBe("https://courses.mooc.fi/p")
     expect(submit).not.toHaveBeenCalled()
   })
 

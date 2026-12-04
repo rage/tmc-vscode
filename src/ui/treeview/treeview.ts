@@ -341,7 +341,10 @@ export class ExerciseTreeItem extends vscode.TreeItem {
     const deadline = shownDeadline(exercise)
     const isDue = !exercise.passed && !exercise.submitRefusal && deadline !== null && deadline > now
     const refusal =
-      exercise.submitRefusal && !exercise.passed && exercise.status !== "expired"
+      exercise.submitRefusal &&
+      !exercise.passed &&
+      exercise.status !== "expired" &&
+      exercise.status !== "browserOnly"
         ? exercise.submitRefusal
         : undefined
     const tries =

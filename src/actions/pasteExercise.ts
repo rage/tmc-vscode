@@ -9,6 +9,7 @@ import { saveExerciseDocuments } from "../window/exerciseDocuments"
 import { checkAiUse } from "./checkAiUse"
 import { checkWorkspaceTrust } from "./checkWorkspaceTrust"
 import { fingerprintStudentFiles } from "./keptCopies"
+import { browserOnlyRefusal } from "./storedExercise"
 import type { ReadyActionContext } from "./types"
 
 /** A paste link, and whether it is an earlier paste's, reused because the code is unchanged. */
@@ -60,6 +61,11 @@ export async function pasteExercise(
       }
       if (course.ok && LocalCourseData.isMoocExam(course.val)) {
         return Err(new Error("Get Help is not available in an exam."))
+      }
+      const stored = userData.getExercise(exerciseId)
+      const browserOnly = stored.ok && browserOnlyRefusal(stored.val.exercise, "sent for help")
+      if (browserOnly) {
+        return Err(browserOnly)
       }
       const trusted = checkWorkspaceTrust(actionContext)
       if (trusted.err) {
