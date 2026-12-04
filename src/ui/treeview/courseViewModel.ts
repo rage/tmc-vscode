@@ -72,6 +72,16 @@ export interface PartView {
   lockingStatus: ChapterLockingStatus | undefined
   /** When a not-yet-open chapter opens; it lists only exercises already on disk. */
   opensAt?: Date | undefined
+  /** The part's browser exercises left out of `exercises`; see `showBrowserExercises`. */
+  hiddenBrowserExercises?: HiddenBrowserExercises | undefined
+}
+
+/** Browser exercises a part leaves out, which the student does on the course page. */
+export interface HiddenBrowserExercises {
+  count: number
+  passedCount: number
+  /** The material page of the first of them that has one, else the course's page, if known. */
+  pageUrl: string | undefined
 }
 
 /** What the host knows about a course's exercises beyond its stored data and the disk. */
@@ -85,6 +95,11 @@ export interface CourseViewState {
   isRemoved: (id: ExerciseIdentifier) => boolean
   /** The instant deadlines are judged expired against. */
   now: Date
+  /**
+   * Lists the exercises answered only on the course page (`browserOnly`) that are not on disk;
+   * otherwise each part only counts them.
+   */
+  showBrowserExercises: boolean
 }
 
 const MAX_PARTS_ALL_OPEN = 3
@@ -103,7 +118,8 @@ const REMOVED_PART: PartPlace = {
  * chapter order and keeps the order its material presents the exercises in; exercises outside
  * any chapter come last, under a part named after the course. Exercises on disk that the
  * backend no longer has, or that the course no longer lists, come after everything else.
- * Exercises in a chapter that has not opened yet are left out unless they are on disk.
+ * Exercises in a chapter that has not opened yet are left out unless they are on disk, and so
+ * are browser exercises, unless `state.showBrowserExercises`.
  */
 export function buildCourseView(course: LocalCourseData, state: CourseViewState): PartView[] {
   const courseTitle = LocalCourseData.getCourseTitle(course)
@@ -127,7 +143,7 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
         })),
   )
 
-  const parts = new Map<string, PartPlace & { exercises: ExerciseView[] }>()
+  const parts = new Map<string, PartPlace & { exercises: ExerciseView[]; hidden: ExerciseView[] }>()
   const removed: ExerciseView[] = []
   const entries: { ex: LocalCourseExercise; closed?: MoocClosedChapter }[] = [
     ...LocalCourseData.getExercises(course).map((ex) => ({ ex })),
@@ -180,18 +196,26 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
       removed.push(view)
       continue
     }
-    const existing = parts.get(part.key)
-    if (existing) {
-      existing.exercises.push(view)
-    } else {
-      parts.set(part.key, { ...part, exercises: [view] })
-    }
+    const entry = parts.get(part.key) ?? { ...part, exercises: [], hidden: [] }
+    parts.set(part.key, entry)
+    const isHidden = view.status === "browserOnly" && !state.showBrowserExercises
+    ;(isHidden ? entry.hidden : entry.exercises).push(view)
   }
 
   const isSortedByName = course.kind === "tmc"
   const isAnyNumbered = [...parts.values()].some((part) => part.number !== undefined)
-  const sorted = Array.from(parts.values(), ({ exercises, ...part }) => ({
+  const courseUrl = LocalCourseData.getMaterialUrl(course)
+  const sorted = Array.from(parts.values(), ({ exercises, hidden, ...part }) => ({
     ...part,
+    ...(hidden.length > 0
+      ? {
+          hiddenBrowserExercises: {
+            count: hidden.length,
+            passedCount: hidden.filter((ex) => ex.passed).length,
+            pageUrl: hidden.find((ex) => ex.materialUrl)?.materialUrl ?? courseUrl,
+          },
+        }
+      : {}),
     exercises: isSortedByName
       ? exercises.toSorted((a, b) => compareNames(a.name, b.name))
       : exercises,
@@ -325,14 +349,16 @@ function resolveStatus(
 }
 
 /** The key of the part holding the soonest unmet deadline, else of the first part. */
-function pickOpenPart(parts: { key: string; nextDeadline: Date | null }[]): string | undefined {
+function pickOpenPart(
+  parts: { key: string; nextDeadline: Date | null; exercises: readonly ExerciseView[] }[],
+): string | undefined {
   let soonest: { key: string; nextDeadline: Date } | undefined
   for (const { key, nextDeadline } of parts) {
     if (nextDeadline && (!soonest || nextDeadline < soonest.nextDeadline)) {
       soonest = { key, nextDeadline }
     }
   }
-  return soonest?.key ?? parts[0]?.key
+  return soonest?.key ?? (parts.find((part) => part.exercises.length > 0) ?? parts[0])?.key
 }
 
 /**
@@ -406,6 +432,7 @@ export function nextExerciseAfter(
     updateable: [],
     isRemoved: () => false,
     now,
+    showBrowserExercises: true,
   }).flatMap((part) => part.exercises)
   const currentKey = ExerciseIdentifier.key(current)
   const index = ordered.findIndex((exercise) => ExerciseIdentifier.key(exercise.id) === currentKey)
@@ -441,6 +468,7 @@ export function exercisesToDownload(
     updateable: [],
     isRemoved: () => false,
     now,
+    showBrowserExercises: true,
   })
     .filter((part) => scope === "all" || part.isDefaultOpen)
     .flatMap((part) => part.exercises)

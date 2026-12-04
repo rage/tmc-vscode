@@ -671,7 +671,17 @@ export const SCENARIOS: Scenario[] = [
   {
     id: "course-details/mooc-in-workspace",
     panel: courseDetailsPanel(60, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails({ id: 60 }, moocCourseInWorkspace),
+    reply: answerCourseDetails(
+      { id: 60 },
+      {
+        ...moocCourseInWorkspace,
+        parts: moocCourseInWorkspace.parts.map((part) =>
+          part.key === "chapter:2"
+            ? { ...part, browserExercises: { count: 2, url: `${MOOC_COURSE_URL}/chapter-2` } }
+            : part,
+        ),
+      },
+    ),
   },
   {
     id: "course-details/missing-extension",

@@ -19,6 +19,7 @@ export interface SettingsMockValues {
   cliPath: string
   logLevel: LogLevel
   "experimental.coursesMoocFi": boolean
+  showBrowserExercises: boolean
 }
 
 /**
@@ -29,6 +30,7 @@ export interface SettingsMockValues {
 export interface SettingsMockChanges {
   hideMetaFiles: (value: boolean) => void
   "experimental.coursesMoocFi": (value: boolean) => void
+  showBrowserExercises: (value: boolean) => void
 }
 
 export function createSettingsMock(): [Settings, SettingsMockValues, SettingsMockChanges] {
@@ -41,10 +43,12 @@ export function createSettingsMock(): [Settings, SettingsMockValues, SettingsMoc
     cliPath: "",
     logLevel: LogLevel.Errors,
     "experimental.coursesMoocFi": false,
+    showBrowserExercises: false,
   }
 
   let onChangeHideMetaFiles: ((hide: boolean) => void) | undefined
   let onChangeCoursesMoocFiEnabled: ((isEnabled: boolean) => void) | undefined
+  let onChangeShowBrowserExercises: (() => void) | undefined
 
   const mock = {
     getDownloadOldSubmission: vi.fn(() => values.downloadOldSubmission),
@@ -56,12 +60,16 @@ export function createSettingsMock(): [Settings, SettingsMockValues, SettingsMoc
     getHttpProxy: vi.fn(() => ({ proxy: "", noProxy: [] as string[] })),
     getLogLevel: vi.fn(() => values.logLevel),
     isCoursesMoocFiEnabled: vi.fn(() => values["experimental.coursesMoocFi"]),
+    getShowBrowserExercises: vi.fn(() => values.showBrowserExercises),
     dispose: vi.fn(),
     set onChangeHideMetaFiles(callback: (hide: boolean) => void) {
       onChangeHideMetaFiles = callback
     },
     set onChangeCoursesMoocFiEnabled(callback: (isEnabled: boolean) => void) {
       onChangeCoursesMoocFiEnabled = callback
+    },
+    set onChangeShowBrowserExercises(callback: () => void) {
+      onChangeShowBrowserExercises = callback
     },
   }
 
@@ -73,6 +81,10 @@ export function createSettingsMock(): [Settings, SettingsMockValues, SettingsMoc
     "experimental.coursesMoocFi": (value) => {
       values["experimental.coursesMoocFi"] = value
       onChangeCoursesMoocFiEnabled?.(value)
+    },
+    showBrowserExercises: (value) => {
+      values.showBrowserExercises = value
+      onChangeShowBrowserExercises?.()
     },
   }
 

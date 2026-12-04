@@ -18,6 +18,7 @@ export type NewExerciseHandling = "download" | "ask" | "courseHome"
 export default class Settings implements vscode.Disposable {
   private _onChangeHideMetaFiles?: (hide: boolean) => void
   private _onChangeCoursesMoocFiEnabled?: (isEnabled: boolean) => void
+  private _onChangeShowBrowserExercises?: () => void
 
   private _disposables: vscode.Disposable[]
 
@@ -33,6 +34,9 @@ export default class Settings implements vscode.Disposable {
         if (event.affectsConfiguration("testMyCode.experimental.coursesMoocFi")) {
           this._onChangeCoursesMoocFiEnabled?.(this.isCoursesMoocFiEnabled())
         }
+        if (event.affectsConfiguration("testMyCode.showBrowserExercises")) {
+          this._onChangeShowBrowserExercises?.()
+        }
       }),
     ]
   }
@@ -47,6 +51,12 @@ export default class Settings implements vscode.Disposable {
   // oxlint-disable-next-line accessor-pairs -- write-only callback registration API
   public set onChangeCoursesMoocFiEnabled(callback: (isEnabled: boolean) => void) {
     this._onChangeCoursesMoocFiEnabled = callback
+  }
+
+  /** Called whenever {@link getShowBrowserExercises} changes. */
+  // oxlint-disable-next-line accessor-pairs -- write-only callback registration API
+  public set onChangeShowBrowserExercises(callback: () => void) {
+    this._onChangeShowBrowserExercises = callback
   }
 
   public dispose(): void {
@@ -95,6 +105,14 @@ export default class Settings implements vscode.Disposable {
    */
   public isCoursesMoocFiEnabled(): boolean {
     return Settings._configuration().get<boolean>("experimental.coursesMoocFi", false)
+  }
+
+  /**
+   * Whether the Courses view and course home list the exercises done on the course page
+   * (`testMyCode.showBrowserExercises`) rather than only counting them.
+   */
+  public getShowBrowserExercises(): boolean {
+    return Settings._configuration().get<boolean>("showBrowserExercises", false)
   }
 
   private static _configuration(): vscode.WorkspaceConfiguration {

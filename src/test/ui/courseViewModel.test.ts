@@ -84,6 +84,7 @@ function build(
     updateable: [],
     isRemoved: () => false,
     now: NOW,
+    showBrowserExercises: false,
     ...state,
   })
 }
@@ -268,6 +269,75 @@ suite("buildCourseView", () => {
     expect(parts.find((part) => part.name === "Loops")?.lockingStatus).toBe("NotUnlockedYet")
   })
 
+  test("counts the browser exercises not on disk instead of listing them", () => {
+    const loops = { name: "Loops", number: 2 }
+    const parts = build(
+      moocCourse([
+        moocExercise("a", "for_loop", { chapter: loops }),
+        moocExercise("b", "quiz_loop", {
+          chapter: loops,
+          browserOnly: true,
+          pageUrl: "https://courses.mooc.fi/loops",
+        }),
+        moocExercise("c", "while_loop", { chapter: loops, browserOnly: true }),
+      ]),
+    )
+
+    expect(parts.map((part) => [part.name, part.exercises.map((ex) => ex.name)])).toEqual([
+      ["Loops", ["for_loop"]],
+    ])
+    expect(parts[0]?.hiddenBrowserExercises).toEqual({
+      count: 2,
+      passedCount: 0,
+      pageUrl: "https://courses.mooc.fi/loops",
+    })
+  })
+
+  test("keeps a chapter whose exercises are all browser exercises, with none listed", () => {
+    const parts = build(
+      moocLocalCourse({
+        url: "https://courses.mooc.fi/org/uh-cs/courses/python",
+        exercises: [
+          moocExercise("a", "quiz", { chapter: { name: "Intro", number: 1 }, browserOnly: true }),
+        ],
+      }),
+    )
+
+    expect(parts.map((part) => [part.name, part.exercises, part.hiddenBrowserExercises])).toEqual([
+      [
+        "Intro",
+        [],
+        { count: 1, passedCount: 0, pageUrl: "https://courses.mooc.fi/org/uh-cs/courses/python" },
+      ],
+    ])
+  })
+
+  test("lists the browser exercises when asked to, still refusing their submission", () => {
+    const parts = build(moocCourse([moocExercise("a", "quiz", { browserOnly: true })]), [], {
+      showBrowserExercises: true,
+    })
+
+    expect(parts[0]?.hiddenBrowserExercises).toBeUndefined()
+    expect(parts[0]?.exercises.map((ex) => [ex.status, ex.submitRefusal])).toEqual([
+      ["browserOnly", "browserOnly"],
+    ])
+  })
+
+  test("lists an exercise on disk that is now a browser exercise, refusing its submission", () => {
+    const parts = build(moocCourse([moocExercise("a", "now_quiz", { browserOnly: true })]), [
+      onDisk(0, "now_quiz", ExerciseStatus.Open, {
+        id: idOfMoocExercise("a"),
+        courseId: idOfMoocCourse(MOOC_COURSE_ID),
+        backend: "mooc",
+      }),
+    ])
+
+    expect(parts[0]?.hiddenBrowserExercises).toBeUndefined()
+    expect(parts[0]?.exercises.map((ex) => [ex.status, ex.submitRefusal])).toEqual([
+      ["opened", "browserOnly"],
+    ])
+  })
+
   test("sorts part and exercise numbers numerically", () => {
     const parts = build(
       course([
@@ -438,6 +508,19 @@ suite("buildCourseView", () => {
 
     expect(parts.map((part) => part.isDefaultOpen)).toEqual([true, false, false, false])
   })
+
+  test("opens the first part of a longer course that lists any exercise", () => {
+    const parts = build(
+      moocCourse([
+        moocExercise("a", "quiz", { chapter: { name: "One", number: 1 }, browserOnly: true }),
+        ...[2, 3, 4].map((n) =>
+          moocExercise(`${n}`, `ex_${n}`, { chapter: { name: `Ch ${n}`, number: n } }),
+        ),
+      ]),
+    )
+
+    expect(parts.map((part) => part.isDefaultOpen)).toEqual([false, true, false, false])
+  })
 })
 
 suite("nextExerciseAfter", () => {
@@ -481,6 +564,26 @@ suite("nextExerciseAfter", () => {
     ])
 
     expect(nextExerciseAfter(courseData, idOfMoocExercise("a"), NOW)).toEqual(idOfMoocExercise("c"))
+  })
+
+  test("skips a browser exercise, which cannot be opened in VS Code", () => {
+    const courseData = moocCourse([
+      moocExercise("a", "first", { passed: true }),
+      moocExercise("b", "quiz", { browserOnly: true }),
+      moocExercise("c", "third"),
+    ])
+
+    expect(nextExerciseAfter(courseData, idOfMoocExercise("a"), NOW)).toEqual(idOfMoocExercise("c"))
+  })
+
+  test("finds the next one after an exercise on disk that is now a browser exercise", () => {
+    const courseData = moocCourse([
+      moocExercise("a", "first"),
+      moocExercise("b", "now_quiz", { browserOnly: true }),
+      moocExercise("c", "third"),
+    ])
+
+    expect(nextExerciseAfter(courseData, idOfMoocExercise("b"), NOW)).toEqual(idOfMoocExercise("c"))
   })
 
   test("is nothing when every other exercise is done", () => {

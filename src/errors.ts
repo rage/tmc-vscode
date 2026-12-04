@@ -1,5 +1,5 @@
 import type { Kind } from "../shared/langsSchema"
-import type { RunnableCommand } from "../shared/lib"
+import type { Remedy } from "../shared/lib"
 import { asSentence, BaseError, countOf, LOGGED_OUT_MESSAGE } from "../shared/lib"
 import { fileProblemOf } from "./utilities/fileProblem"
 
@@ -125,10 +125,24 @@ export class CourseAccessLostError extends BaseError {
   public override readonly name = "Course Access Lost Error"
 }
 
+/** The exercise on disk is now answered on the course page, so tmc-langs will not submit it. */
+export class BrowserOnlyExerciseError extends BaseError {
+  public override readonly name = "Browser Only Exercise Error"
+
+  /** @param pageUrl The course material page the exercise is on, if known. */
+  public constructor(
+    message: string,
+    public readonly pageUrl: string | undefined,
+  ) {
+    super(message)
+  }
+}
+
 /** Whether `error` is the backend's standing refusal of the exercise, which no retry changes. */
 export function isSubmitRefusal(error: Error): boolean {
   return (
     error instanceof CourseAccessLostError ||
+    error instanceof BrowserOnlyExerciseError ||
     error instanceof OutOfTriesError ||
     error instanceof DeadlinePassedError ||
     error instanceof ChapterNotOpenError ||
@@ -397,11 +411,8 @@ export class AiUseRefusedError extends BaseError {
   }
 }
 
-/** A button offered beside an error notification: its label, and the command pressing it runs. */
-export interface ErrorAction {
-  label: string
-  command: RunnableCommand
-}
+/** A button offered beside an error notification: its label, and the command or link it opens. */
+export type ErrorAction = Remedy
 
 /** How an error reaches the user: the sentence they read, and what they can do about it. */
 export interface ErrorPresentation {
@@ -593,6 +604,13 @@ export function presentationFor(error: Error): ErrorPresentation {
       actions: error.remedyLabel
         ? [{ label: error.remedyLabel, command: SHOW_AI_USE_PROBLEM_COMMAND }]
         : [],
+    }
+  }
+  if (error instanceof BrowserOnlyExerciseError) {
+    return {
+      message: reported,
+      actions: error.pageUrl ? [{ label: "Open Course Page", url: error.pageUrl }] : [],
+      isHeldBack: true,
     }
   }
   if (error instanceof ExerciseRemovedError || isSubmitRefusal(error)) {

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- courses.mooc.fi exercises done on the course page are no longer listed one by one: each chapter says how many it has, with a link to the course page. Turn on `testMyCode.showBrowserExercises` to list them again. An exercise already on this computer stays listed.
+
+### Fixed
+
+- Open Next Exercise and the course home's Continue no longer pick an exercise that is done on the course page.
+- Submitting an exercise that the teacher has since moved to the course page says so, with a link to the page, instead of failing with an error.
+
 ## [3.9.2] - 2026-12-03
 
 ### Changed

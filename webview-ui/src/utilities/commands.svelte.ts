@@ -3,6 +3,7 @@ import { getContext, setContext } from "svelte"
 import type {
   CourseDetailsPanel,
   ExerciseSubmissionPanel,
+  Remedy,
   RunnableCommand,
 } from "../../../shared/lib"
 import { runnableCommandKey } from "../../../shared/lib"
@@ -53,4 +54,21 @@ export function commandRunner(): CommandRunner {
       isPending: () => false,
     }
   )
+}
+
+/** The button for a failure's remedy: runs its command on `commands`, or opens its link. */
+export function remedyButton(
+  remedy: Remedy,
+  commands: CommandRunner,
+): { label: string; onclick: () => void; pending: boolean } {
+  if ("url" in remedy) {
+    const { label, url } = remedy
+    return {
+      label,
+      pending: false,
+      onclick: () => vscode.postMessage({ type: "openLinkInBrowser", url }),
+    }
+  }
+  const { label, command } = remedy
+  return { label, pending: commands.isPending(command), onclick: () => commands.run(command) }
 }

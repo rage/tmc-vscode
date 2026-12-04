@@ -82,8 +82,13 @@ export const RunnableCommandSchema = z.enum([
 
 export type RunnableCommand = z.infer<typeof RunnableCommandSchema>
 
-/** A failure's remedy, shown as a button that runs `command`. */
-const RemedySchema = z.object({ label: z.string(), command: RunnableCommandSchema })
+/** A failure's remedy, shown as a button that runs `command` or opens `url` in the browser. */
+const RemedySchema = z.union([
+  z.object({ label: z.string(), command: RunnableCommandSchema }),
+  z.object({ label: z.string(), url: z.url() }),
+])
+
+export type Remedy = z.infer<typeof RemedySchema>
 
 /** One failure as its Show Details screen explains it; the host keeps it by id. */
 export const ErrorDetailsSchema = z.object({
@@ -207,14 +212,18 @@ const LOG_IN_COMMAND = "tmc.showMoocLogin"
 
 /** Whether logging in is how to get past `error`. */
 export function offersLogIn(error: WebviewError | undefined): boolean {
-  return error?.actions?.some(({ command }) => command === LOG_IN_COMMAND) ?? false
+  return error?.actions?.some((remedy) => isLogIn(remedy)) ?? false
 }
 
 /** `error` without its Log In remedy, for a screen that offers logging in already. */
 export function withoutLogIn(error: WebviewError): WebviewError {
   return error.actions
-    ? { ...error, actions: error.actions.filter(({ command }) => command !== LOG_IN_COMMAND) }
+    ? { ...error, actions: error.actions.filter((remedy) => !isLogIn(remedy)) }
     : error
+}
+
+function isLogIn(remedy: Remedy): boolean {
+  return "command" in remedy && remedy.command === LOG_IN_COMMAND
 }
 
 /** A failure of something a screen started, shown on that screen until dismissed. */

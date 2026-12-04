@@ -31,6 +31,7 @@ import {
   idOfTmcExercise,
 } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
+import { createSettingsMock } from "../mocks/settings"
 import { holdExercise } from "../support/actions"
 
 const NOW = new Date("2026-06-01T12:00:00Z")
@@ -57,10 +58,13 @@ interface Situation {
   openCourse?: LocalCourseData
   isReachable?: boolean
   isLoggedIn?: boolean
+  showBrowserExercises?: boolean
 }
 
 function contextFor(course: LocalCourseData, situation: Situation = {}): ReadyActionContext {
   const { openCourse } = situation
+  const [settings, settingValues] = createSettingsMock()
+  settingValues.showBrowserExercises = situation.showBrowserExercises ?? false
   return {
     ...createMockActionContext({
       loggedIn: situation.isLoggedIn ?? true,
@@ -80,6 +84,7 @@ function contextFor(course: LocalCourseData, situation: Situation = {}): ReadyAc
     coursesTree: {
       isBackendReachable: () => situation.isReachable ?? true,
     } as unknown as CoursesTree,
+    settings,
   }
 }
 
@@ -545,6 +550,56 @@ suite("buildCourseHomeView", function () {
     expect(view.nextExercise).toMatchObject({ name: "todo", isOnDisk: false })
   })
 
+  test("never goes on with a browser exercise, which cannot be opened in VS Code", function () {
+    const course = moocLocalCourse({
+      exercises: [
+        moocCourseExercise({ id: "a", name: "quiz", browserOnly: true }),
+        moocCourseExercise({ id: "b", name: "todo" }),
+      ],
+    })
+
+    for (const showBrowserExercises of [false, true]) {
+      const view = buildCourseHomeView(
+        contextFor(course, { showBrowserExercises }),
+        LocalCourseDataNs.getCourseId(course),
+        NOW,
+      ).unwrap()
+
+      expect(view.nextExercise).toMatchObject({ name: "todo" })
+    }
+  })
+
+  test("counts a chapter's browser exercises with a link instead of listing them", function () {
+    const course = moocLocalCourse({
+      exercises: [
+        moocCourseExercise({ id: "a", name: "todo", chapter: { name: "Loops", number: 1 } }),
+        moocCourseExercise({
+          id: "b",
+          name: "quiz",
+          chapter: { name: "Loops", number: 1 },
+          browserOnly: true,
+          pageUrl: "https://courses.mooc.fi/loops",
+        }),
+      ],
+    })
+    const partsWith = (showBrowserExercises: boolean) =>
+      buildCourseHomeView(
+        contextFor(course, { showBrowserExercises }),
+        LocalCourseDataNs.getCourseId(course),
+        NOW,
+      )
+        .unwrap()
+        .parts.map((part) => ({
+          names: part.exercises.map((ex) => ex.name),
+          browserExercises: part.browserExercises,
+        }))
+
+    expect(partsWith(false)).toEqual([
+      { names: ["todo"], browserExercises: { count: 1, url: "https://courses.mooc.fi/loops" } },
+    ])
+    expect(partsWith(true)).toEqual([{ names: ["todo", "quiz"], browserExercises: undefined }])
+  })
+
   test("goes on with an exercise on disk before an earlier one not downloaded", function () {
     const course = tmcLocalCourse({
       exercises: [
@@ -612,6 +667,14 @@ suite("buildCourseHomeView", function () {
     expect(isAllDone(done)).toBe(true)
     expect(isAllDone(notDone)).toBe(false)
     expect(isAllDone(empty)).toBe(false)
+  })
+
+  test("is all done when every exercise is a browser exercise, pointing to the course page", function () {
+    const course = moocLocalCourse({
+      exercises: [moocCourseExercise({ id: "a", name: "quiz", browserOnly: true })],
+    })
+
+    expect(isAllDone(course)).toBe(true)
   })
 
   test("calls a course whose exercises name no part just Exercises", function () {

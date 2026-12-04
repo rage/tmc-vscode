@@ -213,8 +213,11 @@ export const SOFT_DEADLINE_PENALTY =
  * opened yet (`chapterNotOpenYet`, which only the course's closed chapters tell), the exercise
  * itself is locked for review, its hard deadline has passed, or its tries are used up; or the
  * student is not enrolled on its course, or the backend no longer serves the course at all.
+ * `browserOnly` is tmc-langs' refusal, not the backend's: the exercise is answered on the course
+ * page.
  */
 export type SubmitRefusal =
+  | "browserOnly"
   | "chapterNotUnlockedYet"
   | "chapterCompletedAndLocked"
   | "chapterNotOpenYet"
@@ -234,6 +237,7 @@ export const SUBMIT_REFUSAL_PRIORITY = [
   "courseNotFound",
   "courseForbidden",
   "notEnrolled",
+  "browserOnly",
   "exerciseLocked",
   "deadlinePassed",
   "outOfTries",
@@ -280,6 +284,9 @@ export function submitRefusalOf(
         applies.add("chapterCompletedAndLocked")
         break
     }
+    if (exercise.data.browserOnly) {
+      applies.add("browserOnly")
+    }
     if (exercise.data.exerciseLocked) {
       applies.add("exerciseLocked")
     }
@@ -296,6 +303,7 @@ export function submitRefusalOf(
 
 /** A few words for a row that cannot be submitted, e.g. "deadline passed". */
 export const SUBMIT_REFUSAL_LABELS: Record<SubmitRefusal, string> = {
+  browserOnly: "done on the course page",
   chapterNotUnlockedYet: "complete earlier chapters first",
   chapterCompletedAndLocked: "chapter locked",
   chapterNotOpenYet: "chapter not open yet",
@@ -312,6 +320,7 @@ export const SUBMIT_REFUSAL_LABELS: Record<SubmitRefusal, string> = {
  * refused exercise with it, so one icon means one reason everywhere.
  */
 export const SUBMIT_REFUSAL_ICONS: Record<SubmitRefusal, string> = {
+  browserOnly: "globe",
   chapterNotUnlockedYet: "list-ordered",
   chapterCompletedAndLocked: "lock",
   chapterNotOpenYet: "calendar",
@@ -335,6 +344,8 @@ export function submitRefusalSentence(
 ): string {
   const chapter = chapterName === undefined ? "its chapter" : `the chapter "${chapterName}"`
   switch (refusal) {
+    case "browserOnly":
+      return `${exerciseName} is done on the course page, not in VS Code.`
     case "chapterNotUnlockedYet":
       return `Complete the chapters before ${chapter} to submit ${exerciseName}.`
     case "chapterCompletedAndLocked":
@@ -356,6 +367,17 @@ export function submitRefusalSentence(
     case "courseNotFound":
       return `This course no longer exists, so ${exerciseName} cannot be submitted.`
   }
+}
+
+/**
+ * The sentence that stands in for a part's browser exercises left out of the view, e.g. "2 more
+ * exercises are done on the course page."
+ *
+ * @param isAll The part shows no other exercises, so these are not "more".
+ */
+export function hiddenBrowserExercisesSentence(count: number, isAll: boolean): string {
+  const exercises = `${count}${isAll ? "" : " more"} ${count === 1 ? "exercise is" : "exercises are"}`
+  return `${exercises} done on the course page.`
 }
 
 /** What a teacher's review of an exercise waits for. */
