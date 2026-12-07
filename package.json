@@ -435,7 +435,7 @@
         "testMyCode.showBrowserExercises": {
           "type": "boolean",
           "default": false,
-          "description": "List the courses.mooc.fi exercises that are done on the course page, not in VS Code. When this is off, each chapter only says how many it has. Exercises already on this computer are always listed.",
+          "description": "List the courses.mooc.fi exercises meant for the course page, and work on those VS Code can download and submit. When this is off, each chapter only says how many it has. Exercises already on this computer are always listed.",
           "order": 6
         }
       }

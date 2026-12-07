@@ -3,10 +3,10 @@ import { Err, Ok } from "ts-results"
 import { vi } from "vitest"
 
 import type { OutputData, OutputResult } from "../../../shared/langsSchema"
-import { CliOutputData } from "../../../shared/langsSchema"
+import { CliOutputData, TmcExerciseSlide } from "../../../shared/langsSchema"
 import type { BaseError } from "../../../shared/lib"
 import { makeMoocKind, makeTmcKind } from "../../../shared/lib"
-import Langs, { decodeLangsStdout } from "../../api/langs"
+import Langs, { decodeLangsStdout, withBrowserExercises } from "../../api/langs"
 import { LOGIN_PROCESS_TIMEOUT, MINIMUM_SUBMISSION_INTERVAL } from "../../config/constants"
 import {
   ArchiveTooLargeError,
@@ -50,7 +50,13 @@ import {
   UnknownUploadError,
   UploadExpiredError,
 } from "../../errors"
-import { courseData, courseDetails, moocCourse, submissionFinished } from "../fixtures/cliOutput"
+import {
+  courseData,
+  courseDetails,
+  moocCourse,
+  moocExerciseSlide,
+  submissionFinished,
+} from "../fixtures/cliOutput"
 import { idOfMoocCourse, idOfMoocExercise, idOfTmcExercise } from "../fixtures/identifiers"
 
 // `_spawnLangsProcess` is private; casting to `any` stubs it without spawning the CLI.
@@ -289,6 +295,61 @@ suite("Langs class arg building", function () {
       ],
     ])
     expect(result.unwrap()).toEqual(combined)
+  })
+
+  test("mooc commands allow browser exercises while the setting says so", async function () {
+    let isAllowed = true
+    const langs = new Langs("dummy-cli-path", "test-client", "1.0.0", {
+      allowBrowserExercises: () => isAllowed,
+    })
+    const calls = spyOnSpawn(langs)
+    await langs.checkExerciseUpdates("mooc")
+    await langs.checkExerciseUpdates("tmc")
+    isAllowed = false
+    await langs.checkExerciseUpdates("mooc")
+    expect(calls.map((x) => x.args.includes("--allow-browser-exercises"))).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+
+  test("the mooc update check is cached apart for each browser exercises setting", async function () {
+    let isAllowed = false
+    const langs = new Langs("dummy-cli-path", "test-client", "1.0.0", {
+      allowBrowserExercises: () => isAllowed,
+    })
+    const calls = stubSpawn(langs, () =>
+      Ok(dataOutput("mooc-exercise-updates", { updated: [], removed: [], unchecked_courses: [] })),
+    )
+    await langs.checkExerciseUpdates("mooc")
+    isAllowed = true
+    await langs.checkExerciseUpdates("mooc")
+    await langs.checkExerciseUpdates("mooc")
+    expect(calls).toHaveLength(2)
+  })
+
+  test("getMoocCourseData reports browser exercises as tmc-langs works on them", async function () {
+    const langs = new Langs("dummy-cli-path", "test-client", "1.0.0", {
+      allowBrowserExercises: () => true,
+    })
+    const editorTask = moocExerciseSlide.tasks[0]
+    const browserTask = {
+      ...editorTask,
+      public_spec: { ...editorTask?.public_spec, type: "browser" },
+    }
+    const browserSlide = { ...moocExerciseSlide, tasks: [browserTask], unsupported: "browser-only" }
+    stubSpawn(langs, () =>
+      Ok(
+        dataOutput("mooc-combined-course-data", {
+          course: { ...moocCourse, id: uuid(1) },
+          slides: [browserSlide],
+          progress: { course_id: uuid(1), exercises: [], closed_chapters: [] },
+        }),
+      ),
+    )
+    const result = await langs.getMoocCourseData(uuid(1))
+    expect(result.unwrap().slides[0]?.unsupported).toBeUndefined()
   })
 
   test("paste builds the mooc command from a mooc exercise id", async function () {
@@ -1651,5 +1712,42 @@ suite("Langs error diagnostics", function () {
     const details = (result.val as BaseError).details ?? ""
     expect(details).toContain("frame one")
     expect(details).toContain("thread 'main' panicked")
+  })
+})
+
+suite("withBrowserExercises", function () {
+  const editorTask = moocExerciseSlide.tasks[0]
+  const slide = (
+    types: ("browser" | null)[],
+    unsupported?: "browser-only" | "several-editor-tasks",
+  ): TmcExerciseSlide =>
+    TmcExerciseSlide.parse({
+      ...moocExerciseSlide,
+      tasks: types.map((type) => ({
+        ...editorTask,
+        public_spec: type === null ? null : { ...editorTask?.public_spec, type },
+      })),
+      ...(unsupported ? { unsupported } : {}),
+    })
+
+  test("leaves every slide alone without the flag", function () {
+    const browser = slide(["browser"], "browser-only")
+    expect(withBrowserExercises(browser, false)).toBe(browser)
+  })
+
+  test("makes a slide with one browser task workable", function () {
+    expect(withBrowserExercises(slide(["browser"], "browser-only"), true).unsupported).toBe(
+      undefined,
+    )
+  })
+
+  test("refuses a slide with several browser tasks as several tasks", function () {
+    const several = slide(["browser", "browser"], "browser-only")
+    expect(withBrowserExercises(several, true).unsupported).toBe("several-editor-tasks")
+  })
+
+  test("keeps a slide with no tmc task browser-only", function () {
+    const quiz = slide([null], "browser-only")
+    expect(withBrowserExercises(quiz, true)).toBe(quiz)
   })
 })
