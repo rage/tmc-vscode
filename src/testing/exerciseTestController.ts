@@ -414,10 +414,9 @@ export class ExerciseTestController implements vscode.Disposable {
     const storedExercise = stored.val.exercise
     const refusal = submitRefusalOf(storedExercise, new Date(), stored.val.course)
     if (refusal) {
-      const chapterName =
-        storedExercise.kind === "mooc" ? storedExercise.data.chapter?.name : undefined
+      const chapter = storedExercise.kind === "mooc" ? storedExercise.data.chapter : undefined
       void this._actionContext.dialog.notification(
-        `${message} ${submitRefusalSentence(refusal, exercise.exerciseSlug, chapterName)}`,
+        `${message} ${submitRefusalSentence(refusal, exercise.exerciseSlug, chapter)}`,
       )
       return
     }

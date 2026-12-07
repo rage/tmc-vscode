@@ -69,6 +69,7 @@ import {
   SubmissionCancelledError,
   TimeoutError,
 } from "../errors"
+import { withBrowserExercises } from "../utilities/apiData"
 import { Logger, LogLevel, redactSecrets } from "../utilities/logger"
 import { sleep } from "../utilities/utils"
 import { cliEnvironment } from "./cliEnvironment"
@@ -177,27 +178,6 @@ interface CacheConfig {
  */
 function cacheKey(backend: BackendKind, resource: string, ...parts: (string | number)[]): string {
   return [backend, resource, ...parts].join(":")
-}
-
-/**
- * `slide` with the `unsupported` that tmc-langs acts on when `isBrowserAllowed`
- * (`--allow-browser-exercises`); its slides always report the one without the flag. A slide
- * whose one task is a browser task is then workable, and one with several browser tasks fails
- * as `several-editor-tasks`.
- */
-export function withBrowserExercises(
-  slide: TmcExerciseSlide,
-  isBrowserAllowed: boolean,
-): TmcExerciseSlide {
-  if (!isBrowserAllowed || slide.unsupported !== "browser-only") {
-    return slide
-  }
-  const browserTasks = slide.tasks.filter((task) => task.public_spec?.type === "browser")
-  if (browserTasks.length === 0) {
-    return slide
-  }
-  const { unsupported: _, ...supported } = slide
-  return browserTasks.length === 1 ? supported : { ...slide, unsupported: "several-editor-tasks" }
 }
 
 /** Bounds the cache so a long session that visits many courses cannot grow it without limit. */

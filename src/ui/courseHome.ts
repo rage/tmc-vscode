@@ -5,6 +5,7 @@ import * as vscode from "vscode"
 import type { ReviewingStage, TeacherDecision } from "../../shared/generated/langs"
 import type {
   CourseHomeExercise,
+  CourseHomePart,
   CourseHomeView,
   DeadlineText,
   SharedMoocCourseExercise,
@@ -14,10 +15,12 @@ import {
   ExerciseIdentifier,
   LocalCourseData,
   SUBMIT_REFUSAL_ICONS,
-  SUBMIT_REFUSAL_LABELS,
   PENDING_REVIEW_ICONS,
+  chapterLockText,
   PENDING_REVIEW_LABELS,
   pendingReviewSentence,
+  submitRefusalIcon,
+  submitRefusalLabel,
   submitRefusalSentence,
 } from "../../shared/lib"
 import type { ReadyActionContext } from "../actions/types"
@@ -212,30 +215,7 @@ export function buildCourseHomeView(
           url: part.hiddenBrowserExercises.pageUrl,
         },
       }),
-      ...(part.opensAt
-        ? {
-            locked: {
-              reason:
-                `Opens on ${formatDateTime(part.opensAt, locale)}. Until then its exercises` +
-                " can be tested but not submitted.",
-              icon: SUBMIT_REFUSAL_ICONS.chapterNotOpenYet,
-            },
-          }
-        : part.lockingStatus === "NotUnlockedYet"
-          ? {
-              locked: {
-                reason: "Complete earlier chapters first.",
-                icon: SUBMIT_REFUSAL_ICONS.chapterNotUnlockedYet,
-              },
-            }
-          : part.lockingStatus === "CompletedAndLocked"
-            ? {
-                locked: {
-                  reason: "This chapter is locked.",
-                  icon: SUBMIT_REFUSAL_ICONS.chapterCompletedAndLocked,
-                },
-              }
-            : {}),
+      ...partLock(part, locale),
       exercises: part.exercises.map((ex) => {
         const deadline = deadlineText(shownDeadline(ex))
         const { materialUrl, pendingReview, solutionUrl, submitRefusal, triesLeft } = ex
@@ -250,13 +230,13 @@ export function buildCourseHomeView(
           ...(submitRefusal
             ? {
                 submitRefusal: {
-                  label: isInReview ? "in review" : SUBMIT_REFUSAL_LABELS[submitRefusal],
+                  label: isInReview ? "in review" : submitRefusalLabel(submitRefusal, part),
                   sentence: isInReview
                     ? ex.mooc?.reviewingStage
                       ? REVIEWING_STAGE_NOTES[ex.mooc.reviewingStage]
                       : ""
-                    : submitRefusalSentence(submitRefusal, ex.slug, part.name),
-                  icon: SUBMIT_REFUSAL_ICONS[submitRefusal],
+                    : submitRefusalSentence(submitRefusal, ex.slug, part),
+                  icon: submitRefusalIcon(submitRefusal, part),
                 },
               }
             : {}),
@@ -282,6 +262,42 @@ export function buildCourseHomeView(
       }),
     })),
   })
+}
+
+/** Why a part takes no submissions: its chapter opens later, or chapter locking holds it. */
+function partLock(part: PartView, locale: string): Pick<CourseHomePart, "locked"> | undefined {
+  if (part.opensAt) {
+    return {
+      locked: {
+        reason:
+          `Opens on ${formatDateTime(part.opensAt, locale)}. Until then its exercises` +
+          " can be tested but not submitted.",
+        icon: SUBMIT_REFUSAL_ICONS.chapterNotOpenYet,
+      },
+    }
+  }
+  const lockText = part.lock && chapterLockText(part.lock)
+  if (lockText) {
+    return { locked: { reason: lockText.sentence, icon: lockText.icon } }
+  }
+  switch (part.lockingStatus) {
+    case "NotUnlockedYet":
+      return {
+        locked: {
+          reason: "Complete earlier chapters first.",
+          icon: SUBMIT_REFUSAL_ICONS.chapterNotUnlockedYet,
+        },
+      }
+    case "CompletedAndLocked":
+      return {
+        locked: {
+          reason: "This chapter is locked.",
+          icon: SUBMIT_REFUSAL_ICONS.chapterCompletedAndLocked,
+        },
+      }
+    default:
+      return undefined
+  }
 }
 
 /** What a mooc course's language, run and the student's role add to its course home. */

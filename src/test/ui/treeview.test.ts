@@ -826,6 +826,43 @@ suite("CoursesTree", function () {
       expect(part?.description).toContain("complete earlier chapters first")
     })
 
+    test("a locked chapter says why, by the backend's reason", function () {
+      const [course] = show(
+        moocCourse({
+          exercises: [
+            moocCourseExercise({
+              id: "locked-one",
+              name: "recursion",
+              chapter: {
+                name: "Recursion",
+                number: 2,
+                lockingStatus: "NotUnlockedYet",
+                lock: {
+                  reason: "requires_points",
+                  chapter: { id: "chapter-1", name: "Basics", chapter_number: 1 },
+                  points_required: 10,
+                  points_given: 3,
+                },
+              },
+            }),
+          ],
+        }),
+      )
+      const part = tree
+        .getChildren(course)
+        .find((child): child is PartTreeItem => child instanceof PartTreeItem)
+      const recursion = exercisesOf(course).find((item) => item.label === "recursion")
+
+      expect(part?.description).toContain("needs 10 points in chapter 1")
+      expect(recursion?.description).toContain("needs 10 points in chapter 1")
+      expect(tooltipOf(part!)).toContain(
+        "Opens when you have 10 points in chapter 1 (Basics). You have 3.",
+      )
+      expect(tooltipOf(recursion!)).toContain(
+        "Get 10 points in chapter 1 (Basics) to submit recursion. You have 3.",
+      )
+    })
+
     test("downloading spins, and a failed download says so", async function () {
       const exerciseId = makeTmcKind({ tmcExerciseId: 1 })
       const download = holdExercise(exerciseId, "downloading")

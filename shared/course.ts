@@ -2,7 +2,9 @@ import { z } from "zod"
 
 import type { CourseIdentifier, Enum, ExerciseIdentifier } from "./enum"
 import { makeMoocKind, makeTmcKind, match, unwrap } from "./enum"
+import type { PrecedingChapter } from "./generated/langs"
 import {
+  ChapterLock,
   ChapterLockingStatus,
   CourseAiPolicy,
   ReviewingStage,
@@ -69,7 +71,16 @@ const MoocExerciseChapterSchema = z.object({
   number: z.number(),
   /** The student's place in the course's chapter locking; absent when the course has none. */
   lockingStatus: ChapterLockingStatus.optional(),
+  /**
+   * Why the chapter takes no submissions from the student; absent when it does or the backend
+   * did not say. An unknown stored reason is dropped rather than failing the exercise's record.
+   */
+  // oxlint-disable-next-line unicorn/prefer-top-level-await -- zod's catch, not a promise's
+  lock: ChapterLock.optional().catch(undefined),
 })
+
+/** A chapter of a mooc course, as stored with each of its exercises. */
+export type MoocExerciseChapter = z.infer<typeof MoocExerciseChapterSchema>
 
 export const SharedMoocCourseExerciseSchema = z.object({
   id: z.string(),
@@ -103,6 +114,11 @@ export const SharedMoocCourseExerciseSchema = z.object({
    * one with several editor tasks); absent means no.
    */
   browserOnly: z.boolean().optional(),
+  /**
+   * `browserOnly`, but its one task is a browser task, which `testMyCode.showBrowserExercises`
+   * lets VS Code work on; absent means no.
+   */
+  isBrowserTask: z.boolean().optional(),
   /** The exercise's instructions as plain text paragraphs; absent when it has none. */
   instructions: z.array(z.string()).optional(),
   /** courses.mooc.fi reveals the model solution to the student; absent means no. */
@@ -316,6 +332,19 @@ export const SUBMIT_REFUSAL_LABELS: Record<SubmitRefusal, string> = {
 }
 
 /**
+ * A few words for a row that cannot be submitted: {@link SUBMIT_REFUSAL_LABELS}, except that a
+ * chapter refusal gives its chapter's `lock` when known.
+ */
+export function submitRefusalLabel(
+  refusal: SubmitRefusal,
+  exerciseChapter?: Pick<MoocExerciseChapter, "lock">,
+): string {
+  const lockLabel =
+    isChapterLockRefusal(refusal) && exerciseChapter?.lock && chapterLockText(exerciseChapter.lock)
+  return lockLabel ? lockLabel.label : SUBMIT_REFUSAL_LABELS[refusal]
+}
+
+/**
  * The codicon of each refusal. The course home, the Courses view and the status bar all draw a
  * refused exercise with it, so one icon means one reason everywhere.
  */
@@ -332,17 +361,36 @@ export const SUBMIT_REFUSAL_ICONS: Record<SubmitRefusal, string> = {
   courseNotFound: "trash",
 }
 
+/** {@link SUBMIT_REFUSAL_ICONS}, except that a chapter refusal follows its chapter's `lock`. */
+export function submitRefusalIcon(
+  refusal: SubmitRefusal,
+  exerciseChapter?: Pick<MoocExerciseChapter, "lock">,
+): string {
+  const lockText =
+    isChapterLockRefusal(refusal) && exerciseChapter?.lock && chapterLockText(exerciseChapter.lock)
+  return lockText ? lockText.icon : SUBMIT_REFUSAL_ICONS[refusal]
+}
+
 /**
  * Why `exerciseName` cannot be submitted, as a sentence for the student.
  *
- * @param chapterName The exercise's chapter, which the chapter refusals name when known.
+ * @param exerciseChapter The exercise's chapter, which the chapter refusals name when known, and
+ *   whose `lock` they give the reason of.
  */
 export function submitRefusalSentence(
   refusal: SubmitRefusal,
   exerciseName: string,
-  chapterName?: string,
+  exerciseChapter?: Pick<MoocExerciseChapter, "name" | "lock">,
 ): string {
+  const chapterName = exerciseChapter?.name
   const chapter = chapterName === undefined ? "its chapter" : `the chapter "${chapterName}"`
+  if (isChapterLockRefusal(refusal)) {
+    const reason =
+      exerciseChapter?.lock && chapterLockRefusal(exerciseChapter.lock, exerciseName, chapter)
+    if (reason) {
+      return reason
+    }
+  }
   switch (refusal) {
     case "browserOnly":
       return `${exerciseName} is done on the course page, not in VS Code.`
@@ -367,6 +415,94 @@ export function submitRefusalSentence(
     case "courseNotFound":
       return `This course no longer exists, so ${exerciseName} cannot be submitted.`
   }
+}
+
+/**
+ * Why a chapter takes no submissions, as words for the student; `undefined` for a reason this
+ * version does not know, which the caller words by the chapter's `lockingStatus` instead.
+ *
+ * @returns `label`, a few words for a row, e.g. "needs 10 points in chapter 2", `sentence`, e.g.
+ *   "Opens when you have 10 points in chapter 2 (Loops). You have 3.", and the reason's codicon.
+ */
+export function chapterLockText(
+  lock: ChapterLock,
+): { label: string; sentence: string; icon: string } | undefined {
+  const locked = SUBMIT_REFUSAL_ICONS.chapterCompletedAndLocked
+  const opensLater = SUBMIT_REFUSAL_ICONS.chapterNotUnlockedYet
+  switch (lock.reason) {
+    case "closed_by_teacher":
+      return { label: "closed by your teacher", sentence: "Closed by your teacher.", icon: locked }
+    case "locked_by_student":
+      return {
+        label: "locked",
+        sentence: "You have completed and locked this chapter.",
+        icon: locked,
+      }
+    case "requires_previous_completed":
+      return lock.chapter
+        ? {
+            label: `complete chapter ${lock.chapter.chapter_number} first`,
+            sentence: `Opens when you complete ${chapterReference(lock.chapter)}.`,
+            icon: opensLater,
+          }
+        : {
+            label: "complete earlier chapters first",
+            sentence: "Opens when you complete the earlier chapters.",
+            icon: opensLater,
+          }
+    case "requires_points":
+      return {
+        icon: opensLater,
+        label: `needs ${pointsOf(lock.points_required)} points in chapter ${lock.chapter.chapter_number}`,
+        sentence:
+          `Opens when you have ${pointsOf(lock.points_required)} points in ` +
+          `${chapterReference(lock.chapter)}. You have ${pointsOf(lock.points_given)}.`,
+      }
+    case "unrecognized":
+      return undefined
+  }
+}
+
+/**
+ * Why `exerciseName` cannot be submitted, by its chapter's `lock`; see {@link chapterLockText}.
+ *
+ * @param chapter The exercise's chapter as a sentence names it, e.g. `the chapter "Loops"`.
+ */
+function chapterLockRefusal(
+  lock: ChapterLock,
+  exerciseName: string,
+  chapter: string,
+): string | undefined {
+  switch (lock.reason) {
+    case "closed_by_teacher":
+      return `Your teacher has closed ${chapter}, so ${exerciseName} can no longer be submitted.`
+    case "locked_by_student":
+      return `You have completed and locked ${chapter}, so ${exerciseName} can no longer be submitted.`
+    case "requires_previous_completed":
+      return lock.chapter
+        ? `Complete ${chapterReference(lock.chapter)} to submit ${exerciseName}.`
+        : `Complete the earlier chapters to submit ${exerciseName}.`
+    case "requires_points":
+      return (
+        `Get ${pointsOf(lock.points_required)} points in ${chapterReference(lock.chapter)} to ` +
+        `submit ${exerciseName}. You have ${pointsOf(lock.points_given)}.`
+      )
+    case "unrecognized":
+      return undefined
+  }
+}
+
+function isChapterLockRefusal(refusal: SubmitRefusal): boolean {
+  return refusal === "chapterNotUnlockedYet" || refusal === "chapterCompletedAndLocked"
+}
+
+function chapterReference(chapter: PrecedingChapter): string {
+  return `chapter ${chapter.chapter_number} (${chapter.name})`
+}
+
+/** Points from courses.mooc.fi, which counts them as 32-bit floats, to at most two decimals. */
+function pointsOf(points: number): string {
+  return String(Math.round(points * 100) / 100)
 }
 
 /**

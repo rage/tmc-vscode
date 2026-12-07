@@ -1,4 +1,4 @@
-import type { ChapterLockingStatus } from "../../../shared/langsSchema"
+import type { ChapterLock, ChapterLockingStatus } from "../../../shared/langsSchema"
 import type {
   ExerciseStatus,
   MoocClosedChapter,
@@ -70,6 +70,8 @@ export interface PartView {
   number?: number
   /** A mooc chapter's place in the course's chapter locking; `undefined` without locking. */
   lockingStatus: ChapterLockingStatus | undefined
+  /** Why a locked mooc chapter takes no submissions, when the backend said. */
+  lock?: ChapterLock | undefined
   /** When a not-yet-open chapter opens; it lists only exercises already on disk. */
   opensAt?: Date | undefined
   /** The part's browser exercises left out of `exercises`; see `showBrowserExercises`. */
@@ -287,6 +289,7 @@ interface PartPlace {
   number?: number
   isUngrouped: boolean
   lockingStatus: ChapterLockingStatus | undefined
+  lock?: ChapterLock | undefined
   /** When a chapter that has not opened yet opens; absent for an open part. */
   opensAt?: Date | undefined
 }
@@ -394,6 +397,7 @@ function placeExercise(
               number: chapter.number,
               isUngrouped: false,
               lockingStatus: chapter.lockingStatus,
+              ...(chapter.lock ? { lock: chapter.lock } : {}),
             },
             name: slug,
           }

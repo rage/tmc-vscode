@@ -1,5 +1,8 @@
 import type { LocalCourseExercise, SharedMoocCourseExercise } from "../../../shared/lib"
 import {
+  chapterLockText,
+  submitRefusalIcon,
+  submitRefusalLabel,
   isSoftDeadlineBinding,
   LocalCourseData,
   makeMoocKind,
@@ -157,7 +160,7 @@ suite("submitRefusalOf", () => {
   })
 
   test("names the exercise and its chapter in the sentence", () => {
-    expect(submitRefusalSentence("chapterCompletedAndLocked", "loops", "Loops")).toBe(
+    expect(submitRefusalSentence("chapterCompletedAndLocked", "loops", { name: "Loops" })).toBe(
       'The chapter "Loops" is locked, so loops can no longer be submitted.',
     )
     expect(triesLeftText(1)).toBe("1 try left")
@@ -268,4 +271,95 @@ suite("SharedMoocCourseExerciseSchema", () => {
     expect(parsed.data?.reviewingStage).toBeUndefined()
     expect(parsed.data?.teacherReview).toBeUndefined()
   })
+})
+
+const refusalOfLoops = (lock: Parameters<typeof chapterLockText>[0]): string =>
+  submitRefusalSentence("chapterNotUnlockedYet", "loops", { name: "Loops", lock })
+
+suite("chapter locks", () => {
+  const basics = { id: "00000000-0000-4000-8000-000000000001", name: "Basics", chapter_number: 1 }
+
+  test("word each reason for the chapter's row", () => {
+    expect(chapterLockText({ reason: "closed_by_teacher" })).toEqual({
+      label: "closed by your teacher",
+      sentence: "Closed by your teacher.",
+      icon: "lock",
+    })
+    expect(chapterLockText({ reason: "locked_by_student" })?.sentence).toBe(
+      "You have completed and locked this chapter.",
+    )
+    expect(chapterLockText({ reason: "requires_previous_completed", chapter: basics })).toEqual({
+      label: "complete chapter 1 first",
+      sentence: "Opens when you complete chapter 1 (Basics).",
+      icon: "list-ordered",
+    })
+    expect(chapterLockText({ reason: "requires_previous_completed", chapter: null })).toEqual({
+      label: "complete earlier chapters first",
+      sentence: "Opens when you complete the earlier chapters.",
+      icon: "list-ordered",
+    })
+    expect(
+      chapterLockText({
+        reason: "requires_points",
+        chapter: basics,
+        points_required: 10,
+        points_given: 2.4999998,
+      }),
+    ).toEqual({
+      label: "needs 10 points in chapter 1",
+      sentence: "Opens when you have 10 points in chapter 1 (Basics). You have 2.5.",
+      icon: "list-ordered",
+    })
+  })
+
+  test("leave an unrecognized reason to the locking status", () => {
+    expect(chapterLockText({ reason: "unrecognized" })).toBeUndefined()
+    expect(
+      submitRefusalSentence("chapterNotUnlockedYet", "loops", {
+        name: "Loops",
+        lock: { reason: "unrecognized" },
+      }),
+    ).toBe('Complete the chapters before the chapter "Loops" to submit loops.')
+  })
+
+  test("give the reason a submission is refused", () => {
+    expect(refusalOfLoops({ reason: "closed_by_teacher" })).toBe(
+      'Your teacher has closed the chapter "Loops", so loops can no longer be submitted.',
+    )
+    expect(refusalOfLoops({ reason: "locked_by_student" })).toBe(
+      'You have completed and locked the chapter "Loops", so loops can no longer be submitted.',
+    )
+    expect(refusalOfLoops({ reason: "requires_previous_completed", chapter: basics })).toBe(
+      "Complete chapter 1 (Basics) to submit loops.",
+    )
+    expect(
+      refusalOfLoops({
+        reason: "requires_points",
+        chapter: basics,
+        points_required: 10,
+        points_given: 3,
+      }),
+    ).toBe("Get 10 points in chapter 1 (Basics) to submit loops. You have 3.")
+  })
+})
+
+test("a chapter refusal's label names the lock when known", () => {
+  expect(
+    submitRefusalLabel("chapterNotUnlockedYet", { lock: { reason: "closed_by_teacher" } }),
+  ).toBe("closed by your teacher")
+  expect(submitRefusalLabel("chapterNotUnlockedYet", { lock: { reason: "unrecognized" } })).toBe(
+    "complete earlier chapters first",
+  )
+  expect(submitRefusalLabel("deadlinePassed", { lock: { reason: "closed_by_teacher" } })).toBe(
+    "deadline passed",
+  )
+})
+
+test("a chapter refusal's icon follows the lock when known", () => {
+  expect(
+    submitRefusalIcon("chapterNotUnlockedYet", { lock: { reason: "closed_by_teacher" } }),
+  ).toBe("lock")
+  expect(submitRefusalIcon("chapterNotUnlockedYet", { lock: { reason: "unrecognized" } })).toBe(
+    "list-ordered",
+  )
 })

@@ -83,8 +83,28 @@ export interface ExerciseSlide {
     name: string
     chapter_number: number
     locking_status: "unlocked" | "completed_and_locked" | "not_unlocked_yet" | null
+    lock?: ChapterLock | null
   } | null
 }
+
+/** The earlier chapter a locked chapter waits on. */
+export interface PrecedingChapter {
+  id: string
+  name: string
+  chapter_number: number
+}
+
+/** Why a chapter takes no submissions from the student, as the host reports it. */
+export type ChapterLock =
+  | { reason: "closed_by_teacher" }
+  | { reason: "locked_by_student" }
+  | { reason: "requires_previous_completed"; chapter: PrecedingChapter | null }
+  | {
+      reason: "requires_points"
+      chapter: PrecedingChapter
+      points_required: number
+      points_given: number
+    }
 
 export interface Course {
   id: string
@@ -386,8 +406,8 @@ export const createMoocFixtures = (baseUrl: string): MoocFixtures => {
     gradingOutcome: "pendingManual",
   })
 
-  // Answered only in the service's IFrame: a native client can neither download nor submit it,
-  // so `editor_stub_download_url` / `editor_task_id` return None.
+  // Answered in the service's IFrame: a native client downloads and submits it only with
+  // `--allow-browser-exercises`.
   const browserExercise = makeExercise({
     baseUrl,
     exerciseId: "d4d4d4d4-0000-4000-8000-000000000001",

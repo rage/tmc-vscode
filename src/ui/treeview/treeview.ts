@@ -12,8 +12,10 @@ import {
   NOT_LOGGED_IN_MESSAGE,
   SOFT_DEADLINE_PENALTY,
   SUBMIT_REFUSAL_ICONS,
-  SUBMIT_REFUSAL_LABELS,
+  chapterLockText,
   hiddenBrowserExercisesSentence,
+  submitRefusalIcon,
+  submitRefusalLabel,
   submitRefusalSentence,
   arePointsHeldForReview,
   pendingReviewSentence,
@@ -267,7 +269,7 @@ export class CourseTreeItem extends vscode.TreeItem {
 export class PartTreeItem extends vscode.TreeItem {
   public readonly courseId: CourseIdentifier
   /** The mooc chapter the part is; `undefined` for a tmc part or the ungrouped exercises. */
-  public readonly chapterName: string | undefined
+  public readonly chapter: Pick<PartView, "name" | "lock"> | undefined
   public readonly children: (ExerciseTreeItem | BrowserExercisesTreeItem)[]
   private readonly _tooltipLines: string[]
 
@@ -284,7 +286,7 @@ export class PartTreeItem extends vscode.TreeItem {
         : vscode.TreeItemCollapsibleState.Collapsed,
     )
     this.courseId = parent.courseId
-    this.chapterName = part.number === undefined ? undefined : part.name
+    this.chapter = part.number === undefined ? undefined : { name: part.name, lock: part.lock }
     this.id = `${parent.id}/${part.key}`
     const passed = part.exercises.filter((ex) => ex.passed).length
     const shownCount = part.exercises.length
@@ -312,16 +314,7 @@ export class PartTreeItem extends vscode.TreeItem {
           `Opens on ${formatDeadline(part.opensAt, context.now, context.locale)}. Until then ` +
           "its exercises on this computer can be tested but not submitted.",
       },
-      part.lockingStatus === "NotUnlockedYet" && {
-        description: "complete earlier chapters first",
-        spoken: "complete earlier chapters first",
-        tooltip: "Complete the earlier chapters first to submit its exercises.",
-      },
-      part.lockingStatus === "CompletedAndLocked" && {
-        description: "locked",
-        spoken: "locked",
-        tooltip: "This chapter is locked, so its exercises can no longer be submitted.",
-      },
+      chapterLockFact(part),
     ])
     const total = shownCount + (hidden?.count ?? 0)
     const isAllPassed = total > 0 && passed + (hidden?.passedCount ?? 0) === total
@@ -386,7 +379,10 @@ export class ExerciseTreeItem extends vscode.TreeItem {
     this.exerciseUri = exercise.onDisk?.uri
     this.status = exercise.status
     const folderOperation = actionRegistry.folderOperationOn(exercise.id)
-    this.iconPath = folderOperation ? new vscode.ThemeIcon("sync~spin") : exerciseIcon(exercise)
+    const chapter = parent instanceof PartTreeItem ? parent.chapter : undefined
+    this.iconPath = folderOperation
+      ? new vscode.ThemeIcon("sync~spin")
+      : exerciseIcon(exercise, chapter)
     this.materialUrl = exercise.materialUrl
     this.onDiskStatus = exercise.onDisk?.status
     this.contextValue = [
@@ -401,7 +397,6 @@ export class ExerciseTreeItem extends vscode.TreeItem {
     this.command = { command: "tmc.openExercises", title: "Open", arguments: [this] }
 
     const { now, locale } = context
-    const partName = parent instanceof PartTreeItem ? parent.chapterName : undefined
     const deadline = shownDeadline(exercise)
     const isDue = !exercise.passed && !exercise.submitRefusal && deadline !== null && deadline > now
     const refusal =
@@ -457,10 +452,10 @@ export class ExerciseTreeItem extends vscode.TreeItem {
         ...(exercise.pendingReview
           ? {}
           : {
-              description: SUBMIT_REFUSAL_LABELS[refusal],
-              spoken: SUBMIT_REFUSAL_LABELS[refusal],
+              description: submitRefusalLabel(refusal, chapter),
+              spoken: submitRefusalLabel(refusal, chapter),
             }),
-        tooltip: submitRefusalSentence(refusal, exercise.slug, partName),
+        tooltip: submitRefusalSentence(refusal, exercise.slug, chapter),
       },
       tries && {
         description: tries,
@@ -503,6 +498,34 @@ interface RowFact {
   description?: string | undefined
   spoken?: string
   tooltip?: string
+}
+
+/** What a part row says of its chapter's lock: the backend's reason, else its locking status. */
+function chapterLockFact(part: PartView): RowFact | undefined {
+  const text = part.lock && chapterLockText(part.lock)
+  if (text) {
+    return {
+      description: text.label,
+      spoken: text.label,
+      tooltip: `${text.sentence} Its exercises can be downloaded and tested, but not submitted.`,
+    }
+  }
+  switch (part.lockingStatus) {
+    case "NotUnlockedYet":
+      return {
+        description: "complete earlier chapters first",
+        spoken: "complete earlier chapters first",
+        tooltip: "Complete the earlier chapters first to submit its exercises.",
+      }
+    case "CompletedAndLocked":
+      return {
+        description: "locked",
+        spoken: "locked",
+        tooltip: "This chapter is locked, so its exercises can no longer be submitted.",
+      }
+    default:
+      return undefined
+  }
 }
 
 /**
@@ -976,7 +999,7 @@ export function isDownloadable(status: ExerciseView["status"]): boolean {
   )
 }
 
-function exerciseIcon(exercise: ExerciseView): vscode.ThemeIcon {
+function exerciseIcon(exercise: ExerciseView, chapter: PartTreeItem["chapter"]): vscode.ThemeIcon {
   switch (exercise.status) {
     case "browserOnly":
       return new vscode.ThemeIcon("globe", new vscode.ThemeColor("disabledForeground"))
@@ -998,7 +1021,7 @@ function exerciseIcon(exercise: ExerciseView): vscode.ThemeIcon {
   }
   if (exercise.submitRefusal) {
     return new vscode.ThemeIcon(
-      SUBMIT_REFUSAL_ICONS[exercise.submitRefusal],
+      submitRefusalIcon(exercise.submitRefusal, chapter),
       new vscode.ThemeColor("disabledForeground"),
     )
   }

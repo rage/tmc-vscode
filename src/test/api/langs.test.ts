@@ -6,7 +6,7 @@ import type { OutputData, OutputResult } from "../../../shared/langsSchema"
 import { CliOutputData, TmcExerciseSlide } from "../../../shared/langsSchema"
 import type { BaseError } from "../../../shared/lib"
 import { makeMoocKind, makeTmcKind } from "../../../shared/lib"
-import Langs, { decodeLangsStdout, withBrowserExercises } from "../../api/langs"
+import Langs, { decodeLangsStdout } from "../../api/langs"
 import { LOGIN_PROCESS_TIMEOUT, MINIMUM_SUBMISSION_INTERVAL } from "../../config/constants"
 import {
   ArchiveTooLargeError,
@@ -50,6 +50,7 @@ import {
   UnknownUploadError,
   UploadExpiredError,
 } from "../../errors"
+import { withBrowserExercises } from "../../utilities/apiData"
 import {
   courseData,
   courseDetails,

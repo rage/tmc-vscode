@@ -59,7 +59,7 @@ export async function storedExerciseInEditor(
   stored: StoredExercise,
   refused: string,
 ): Promise<Result<StoredExercise, Error>> {
-  if (!browserOnlyRefusal(stored.exercise, refused)) {
+  if (!browserOnlyRefusal(actionContext, stored.exercise, refused)) {
     return Ok(stored)
   }
   const updated = await refreshCourseFor(actionContext, exercise.courseId)
@@ -70,18 +70,23 @@ export async function storedExerciseInEditor(
   if (current.err) {
     return current
   }
-  const refusal = browserOnlyRefusal(current.val.exercise, refused)
+  const refusal = browserOnlyRefusal(actionContext, current.val.exercise, refused)
   return refusal ? Err(refusal) : current
 }
 
 function browserOnlyRefusal(
+  { settings }: ReadyActionContext,
   exercise: LocalCourseExercise,
   refused: string,
 ): BrowserOnlyExerciseError | undefined {
-  return exercise.kind === "mooc" && exercise.data.browserOnly
-    ? new BrowserOnlyExerciseError(
-        `${exercise.data.name} is now done on the course page, so it can't be ${refused}.`,
-        exercise.data.pageUrl,
-      )
-    : undefined
+  if (exercise.kind !== "mooc" || !exercise.data.browserOnly) {
+    return undefined
+  }
+  const { name, isBrowserTask, pageUrl } = exercise.data
+  const message =
+    isBrowserTask && !settings.getShowBrowserExercises()
+      ? `${name} is meant for the course page, so it can't be ${refused} while the ` +
+        "testMyCode.showBrowserExercises setting is off."
+      : `${name} is now done on the course page, so it can't be ${refused}.`
+  return new BrowserOnlyExerciseError(message, pageUrl)
 }

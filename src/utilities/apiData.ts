@@ -69,6 +69,7 @@ export function combineMoocApiExerciseData(
     const exerciseProgress = progressById.get(slide.exercise_id)
     const previous = previousById.get(slide.exercise_id)
     const lockingStatus = slide.chapter?.locking_status
+    const lock = slide.chapter?.lock
     return {
       id: slide.exercise_id,
       name: slide.exercise_name,
@@ -81,11 +82,15 @@ export function combineMoocApiExerciseData(
               name: slide.chapter.name,
               number: slide.chapter.chapter_number,
               ...(lockingStatus ? { lockingStatus } : {}),
+              ...(lock ? { lock } : {}),
             },
           }
         : {}),
       ...(slide.page_url ? { pageUrl: slide.page_url } : {}),
       ...(slide.unsupported ? { browserOnly: true } : {}),
+      ...(slide.unsupported && withBrowserExercises(slide, true).unsupported === undefined
+        ? { isBrowserTask: true }
+        : {}),
       ...instructionsOf(slide),
       ...(slide.tasks.some((task) => task.model_solution_spec !== null)
         ? { hasModelSolution: true }
@@ -352,4 +357,25 @@ export function toStoredMoocExam(
     notifyAfter: exam.notifyAfter ?? 0,
     examAnswerableUntil: exam.examAnswerableUntil,
   }
+}
+
+/**
+ * `slide` with the `unsupported` that tmc-langs acts on when `isBrowserAllowed`
+ * (`--allow-browser-exercises`); its slides always report the one without the flag. A slide
+ * whose one task is a browser task is then workable, and one with several browser tasks fails
+ * as `several-editor-tasks`. Mirrors tmc-langs' `TmcExerciseSlide::editor_download`.
+ */
+export function withBrowserExercises(
+  slide: TmcExerciseSlide,
+  isBrowserAllowed: boolean,
+): TmcExerciseSlide {
+  if (!isBrowserAllowed || slide.unsupported !== "browser-only") {
+    return slide
+  }
+  const browserTasks = slide.tasks.filter((task) => task.public_spec?.type === "browser")
+  if (browserTasks.length === 0) {
+    return slide
+  }
+  const { unsupported: _, ...supported } = slide
+  return browserTasks.length === 1 ? supported : { ...slide, unsupported: "several-editor-tasks" }
 }

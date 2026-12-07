@@ -1,12 +1,12 @@
 import * as vscode from "vscode"
 
-import type { LocalCourseExercise, SubmitRefusal } from "../../shared/lib"
+import type { LocalCourseExercise, MoocExerciseChapter, SubmitRefusal } from "../../shared/lib"
 import {
   arePointsHeldForReview,
   ExerciseIdentifier,
   LocalCourseData,
-  SUBMIT_REFUSAL_ICONS,
-  SUBMIT_REFUSAL_LABELS,
+  submitRefusalIcon,
+  submitRefusalLabel,
   submitRefusalOf,
   PENDING_REVIEW_ICONS,
   PENDING_REVIEW_LABELS,
@@ -150,8 +150,15 @@ interface Standing {
   icon?: string
 }
 
-function refusalStanding(refusal: SubmitRefusal): Standing {
-  return { text: SUBMIT_REFUSAL_LABELS[refusal], icon: SUBMIT_REFUSAL_ICONS[refusal] }
+function refusalStanding(refusal: SubmitRefusal, stored: Readonly<LocalCourseExercise>): Standing {
+  return {
+    text: submitRefusalLabel(refusal, chapterOf(stored)),
+    icon: submitRefusalIcon(refusal, chapterOf(stored)),
+  }
+}
+
+function chapterOf(stored: Readonly<LocalCourseExercise>): MoocExerciseChapter | undefined {
+  return stored.kind === "mooc" ? stored.data.chapter : undefined
 }
 
 /**
@@ -176,7 +183,7 @@ function standingOf(
   }
   const refusal = submitRefusalOf(stored, new Date(), course)
   if (refusal) {
-    return refusalStanding(refusal)
+    return refusalStanding(refusal, stored)
   }
   const tries = stored.kind === "mooc" ? triesLeftText(stored.data.triesLeft) : undefined
   return tries === undefined ? undefined : { text: tries }
@@ -228,7 +235,7 @@ export async function showExerciseActions(
     : isUnlisted
       ? "Removed from the course: it can no longer be submitted, but its tests still run here"
       : shownRefusal
-        ? `Can't be submitted: ${SUBMIT_REFUSAL_LABELS[shownRefusal]}`
+        ? `Can't be submitted: ${submitRefusalLabel(shownRefusal, stored.ok ? chapterOf(stored.val.exercise) : undefined)}`
         : "What do you want to do with this exercise?"
   const hasBackendActions = isLoggedIn && !isUnlisted
   const materialUrl =
