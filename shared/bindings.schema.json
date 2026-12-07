@@ -76,6 +76,102 @@
         "error"
       ]
     },
+    "ChapterLock": {
+      "description": "Why a chapter takes no submissions from the user, tagged by `reason`.",
+      "oneOf": [
+        {
+          "description": "A teacher closed the chapter for the user; only a teacher can open it again.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "const": "closed_by_teacher"
+            }
+          },
+          "required": [
+            "reason"
+          ]
+        },
+        {
+          "description": "The user completed the chapter and locked it.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "const": "locked_by_student"
+            }
+          },
+          "required": [
+            "reason"
+          ]
+        },
+        {
+          "description": "Opens once the user completes and locks `chapter`. Absent `chapter` means no single chapter\nopens it, as for the start of an additional module, which waits for the whole base module.",
+          "type": "object",
+          "properties": {
+            "chapter": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PrecedingChapter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "reason": {
+              "type": "string",
+              "const": "requires_previous_completed"
+            }
+          },
+          "required": [
+            "reason",
+            "chapter"
+          ]
+        },
+        {
+          "description": "Opens once the user has `points_required` points in `chapter`.",
+          "type": "object",
+          "properties": {
+            "chapter": {
+              "$ref": "#/$defs/PrecedingChapter"
+            },
+            "points_given": {
+              "type": "number",
+              "format": "float"
+            },
+            "points_required": {
+              "type": "number",
+              "format": "float"
+            },
+            "reason": {
+              "type": "string",
+              "const": "requires_points"
+            }
+          },
+          "required": [
+            "reason",
+            "chapter",
+            "points_required",
+            "points_given"
+          ]
+        },
+        {
+          "description": "A reason newer than this CLI. The chapter still takes no submissions.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "const": "unrecognized"
+            }
+          },
+          "required": [
+            "reason"
+          ]
+        }
+      ]
+    },
     "ChapterLockingStatus": {
       "description": "Where the user is in a course's chapter locking, which opens chapters one at a time as the\nprevious ones are completed.",
       "oneOf": [
@@ -1790,6 +1886,17 @@
           "type": "string",
           "format": "uuid"
         },
+        "lock": {
+          "description": "Why the chapter's exercises take no submissions from the user; they can still be downloaded.\nAbsent when they do, from a host that does not report it, and from CLIs older than this field.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChapterLock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "locking_status": {
           "description": "The user's status in the course's chapter locking; submissions are refused unless it is\n`Unlocked`. `None` when the course does not lock chapters, or the host does not report it.",
           "anyOf": [
@@ -3117,7 +3224,7 @@
           "const": "browser-only"
         },
         {
-          "description": "Its slide has more than one editor task; it is answered in the course material.",
+          "description": "Its slide has more than one task to answer; it is answered in the course material.",
           "type": "string",
           "const": "several-editor-tasks"
         },
@@ -3398,6 +3505,29 @@
           "type": "string",
           "const": "unrecognized"
         }
+      ]
+    },
+    "PrecedingChapter": {
+      "description": "The earlier chapter a locked chapter waits on.",
+      "type": "object",
+      "properties": {
+        "chapter_number": {
+          "description": "The chapter's position in the course, from 1.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "chapter_number"
       ]
     },
     "PublicSpec": {
@@ -4726,7 +4856,7 @@
           }
         },
         "unsupported": {
-          "description": "Why the exercise cannot be downloaded to work on in an editor: `browser-only` or\n`several-editor-tasks`, the failure `download-or-update-course-exercises` would report.\nAbsent when it can be downloaded, and from CLIs older than this field.",
+          "description": "Why the exercise cannot be downloaded to work on in an editor: `browser-only` or\n`several-editor-tasks`, the failure `download-or-update-course-exercises` would report.\n`--allow-browser-exercises` lets a `browser-only` one be downloaded and submitted anyway.\nAbsent when it can be downloaded, and from CLIs older than this field.",
           "anyOf": [
             {
               "$ref": "#/$defs/MoocDownloadFailure"

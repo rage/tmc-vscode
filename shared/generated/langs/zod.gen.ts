@@ -144,17 +144,6 @@ export const zCourseDetails = z.object({
 });
 
 /**
- * The chapter an exercise belongs to, for grouping a course's exercises the way its material
- * does.
- */
-export const zExerciseChapter = z.object({
-    chapter_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
-    id: z.uuid(),
-    locking_status: zChapterLockingStatus.nullable().default(null),
-    name: z.string()
-});
-
-/**
  * Represents configuration based on which submission may be packaged.
  */
 export const zExercisePackagingConfiguration = z.object({
@@ -557,6 +546,52 @@ export const zPendingTeacherReview = z.union([
     z.literal('awaits_teacher'),
     z.literal('unrecognized')
 ]);
+
+/**
+ * The earlier chapter a locked chapter waits on.
+ */
+export const zPrecedingChapter = z.object({
+    chapter_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    id: z.uuid(),
+    name: z.string()
+});
+
+/**
+ * Why a chapter takes no submissions from the user, tagged by `reason`.
+ */
+export const zChapterLock = z.union([
+    z.object({
+        reason: z.literal('closed_by_teacher')
+    }),
+    z.object({
+        reason: z.literal('locked_by_student')
+    }),
+    z.object({
+        chapter: zPrecedingChapter.nullable().default(null),
+        reason: z.literal('requires_previous_completed')
+    }),
+    z.object({
+        chapter: zPrecedingChapter,
+        points_given: z.number(),
+        points_required: z.number(),
+        reason: z.literal('requires_points')
+    }),
+    z.object({
+        reason: z.literal('unrecognized')
+    })
+]);
+
+/**
+ * The chapter an exercise belongs to, for grouping a course's exercises the way its material
+ * does.
+ */
+export const zExerciseChapter = z.object({
+    chapter_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    id: z.uuid(),
+    lock: zChapterLock.nullish(),
+    locking_status: zChapterLockingStatus.nullable().default(null),
+    name: z.string()
+});
 
 export const zPublicSpec = z.object({
     archive_name: z.string(),

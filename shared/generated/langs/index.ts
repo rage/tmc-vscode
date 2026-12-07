@@ -5,6 +5,7 @@ import * as z from 'zod';
 import {
     zBrowserTestRuntime,
     zBrowserTestSpec,
+    zChapterLock,
     zChapterLockingStatus,
     zClientUpdateData,
     zClosedChapter,
@@ -62,6 +63,7 @@ import {
     zOutputResult,
     zPasteResult,
     zPendingTeacherReview,
+    zPrecedingChapter,
     zPublicSpec,
     zPythonVer,
     zRefreshData,
@@ -110,6 +112,12 @@ export type BrowserTestRuntime = z.infer<typeof BrowserTestRuntime>;
  */
 export const BrowserTestSpec = zBrowserTestSpec;
 export type BrowserTestSpec = z.infer<typeof BrowserTestSpec>;
+
+/**
+ * Why a chapter takes no submissions from the user, tagged by `reason`.
+ */
+export const ChapterLock = zChapterLock;
+export type ChapterLock = z.infer<typeof ChapterLock>;
 
 /**
  * Where the user is in a course's chapter locking, which opens chapters one at a time as the
@@ -422,6 +430,12 @@ export type PasteResult = z.infer<typeof PasteResult>;
  */
 export const PendingTeacherReview = zPendingTeacherReview;
 export type PendingTeacherReview = z.infer<typeof PendingTeacherReview>;
+
+/**
+ * The earlier chapter a locked chapter waits on.
+ */
+export const PrecedingChapter = zPrecedingChapter;
+export type PrecedingChapter = z.infer<typeof PrecedingChapter>;
 
 export const PublicSpec = zPublicSpec;
 export type PublicSpec = z.infer<typeof PublicSpec>;

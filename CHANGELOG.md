@@ -6,6 +6,8 @@
 
 - courses.mooc.fi exercises done on the course page are no longer listed one by one: each chapter says how many it has, with a link to the course page. Turn on `testMyCode.showBrowserExercises` to list them again. An exercise already on this computer stays listed.
 
+- Updated TMC-langs to 0.44.0.
+
 ### Fixed
 
 - Open Next Exercise and the course home's Continue no longer pick an exercise that is done on the course page.
