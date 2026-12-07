@@ -305,6 +305,11 @@
     onclick: () => runCourseAction("closeCompletedExercises"),
   })
 
+  const hasBrowserExercises = $derived(
+    (view?.parts ?? []).some(
+      (part) => part.browserExercises || part.exercises.some((ex) => ex.status === "browserOnly"),
+    ),
+  )
   // Not passed and nothing left to do about it but wait for a teacher.
   const awaitingReview = $derived(
     (view?.parts ?? []).flatMap((part) =>
@@ -465,7 +470,9 @@
               key: "allDone",
               tone: "info",
               title: "Nothing left to do right now",
-              detail: "Every exercise is passed or closed for submissions.",
+              detail: hasBrowserExercises
+                ? "Every exercise in VS Code is passed or closed for submissions. Check the course page for the ones done there."
+                : "Every exercise is passed or closed for submissions.",
             }),
       ...view.missingLanguageExtensions.map(({ extensionId, installSentence }): CourseNotice => ({
         key: `extension:${extensionId}`,

@@ -32,6 +32,7 @@ import { runForExercise } from "../../commands/runForExercise"
 import {
   AiUseRefusedError,
   BottleneckError,
+  BrowserOnlyExerciseError,
   CourseAccessLostError,
   DeadlinePassedError,
   ExerciseNotFoundError,
@@ -716,6 +717,52 @@ suite("submitExercise action, mooc", () => {
 
     expect(result.val).toBeInstanceOf(WorkspaceUntrustedError)
     expect(submit).not.toHaveBeenCalled()
+  })
+
+  test("refuses an exercise now done on the course page, linking to that page", async () => {
+    const submit = vi.fn()
+    const nowBrowserOnly = {
+      ...moocCourse,
+      exercises: [
+        { ...moocCourse.exercises[0]!, browserOnly: true, pageUrl: "https://courses.mooc.fi/p" },
+      ],
+    }
+    const { actionContext } = contextFor(makeMoocKind(nowBrowserOnly), {
+      submitMoocExercise: submit,
+    })
+
+    const result = await submitExercise(actionContext, moocExercise)
+
+    expect(result.val).toBeInstanceOf(BrowserOnlyExerciseError)
+    expect((result.val as BrowserOnlyExerciseError).pageUrl).toBe("https://courses.mooc.fi/p")
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  test("submits once the refresh finds the exercise moved back to VS Code", async () => {
+    const [stored] = moocCourse.exercises
+    const course: MoocLocalCourseData = {
+      ...moocCourse,
+      exercises: [{ ...stored!, browserOnly: true }],
+    }
+    const { actionContext } = contextFor(makeMoocKind(course), {
+      submitMoocExercise: vi.fn(async () =>
+        Ok({
+          task_submission_id: TASK_SUBMISSION_ID,
+          slide_submission_id: "slide-submission-1",
+          exercise_page_url: EXERCISE_PAGE_URL,
+        }),
+      ),
+      waitForMoocGrading: vi.fn(async () => Ok(grading({}))),
+    })
+    vi.mocked(updateCourse).mockImplementationOnce(async () => {
+      course.exercises = [stored!]
+      return Ok({ isUpdated: true, warnings: [] })
+    })
+
+    const result = await submitExercise(actionContext, moocExercise)
+
+    expect(result.ok).toBe(true)
+    expect(actionContext.startup.langs.submitMoocExercise).toHaveBeenCalledOnce()
   })
 
   test("checking whether it can submit refuses as the submit would, and submits nothing", async () => {

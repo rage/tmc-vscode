@@ -6,7 +6,11 @@
     CourseHomeExerciseAction,
     CourseHomePart,
   } from "../../../../shared/lib"
-  import { ExerciseIdentifier, SUBMIT_REFUSAL_ICONS } from "../../../../shared/lib"
+  import {
+    ExerciseIdentifier,
+    hiddenBrowserExercisesSentence,
+    SUBMIT_REFUSAL_ICONS,
+  } from "../../../../shared/lib"
   import ActionMenu from "../../components/ActionMenu.svelte"
   import ToolbarButton from "../../components/ToolbarButton.svelte"
   import { reducedMotion } from "../../utilities/a11y.svelte"
@@ -136,7 +140,9 @@
 
   /** Why an unpassed exercise cannot be submitted, unless its state already says so. */
   function shownRefusal(exercise: CourseHomeExercise) {
-    return exercise.passed || exercise.status === "expired" ? undefined : exercise.submitRefusal
+    return exercise.passed || exercise.status === "expired" || exercise.status === "browserOnly"
+      ? undefined
+      : exercise.submitRefusal
   }
 
   function triesLeftText(triesLeft: number): string {
@@ -181,7 +187,9 @@
         <span {lang}>{part.name}</span>
       </button>
     </h2>
-    <span class="muted part-progress">{passedCount}/{part.exercises.length} passed</span>
+    {#if part.exercises.length > 0}
+      <span class="muted part-progress">{passedCount}/{part.exercises.length} passed</span>
+    {/if}
     {#if part.locked}
       <span class="muted part-locked">
         <vscode-icon name={part.locked.icon} aria-hidden="true"></vscode-icon>
@@ -317,6 +325,20 @@
         </li>
       {/each}
     </ul>
+    {#if part.browserExercises}
+      {@const { count, url } = part.browserExercises}
+      <p class="muted browser-exercises">
+        <vscode-icon name="globe" aria-hidden="true"></vscode-icon>
+        <span>
+          {hiddenBrowserExercisesSentence(count, part.exercises.length === 0)}
+          {#if url}
+            <button type="button" class="link-button" onclick={() => onopenmaterial(url)}>
+              Open course page
+            </button>
+          {/if}
+        </span>
+      </p>
+    {/if}
   {/if}
 </section>
 
@@ -385,6 +407,23 @@
   }
   .row:hover {
     background: var(--tmc-list-hover);
+  }
+  /* Lined up with the rows' names, below their icons. */
+  .browser-exercises {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--tmc-space-3);
+    margin: var(--tmc-space-1) 0 0;
+    padding: 0 var(--tmc-space-2);
+  }
+  .link-button {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--tmc-link);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
   .row-notes {
     grid-column: 2 / -1;

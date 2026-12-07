@@ -22,6 +22,7 @@ import { ExerciseStatus } from "../../api/workspaceManager"
 import { downloadFailures } from "../../ui/downloadFailures"
 import type { CoursesTreeItem, CoursesTreeSource } from "../../ui/treeview/treeview"
 import CoursesTree, {
+  BrowserExercisesTreeItem,
   CourseTreeItem,
   TrustCourseWorkspaceTreeItem,
   ExerciseTreeItem,
@@ -127,11 +128,13 @@ suite("CoursesTree", function () {
   let exercisesChanged: vscode.EventEmitter<void>
   let coursesChanged: vscode.EventEmitter<void>
   let activeEditorChanged: vscode.EventEmitter<vscode.TextEditor | undefined>
+  let showBrowserExercises = false
 
   function source(): CoursesTreeSource {
     return {
       getCourses: () => courses,
       onDidChangeCourses: coursesChanged.event,
+      showBrowserExercises: () => showBrowserExercises,
       workspaceManager: {
         activeCourse: undefined,
         activeCourseBackend: undefined,
@@ -187,6 +190,7 @@ suite("CoursesTree", function () {
   }
 
   beforeEach(function () {
+    showBrowserExercises = false
     vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout"] })
     courses = []
     workspaceExercises = []
@@ -525,6 +529,73 @@ suite("CoursesTree", function () {
     tree.setBackendReachable("tmc", false)
     const [offlinePart] = tree.getChildren(tree.getChildren()[0])
     expect(offlinePart?.description).toBe("0/1 passed")
+  })
+
+  suite("browser exercises", function () {
+    const loops = { name: "Loops", number: 1 }
+    const course = (): LocalCourseData =>
+      moocCourse({
+        exercises: [
+          moocCourseExercise({ id: "a", name: "for_loop", chapter: loops, passed: true }),
+          moocCourseExercise({
+            id: "b",
+            name: "quiz",
+            chapter: loops,
+            browserOnly: true,
+            pageUrl: "https://courses.mooc.fi/loops",
+          }),
+          moocCourseExercise({ id: "c", name: "quiz_2", chapter: loops, browserOnly: true }),
+        ],
+      })
+
+    test("stand in one row that opens the course page, and count in no part's progress", function () {
+      const [part] = tree.getChildren(show(course())[0])
+      const rows = tree.getChildren(part)
+      const hint = rows.at(-1)
+
+      expect(rows.map((row) => row.label)).toEqual(["for_loop", "2 exercises"])
+      expect(part?.description).toBe("1/1 passed")
+      expect(((part as PartTreeItem).iconPath as vscode.ThemeIcon).id).toBe("list-tree")
+      expect(tooltipOf(part as PartTreeItem)).toContain(
+        "2 more exercises are done on the course page.",
+      )
+      expect(hint).toBeInstanceOf(BrowserExercisesTreeItem)
+      expect(hint?.description).toBe("on the course page")
+      expect(hint?.command).toMatchObject({
+        command: "tmc.openExerciseMaterial",
+        arguments: [hint],
+      })
+      expect((hint as BrowserExercisesTreeItem).materialUrl).toBe("https://courses.mooc.fi/loops")
+      expect(tree.getChildren(hint)).toEqual([])
+    })
+
+    test("are listed as their own rows once the setting asks for them", function () {
+      showBrowserExercises = true
+      const [part] = tree.getChildren(show(course())[0])
+      const rows = tree.getChildren(part)
+
+      expect(rows.slice(1).map((row) => [row.label, row.description])).toEqual([
+        ["quiz", "on the course page · 0/1 points"],
+        ["quiz_2", "on the course page · 0/1 points"],
+      ])
+      expect(part?.description).toBe("1/3 passed")
+    })
+
+    test("leave a part of only them with no progress to show", function () {
+      const [part] = tree.getChildren(
+        show(
+          moocCourse({
+            exercises: [
+              moocCourseExercise({ id: "b", name: "quiz", chapter: loops, browserOnly: true }),
+            ],
+          }),
+        )[0],
+      )
+
+      expect(part?.description).toBe("")
+      expect(tree.getChildren(part).map((row) => row.label)).toEqual(["1 exercise"])
+      expect(tooltipOf(part as PartTreeItem)).toContain("1 exercise is done on the course page.")
+    })
   })
 
   test("a part is marked for the bulk actions its exercises allow", function () {

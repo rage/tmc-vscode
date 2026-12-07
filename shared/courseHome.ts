@@ -92,6 +92,8 @@ export const CourseHomePartSchema = z.object({
   /** Why the part's exercises cannot be submitted, as a sentence, and the reason's codicon. */
   locked: z.object({ reason: z.string(), icon: z.string() }).optional(),
   exercises: z.array(CourseHomeExerciseSchema),
+  /** The browser exercises left out of `exercises`, and the course page they are done on. */
+  browserExercises: z.object({ count: z.number(), url: z.string().optional() }).optional(),
 })
 
 export type CourseHomePart = z.infer<typeof CourseHomePartSchema>

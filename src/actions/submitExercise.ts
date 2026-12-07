@@ -26,6 +26,7 @@ import type { OperationWarning, Warned } from "../api/withOperation"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import type { StoredExercise, UserData } from "../config/userdata"
 import {
+  BrowserOnlyExerciseError,
   ChapterLockedError,
   CourseAccessLostError,
   ExerciseLockedError,
@@ -66,7 +67,7 @@ import { recordMoocEnrollment } from "./courseAccess"
 import { fingerprintStudentFiles } from "./keptCopies"
 import { pendingGradings } from "./pendingGradings"
 import { refreshCourseFor } from "./refreshCourse"
-import { storedExerciseOf } from "./storedExercise"
+import { storedExerciseInEditor, storedExerciseOf } from "./storedExercise"
 import type { ReadyActionContext } from "./types"
 
 /** What a backend answered a submission with, reduced to what the shared flow acts on. */
@@ -446,17 +447,26 @@ export async function checkCanSubmit(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
 ): Promise<Result<SubmitReady, Error>> {
-  const stored = await storedExerciseWithAccess(actionContext, exercise)
-  if (stored.err) {
-    return stored
+  const withAccess = await storedExerciseWithAccess(actionContext, exercise)
+  if (withAccess.err) {
+    return withAccess
   }
-  const { course, exercise: courseExercise } = stored.val
   const submit = submitterFor(actionContext.startup.langs, exercise.backend, exercise.id)
   if (!submit) {
     return Err(
       new Error(`${exercise.exerciseSlug} is not a ${backendName(exercise.backend)} exercise.`),
     )
   }
+  const stored = await storedExerciseInEditor(
+    actionContext,
+    exercise,
+    withAccess.val,
+    "submitted from VS Code",
+  )
+  if (stored.err) {
+    return stored
+  }
+  const { course, exercise: courseExercise } = stored.val
   // courses.mooc.fi refuses with a typed reason itself, and stored data can be out of date.
   const refusal = course.kind === "mooc" ? undefined : submitRefusalOf(courseExercise, new Date())
   if (refusal) {
@@ -618,6 +628,11 @@ function refusalError(refusal: SubmitRefusal, exercise: LocalCourseExercise): Er
   const chapterName = exercise.kind === "mooc" ? exercise.data.chapter?.name : undefined
   const sentence = submitRefusalSentence(refusal, name, chapterName)
   switch (refusal) {
+    case "browserOnly":
+      return new BrowserOnlyExerciseError(
+        sentence,
+        exercise.kind === "mooc" ? exercise.data.pageUrl : undefined,
+      )
     case "chapterNotUnlockedYet":
     case "chapterCompletedAndLocked":
       return new ChapterLockedError(sentence)

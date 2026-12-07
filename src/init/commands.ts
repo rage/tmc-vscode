@@ -22,7 +22,7 @@ import type { LoginOptions } from "../ui/loginScreens"
 import { showAccountMenu } from "../ui/statusBarAccount"
 import { showExerciseActions } from "../ui/statusBarExercise"
 import * as treeCommands from "../ui/treeview/treeCommands"
-import type { CoursesTreeItem } from "../ui/treeview/treeview"
+import type { BrowserExercisesTreeItem, CoursesTreeItem } from "../ui/treeview/treeview"
 import { COURSES_VIEW_ID, CourseTreeItem, ExerciseTreeItem } from "../ui/treeview/treeview"
 import { cliFolder, Logger } from "../utilities"
 import { openWebLink } from "../utilities/webLink"
@@ -209,7 +209,7 @@ export function registerCommands(
   register(
     "tmc.openExerciseMaterial",
     instant("browser"),
-    async (target?: CoursesTreeItem | vscode.Uri) =>
+    async (target?: CoursesTreeItem | BrowserExercisesTreeItem | vscode.Uri) =>
       treeCommands.openExerciseMaterial(readyContext, target),
   )
 

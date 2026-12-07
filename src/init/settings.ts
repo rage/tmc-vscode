@@ -10,6 +10,8 @@ export function registerSettingsCallbacks(actionContext: ReadyActionContext): vo
   settings.onChangeHideMetaFiles = async (hide): Promise<void> => {
     await workspaceManager.excludeMetaFilesInWorkspace(hide)
   }
+  // The course home follows the Courses view's renders.
+  settings.onChangeShowBrowserExercises = (): void => actionContext.coursesTree.refresh()
   applyContextKey(settings.isCoursesMoocFiEnabled())
   settings.onChangeCoursesMoocFiEnabled = (isEnabled): void => {
     applyContextKey(isEnabled)
