@@ -894,6 +894,7 @@ export {
   localMoocExercise,
   localTmcExercise,
   moocCourse,
+  moocExerciseSlide,
   organization,
   submissionFinished,
 }

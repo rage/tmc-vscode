@@ -1461,6 +1461,25 @@ describe("mooc mock enrollment, answerability and ownership", () => {
     assert.equal(slide.chapter.locking_status, "completed_and_locked")
   })
 
+  test("a locked chapter is served with why it is locked, in the course's slides too", async () => {
+    const exerciseId = passingExercise.slide.exercise_id
+    const lock = {
+      reason: "requires_points",
+      chapter: { id: chapter.id, name: "Basics", chapter_number: 1 },
+      points_required: 10,
+      points_given: 3,
+    } as const
+    mock.setExerciseChapter(exerciseId, { ...chapter, locking_status: "not_unlocked_yet", lock })
+    const slide = (await (await authFetch(api(`/exercises/${exerciseId}`))).json()) as {
+      chapter: { lock: unknown }
+    }
+    assert.deepEqual(slide.chapter.lock, lock)
+    const slides = (await (
+      await authFetch(api(`/courses/${pythonCourse.id}/exercises`))
+    ).json()) as { exercise_id: string; chapter: { lock?: unknown } | null }[]
+    assert.deepEqual(slides.find((s) => s.exercise_id === exerciseId)?.chapter?.lock, lock)
+  })
+
   test("a pending teacher review holds the points back, and a locked exercise refuses answers", async () => {
     const exerciseId = passingExercise.slide.exercise_id
     const res = await postSubmit(passingExercise, [await uploadFor(exerciseId)])

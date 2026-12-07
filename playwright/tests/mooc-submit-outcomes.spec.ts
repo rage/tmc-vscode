@@ -192,3 +192,46 @@ vsCodeTest(
     await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
   },
 )
+
+vsCodeTest(
+  "a submit refused for a chapter that locked since the download says why it is locked",
+  async ({ page, webview }) => {
+    const coursesView = new CoursesViewPage(page, webview)
+    const tmc = new TmcPage(page, webview)
+    const chapter = {
+      id: "c0c0c0c0-0000-4000-8000-000000000009",
+      name: "Loops",
+      chapter_number: 2,
+    }
+    await postMock("mooc-mock/set-exercise-chapter", {
+      exercise_id: passingExercise.slide.exercise_id,
+      chapter,
+    })
+    await openExercise(page, coursesView, "MOOC Python Course", "passing_exercise")
+
+    await postMock("mooc-mock/set-exercise-chapter", {
+      exercise_id: passingExercise.slide.exercise_id,
+      chapter: {
+        ...chapter,
+        locking_status: "not_unlocked_yet",
+        lock: {
+          reason: "requires_points",
+          chapter: {
+            id: "c0c0c0c0-0000-4000-8000-000000000008",
+            name: "Basics",
+            chapter_number: 1,
+          },
+          points_required: 10,
+          points_given: 3,
+        },
+      },
+    })
+    await submitButton(page).click()
+
+    await expectReported(
+      tmc,
+      /Get 10 points in chapter 1 \(Basics\) to submit passing_exercise\. You have 3\./,
+    )
+    await expect(coursesView.row("Loops")).toHaveAccessibleName(/needs 10 points in chapter 1/)
+  },
+)

@@ -1,14 +1,14 @@
 {
-  "version": "0.43.2",
+  "version": "0.44.0",
   "sha256": {
-    "tmc-langs-cli-i686-unknown-linux-gnu-0.43.2": "636b9950d78fac71467f17e84357648fb3cd89b43c37f83d5ecbaea8182c286d",
-    "tmc-langs-cli-x86_64-unknown-linux-gnu-0.43.2": "88a1c1a6432ae69eca5088308dfdce656635318e167a1485557f3ad2e94effab",
-    "tmc-langs-cli-armv7-unknown-linux-gnueabihf-0.43.2": "45e5c9f70c0edaa1d8130a0e8a8b60667d6c2acccdc36622c6a1d64bc6b794c9",
-    "tmc-langs-cli-aarch64-unknown-linux-gnu-0.43.2": "21734d091efe2a3f93ae40ecc8204327e461a686f4ada3a2a57e15f5cd43d802",
-    "tmc-langs-cli-x86_64-apple-darwin-0.43.2": "5ca7b68434d872ed90098ad35c88d7b009f366f9cab281c315a3fc455dd556a3",
-    "tmc-langs-cli-aarch64-apple-darwin-0.43.2": "c2bd8dad7a427f0def874cc551f4380abb26b103ff81fa37a292422eae7e11a1",
-    "tmc-langs-cli-i686-pc-windows-msvc-0.43.2.exe": "a5da435ebaa41f661b8de3f7a65952d30003899e7086b5cf97ed2e456eca9888",
-    "tmc-langs-cli-x86_64-pc-windows-msvc-0.43.2.exe": "a9dd251d361c6649ce1cfe4c8be4d11f49b0a04d61d2e12964b444e3e7a5461d",
-    "tmc-langs-cli-x86_64-unknown-linux-musl-0.43.2": "ac0f927b47ebd7456f0745e2ea8bcbc4ce2e201aeef3833efcac0ee102c0727d"
+    "tmc-langs-cli-i686-unknown-linux-gnu-0.44.0": "70a4b1bf0def910aedd8d43172a6d91a778b9204d4791b9e6033ecd25b29e1c5",
+    "tmc-langs-cli-x86_64-unknown-linux-gnu-0.44.0": "1e3eee37fb16afd4e7e2916a0661e1366bd2b0fadca8b7642b2405c7387a4876",
+    "tmc-langs-cli-armv7-unknown-linux-gnueabihf-0.44.0": "893f8a79a9c5a25edc0fccb023c3ecea7d65ecd147f6e519afe3e84aec672dea",
+    "tmc-langs-cli-aarch64-unknown-linux-gnu-0.44.0": "5b8deaab26c00803ca167c248c32cdf30026e658f2fdc7e4b94728e94a23cd20",
+    "tmc-langs-cli-x86_64-apple-darwin-0.44.0": "eaa7ae1cb92ab6e8a17565758bb14f70ee819fd927a33b157156bab0848156a1",
+    "tmc-langs-cli-aarch64-apple-darwin-0.44.0": "38a604ae3b553502702b5e3e6cb0e57a394e1dce4ce6530d9c88d69e489ab7d5",
+    "tmc-langs-cli-i686-pc-windows-msvc-0.44.0.exe": "d5e4705085bc86bff3757aab5ad50d2639a494b74b3b32672470813a1bcd5d0b",
+    "tmc-langs-cli-x86_64-pc-windows-msvc-0.44.0.exe": "e243d933e95df4fa920aa40b3841faea0bbcc90c8c8495155bf584244be9cc09",
+    "tmc-langs-cli-x86_64-unknown-linux-musl-0.44.0": "60c8f1d5b73737eb9606af65e6a2749c308e77be607e08713b9d0ba40c6ad5e4"
   }
 }

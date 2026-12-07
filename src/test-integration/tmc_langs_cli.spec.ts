@@ -586,6 +586,7 @@ suite("tmc langs cli spec", function () {
     const NOT_ENROLLED_EXERCISE_ID = "eeeeeeee-0000-4000-8000-000000000000"
     const PAST_DEADLINE_EXERCISE_ID = "f6f6f6f6-0000-4000-8000-000000000001"
     const VARIANTS_COURSE_ID = "33333333-3333-4333-8333-333333333333"
+    const BROWSER_EXERCISE_ID = "d4d4d4d4-0000-4000-8000-000000000001"
 
     const setReview = (review: string | null): Promise<Response> =>
       postJson("mooc-mock/set-exercise-review", { exercise_id: PASSING_EXERCISE_ID, review })
@@ -646,6 +647,23 @@ suite("tmc langs cli spec", function () {
       expect(slides.length).to.be.equal(1)
       expect(slides[0]?.exercise_id).to.be.equal(PASSING_EXERCISE_ID)
       expect(slides[0]?.tasks[0]?.public_spec).to.not.be.undefined
+    })
+
+    test("should download and submit a browser exercise once browser exercises are allowed", async function () {
+      const allowing = new Langs(CLI_FILE, CLIENT_NAME, "test", {
+        cliConfigDir: testDir,
+        allowBrowserExercises: () => true,
+      })
+      const { slides } = (await allowing.getMoocCourseData(VARIANTS_COURSE_ID)).unwrap()
+      const browser = slides.find((slide) => slide.exercise_id === BROWSER_EXERCISE_ID)
+      expect(browser?.unsupported).to.equal(undefined)
+
+      const { downloaded } = (
+        await allowing.downloadMoocExercises([BROWSER_EXERCISE_ID], VARIANTS_COURSE_ID, () => {})
+      ).unwrap()
+      expect(downloaded).to.have.lengthOf(1)
+      const submitted = await allowing.submitMoocExercise(BROWSER_EXERCISE_ID, downloaded[0]!.path)
+      expect(submitted.ok).to.be.true
     })
 
     test("should get each mooc course's AI policy, not_set where the host sends none", async function () {
@@ -1121,7 +1139,6 @@ suite("tmc langs cli spec", function () {
     suite("the CLI contract beyond the Langs wrapper", function () {
       const EXAM_ID = "ab0ab0ab-0000-4000-8000-0000000000e0"
       const EXAM_EXERCISE_ID = "ab0ab0ab-0000-4000-8000-000000000001"
-      const BROWSER_EXERCISE_ID = "d4d4d4d4-0000-4000-8000-000000000001"
       const NAMES_COURSE_ID = "55555555-5555-4555-8555-555555555555"
       const COLLIDING_EXERCISE_IDS = [
         "55555555-0000-4000-8000-000000000001",

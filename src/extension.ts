@@ -353,6 +353,7 @@ async function activateInner(
       cliConfigDir: TMC_LANGS_CONFIG_DIR,
       javaHome: () => settings.getJavaHome(),
       httpProxy: () => settings.getHttpProxy(),
+      allowBrowserExercises: () => settings.getShowBrowserExercises(),
     })
     // A submit or paste would otherwise keep polling the backend past shutdown.
     context.subscriptions.push({ dispose: () => langsInstance.killAllProcesses() })

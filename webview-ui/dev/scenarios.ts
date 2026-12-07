@@ -239,7 +239,11 @@ function rowReview(review: PendingReview) {
 function rowRefusal(refusal: SubmitRefusal, exerciseName: string, chapterName?: string) {
   return {
     label: SUBMIT_REFUSAL_LABELS[refusal],
-    sentence: submitRefusalSentence(refusal, exerciseName, chapterName),
+    sentence: submitRefusalSentence(
+      refusal,
+      exerciseName,
+      chapterName === undefined ? undefined : { name: chapterName },
+    ),
     icon: SUBMIT_REFUSAL_ICONS[refusal],
   }
 }

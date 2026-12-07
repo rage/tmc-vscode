@@ -69,6 +69,7 @@ import {
   SubmissionCancelledError,
   TimeoutError,
 } from "../errors"
+import { withBrowserExercises } from "../utilities/apiData"
 import { Logger, LogLevel, redactSecrets } from "../utilities/logger"
 import { sleep } from "../utilities/utils"
 import { cliEnvironment } from "./cliEnvironment"
@@ -81,6 +82,11 @@ interface Options {
   javaHome?: (() => string) | undefined
   /** VS Code's proxy settings, read per spawn; the CLI has no other way to learn them. */
   httpProxy?: (() => { proxy: string; noProxy: string[] }) | undefined
+  /**
+   * Whether courses.mooc.fi browser exercises are worked on in VS Code
+   * (`--allow-browser-exercises`), read per call.
+   */
+  allowBrowserExercises?: (() => boolean) | undefined
 }
 
 interface ExecutionOptions {
@@ -815,7 +821,8 @@ export default class Langs {
     const command = { backend, args: this._backendCmd(backend, "check-exercise-updates") }
     const cacheConfig = {
       forceRefresh: options?.forceRefresh,
-      key: cacheKey(backend, "exercise-updates"),
+      key:
+        backend === "mooc" ? this._moocExerciseUpdatesKey() : cacheKey("tmc", "exercise-updates"),
     }
     if (backend === "mooc") {
       const res = await this._fetch(command, "mooc-exercise-updates", cacheConfig)
@@ -935,7 +942,8 @@ export default class Langs {
       },
       "mooc-exercise-download",
     )
-    this._responseCache.delete(cacheKey("mooc", "exercise-updates"))
+    this._responseCache.delete(this._moocExerciseUpdatesKey(false))
+    this._responseCache.delete(this._moocExerciseUpdatesKey(true))
     return res.map((result) =>
       toExerciseDownloads(
         result,
@@ -1075,11 +1083,16 @@ export default class Langs {
     courseId: string,
     options?: CacheOptions,
   ): Promise<Result<CombinedMoocCourseData, Error>> {
-    return this._fetch(
+    const data = await this._fetch(
       { backend: "mooc", args: this._moocCmd("course-data", "--course-id", courseId) },
       "mooc-combined-course-data",
       { forceRefresh: options?.forceRefresh, key: cacheKey("mooc", "course-data", courseId) },
     )
+    const isBrowserAllowed = this._isBrowserAllowed()
+    return data.map((course) => ({
+      ...course,
+      slides: course.slides.map((slide) => withBrowserExercises(slide, isBrowserAllowed)),
+    }))
   }
 
   /**
@@ -1318,10 +1331,12 @@ export default class Langs {
 
   /** The exercises of a started exam; their gradings stay hidden while it can be answered. */
   public async getMoocExamExercises(examId: string): Promise<Result<TmcExerciseSlide[], Error>> {
-    return this._fetch(
+    const slides = await this._fetch(
       { backend: "mooc", args: this._moocCmd("exam-exercises", "--exam-id", examId) },
       "mooc-exercise-slides",
     )
+    const isBrowserAllowed = this._isBrowserAllowed()
+    return slides.map((all) => all.map((slide) => withBrowserExercises(slide, isBrowserAllowed)))
   }
 
   /** Lists the courses.mooc.fi courses the user is enrolled in. */
@@ -1381,7 +1396,17 @@ export default class Langs {
       this.clientName,
       "--client-version",
       this.clientVersion,
+      ...(this._isBrowserAllowed() ? ["--allow-browser-exercises"] : []),
     ].concat(rest)
+  }
+
+  private _isBrowserAllowed(): boolean {
+    return this._options.allowBrowserExercises?.() ?? false
+  }
+
+  /** The update check's answer differs with `--allow-browser-exercises`, so each has its own entry. */
+  private _moocExerciseUpdatesKey(isBrowserAllowed = this._isBrowserAllowed()): string {
+    return cacheKey("mooc", "exercise-updates", ...(isBrowserAllowed ? ["browser"] : []))
   }
 
   /** The base arguments of a `tmc` subcommand, followed by `rest`. */

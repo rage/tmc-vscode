@@ -1,10 +1,15 @@
 # Changelog
 
-## [Unreleased]
+## [3.9.3] - 2026-12-07
+
+### Added
+
+- A locked courses.mooc.fi chapter says why in the Courses view and the course home, such as "Closed by your teacher." or "Opens when you have 10 points in chapter 2 (Loops). You have 3." A submit refused for the lock gives the same reason.
 
 ### Changed
 
-- courses.mooc.fi exercises done on the course page are no longer listed one by one: each chapter says how many it has, with a link to the course page. Turn on `testMyCode.showBrowserExercises` to list them again. An exercise already on this computer stays listed.
+- courses.mooc.fi exercises done on the course page are no longer listed one by one: each chapter says how many it has, with a link to the course page. Turn on `testMyCode.showBrowserExercises` to list them again; an exercise with one task to answer can then be downloaded, tested and submitted in VS Code. An exercise already on this computer stays listed.
+- Updated TMC-langs to 0.44.0.
 
 ### Fixed
 

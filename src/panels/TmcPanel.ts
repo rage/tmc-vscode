@@ -19,7 +19,7 @@ import {
   LocalCourseData,
   arePointsHeldForReview,
   offersLogIn,
-  SUBMIT_REFUSAL_LABELS,
+  submitRefusalLabel,
   submitRefusalOf,
   submitRefusalSentence,
   pendingReviewSentence,
@@ -903,10 +903,14 @@ function submissionViewMessage(
         ? submitRefusalSentence(
             refusal,
             exercise.data.name,
-            exercise.kind === "mooc" ? exercise.data.chapter?.name : undefined,
+            exercise.kind === "mooc" ? exercise.data.chapter : undefined,
           )
         : undefined,
-    submitRefusalLabel: refusal && upperFirst(SUBMIT_REFUSAL_LABELS[refusal]),
+    submitRefusalLabel:
+      refusal &&
+      upperFirst(
+        submitRefusalLabel(refusal, exercise?.kind === "mooc" ? exercise.data.chapter : undefined),
+      ),
     triesLeft: exercise?.kind === "mooc" ? exercise.data.triesLeft : undefined,
     pendingReview:
       exercise?.kind === "mooc" && exercise.data.pendingReview

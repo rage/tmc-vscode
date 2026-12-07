@@ -16,6 +16,7 @@ import {
   MOCK_DEFAULT_USER_ID,
   MOCK_USER_EMAIL,
   MOCK_USER_NAME,
+  type ChapterLock,
   type Course,
   type CourseWithExercises,
   type ExerciseSlide,
@@ -918,6 +919,8 @@ export interface MockChapter {
   /** When the chapter opens; a future one hides its exercises until then. */
   opens_at: string | null
   locking_status: "unlocked" | "completed_and_locked" | "not_unlocked_yet" | null
+  /** Why a locked chapter takes no submissions; the host sends one with every locked status. */
+  lock?: ChapterLock | null
 }
 
 /** Whether the exercise's chapter opens later, which hides the exercise from the student. */
@@ -939,11 +942,11 @@ const slideInChapter = (state: MoocMockState, slide: ExerciseSlide): ExerciseSli
   if (!chapter) {
     return slide
   }
-  const { id, name, chapter_number, locking_status } = chapter
+  const { id, name, chapter_number, locking_status, lock } = chapter
   return {
     ...slide,
     deadline: slide.deadline ?? chapter.deadline,
-    chapter: { id, name, chapter_number, locking_status },
+    chapter: { id, name, chapter_number, locking_status, ...(lock ? { lock } : {}) },
   }
 }
 
@@ -2340,6 +2343,7 @@ export const registerMoocRoutes = (
           deadline: chapter.deadline ?? null,
           opens_at: chapter.opens_at ?? null,
           locking_status: chapter.locking_status ?? null,
+          lock: chapter.lock ?? null,
         }
       : undefined
     if (!controls.setExerciseChapter(exerciseId, set as MockChapter | undefined)) {

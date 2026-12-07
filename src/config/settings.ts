@@ -108,8 +108,9 @@ export default class Settings implements vscode.Disposable {
   }
 
   /**
-   * Whether the Courses view and course home list the exercises done on the course page
-   * (`testMyCode.showBrowserExercises`) rather than only counting them.
+   * Whether the Courses view and course home list the exercises meant for the course page
+   * (`testMyCode.showBrowserExercises`) rather than only counting them, and tmc-langs works on
+   * those it can (`--allow-browser-exercises`).
    */
   public getShowBrowserExercises(): boolean {
     return Settings._configuration().get<boolean>("showBrowserExercises", false)

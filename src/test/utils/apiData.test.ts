@@ -447,6 +447,20 @@ suite("what a mooc slide and its progress add to the stored exercise", function 
     },
   )
 
+  test("a browser-only slide whose one task is a browser task can be opted in to", function () {
+    const browserTask = { ...task, public_spec: { ...task.public_spec!, type: "browser" as const } }
+    const [optIn, quiz] = combineMoocApiExerciseData(
+      [
+        { ...slide!, tasks: [browserTask], unsupported: "browser-only" },
+        { ...slide!, tasks: [{ ...task, public_spec: null }], unsupported: "browser-only" },
+      ],
+      NO_PROGRESS,
+    )
+
+    expect(optIn).toMatchObject({ browserOnly: true, isBrowserTask: true })
+    expect(quiz).not.toHaveProperty("isBrowserTask")
+  })
+
   test("instructions are tmc-langs' plain text of every task, in order", function () {
     const [stored] = combineMoocApiExerciseData(
       [

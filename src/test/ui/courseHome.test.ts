@@ -5,6 +5,7 @@ import * as path from "path"
 import { Err, Ok } from "ts-results"
 import * as vscode from "vscode"
 
+import type { ChapterLock } from "../../../shared/langsSchema"
 import type { CourseIdentifier, LocalCourseData } from "../../../shared/lib"
 import { LocalCourseData as LocalCourseDataNs } from "../../../shared/lib"
 import type { ReadyActionContext } from "../../actions/types"
@@ -111,6 +112,18 @@ const examDescription = (examAnswerableUntil: string): string | null =>
     NOW,
   ).unwrap().description
 
+/** An exercise in a completed-and-locked chapter, locked for `lock` when given. */
+const lockedBy = (id: string, number: number, lock?: ChapterLock) =>
+  moocCourseExercise({
+    id,
+    chapter: {
+      name: `Chapter ${number}`,
+      number,
+      lockingStatus: "CompletedAndLocked",
+      ...(lock ? { lock } : {}),
+    },
+  })
+
 suite("buildCourseHomeView", function () {
   test("gives each mooc row its tries and why a submission would be refused, and a locked chapter its lock", function () {
     const course = moocLocalCourse({
@@ -146,6 +159,28 @@ suite("buildCourseHomeView", function () {
       sentence: 'The chapter "Advanced" is locked, so recursion can no longer be submitted.',
       icon: "lock",
     })
+  })
+
+  test("a locked chapter gives the backend's reason, and its locking status without one it knows", function () {
+    const course = moocLocalCourse({
+      exercises: [
+        lockedBy("a", 1, { reason: "closed_by_teacher" }),
+        lockedBy("b", 2, { reason: "unrecognized" }),
+        lockedBy("c", 3),
+      ],
+    })
+
+    const view = buildCourseHomeView(
+      contextFor(course),
+      idOfMoocCourse(MOOC_COURSE_ID),
+      NOW,
+    ).unwrap()
+
+    expect(view.parts.map((part) => part.locked?.reason)).toEqual([
+      "Closed by your teacher.",
+      "This chapter is locked.",
+      "This chapter is locked.",
+    ])
   })
 
   test("shows a mooc exercise's instructions, review stage, teacher review and revealed solution", function () {

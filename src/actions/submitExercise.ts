@@ -14,6 +14,7 @@ import type {
 } from "../../shared/lib"
 import {
   backendName,
+  chapterLockText,
   LocalCourseData,
   match,
   submitRefusalOf,
@@ -611,9 +612,12 @@ async function submitChecked(
   }
   if (outcome.err) {
     Logger.error("Exercise submission failed", outcome.val)
-    const error = toWebviewError(outcome.val)
-    showSubmissionView(submission.panel, submitFailedView(error))
-    if (isSubmitRefusal(outcome.val)) {
+    const failed = submitFailedView(toWebviewError(outcome.val))
+    showSubmissionView(submission.panel, failed)
+    if (outcome.val instanceof ChapterLockedError && exercise.backend === "mooc") {
+      // Not awaited: its course refresh must not keep the exercise busy. It replaces the one below.
+      void explainChapterLock(actionContext, exercise, outcome.val, submission.panel, failed)
+    } else if (isSubmitRefusal(outcome.val)) {
       // The stored data did not foresee the refusal, so it is out of date.
       submissionFinished.fire(courseId)
     }
@@ -622,11 +626,46 @@ async function submitChecked(
   return Ok(await showOutcome(actionContext, submission, outcome.val))
 }
 
+/**
+ * Replaces `failed`, a courses.mooc.fi refusal by chapter locking, with one that says why the
+ * chapter is locked once a refresh of the course tells, unless the panel has moved on.
+ */
+async function explainChapterLock(
+  actionContext: ReadyActionContext,
+  exercise: WorkspaceExercise,
+  error: ChapterLockedError,
+  panel: ExerciseSubmissionPanel,
+  failed: SubmissionView,
+): Promise<void> {
+  const updated = await refreshCourseFor(actionContext, exercise.courseId)
+  if (updated.err) {
+    Logger.warn("Failed to fetch why the chapter is locked.", updated.val)
+    submissionFinished.fire(exercise.courseId)
+    return
+  }
+  const stored = storedExerciseOf(actionContext, exercise)
+  const storedExercise = stored.ok ? stored.val.exercise : undefined
+  const chapter = storedExercise?.kind === "mooc" ? storedExercise.data.chapter : undefined
+  if (!storedExercise || !chapter?.lock || !chapterLockText(chapter.lock)) {
+    return
+  }
+  const refusal =
+    error.langsKind === "chapter-completed-and-locked"
+      ? "chapterCompletedAndLocked"
+      : "chapterNotUnlockedYet"
+  const explained = submitFailedView({
+    message: submitRefusalSentence(refusal, storedExercise.data.name, chapter),
+  })
+  submissionViews.replaceLatest((latest) =>
+    latest.panel.id === panel.id && latest.view === failed ? explained : undefined,
+  )
+}
+
 /** The error a submission refused for `refusal` is, named after `exercise`. */
 function refusalError(refusal: SubmitRefusal, exercise: LocalCourseExercise): Error {
   const { name } = exercise.data
-  const chapterName = exercise.kind === "mooc" ? exercise.data.chapter?.name : undefined
-  const sentence = submitRefusalSentence(refusal, name, chapterName)
+  const chapter = exercise.kind === "mooc" ? exercise.data.chapter : undefined
+  const sentence = submitRefusalSentence(refusal, name, chapter)
   switch (refusal) {
     case "browserOnly":
       return new BrowserOnlyExerciseError(

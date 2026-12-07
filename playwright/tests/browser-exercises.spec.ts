@@ -62,7 +62,7 @@ vsCodeTest(
       ).toBeVisible()
     })
 
-    await vsCodeTest.step("the setting lists it again", async () => {
+    await vsCodeTest.step("the setting lists it, to download and work on in VS Code", async () => {
       const settingsFile = join(userDataDir, "User", "settings.json")
       const settings = JSON.parse(fs.readFileSync(settingsFile, "utf-8")) as Record<string, unknown>
       fs.writeFileSync(
@@ -70,8 +70,10 @@ vsCodeTest(
         JSON.stringify({ ...settings, "testMyCode.showBrowserExercises": true }),
       )
       await coursesView.goto()
-      await expect(browserRow).toHaveAccessibleName(/, on the course page(,|$)/)
       await expect(coursesView.row("1 exercise")).toHaveCount(0)
+      await expect(browserRow).toHaveAccessibleName(/, not downloaded(,|$)/)
+      await coursesView.runInlineAction(browserRow, "Download")
+      await expect(browserRow).toHaveAccessibleName(/, (downloaded|in workspace),/)
     })
   },
 )

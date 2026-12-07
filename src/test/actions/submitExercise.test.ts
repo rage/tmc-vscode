@@ -589,6 +589,46 @@ suite("submitExercise action, mooc", () => {
     expect(finishedCourses).toEqual([idOfMoocCourse(moocCourse.id)])
   })
 
+  test("says at once that courses.mooc.fi refused a submission for its chapter's lock, then why", async () => {
+    const [stored] = moocCourse.exercises
+    const course: MoocLocalCourseData = { ...moocCourse }
+    const submit = vi
+      .fn()
+      .mockResolvedValue(Err(langsError({ kind: "chapter-not-unlocked-yet" }, "403", "", "mooc")))
+    const { actionContext } = contextFor(makeMoocKind(course), { submitMoocExercise: submit })
+    vi.mocked(updateCourse).mockImplementationOnce(async () => {
+      course.exercises = [
+        {
+          ...stored!,
+          chapter: {
+            name: "Loops",
+            number: 2,
+            lockingStatus: "NotUnlockedYet",
+            lock: {
+              reason: "requires_points",
+              chapter: { id: moocCourse.id, name: "Basics", chapter_number: 1 },
+              points_required: 10,
+              points_given: 3,
+            },
+          },
+        },
+      ]
+      return Ok({ isUpdated: true, warnings: [] })
+    })
+
+    await submitExercise(actionContext, moocExercise)
+
+    expect(lastView()?.error?.message).toBe(
+      "Complete the chapters before this exercise's chapter to submit it.",
+    )
+    await vi.waitFor(() =>
+      expect(lastView()?.error?.message).toBe(
+        `Get 10 points in chapter 1 (Basics) to submit ${stored!.name}. You have 3.`,
+      ),
+    )
+    expect(finishedCourses).toEqual([])
+  })
+
   test("refuses up front a tmc exercise past its deadline", async () => {
     const late = {
       ...tmcCourse,
@@ -736,6 +776,20 @@ suite("submitExercise action, mooc", () => {
     expect(result.val).toBeInstanceOf(BrowserOnlyExerciseError)
     expect((result.val as BrowserOnlyExerciseError).pageUrl).toBe("https://courses.mooc.fi/p")
     expect(submit).not.toHaveBeenCalled()
+  })
+
+  test("names the setting that keeps a browser exercise out of VS Code", async () => {
+    const browserTask = {
+      ...moocCourse,
+      exercises: [{ ...moocCourse.exercises[0]!, browserOnly: true, isBrowserTask: true }],
+    }
+    const { actionContext } = contextFor(makeMoocKind(browserTask), { submitMoocExercise: vi.fn() })
+
+    const result = await submitExercise(actionContext, moocExercise)
+
+    expect((result.val as Error).message).toContain(
+      "while the testMyCode.showBrowserExercises setting is off.",
+    )
   })
 
   test("submits once the refresh finds the exercise moved back to VS Code", async () => {
