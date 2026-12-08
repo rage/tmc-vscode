@@ -39,7 +39,7 @@ export const LANGUAGE_EXTENSIONS: readonly LanguageExtension[] = [
   },
 ]
 
-/** What a course home notice and the first-open toast say of a missing extension. */
+/** What a sidebar notice and the first-open toast say of a missing extension. */
 export function installSentence({ language }: LanguageExtension): string {
   return `Install the ${language} extension to run and debug your code.`
 }

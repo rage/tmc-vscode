@@ -516,7 +516,7 @@ function chapterReference(chapter: PrecedingChapter): string {
 }
 
 /** Points from courses.mooc.fi, which counts them as 32-bit floats, to at most two decimals. */
-function pointsOf(points: number): string {
+export function pointsOf(points: number): string {
   return String(Math.round(points * 100) / 100)
 }
 

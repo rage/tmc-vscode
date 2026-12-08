@@ -382,9 +382,9 @@ async function download(
 }
 
 /**
- * The action a download is: with a cancellable notification when requested from a command, drawn
- * by the sidebar when started from there, and only the status bar
- * spinner for one the student did not start.
+ * The action a download is: a cancellable notification when requested from a command, the
+ * sidebar's progress bar when started from there, and only the status bar spinner for one the
+ * student did not start.
  */
 function downloadSpec(
   actionContext: ReadyActionContext,

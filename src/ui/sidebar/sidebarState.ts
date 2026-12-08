@@ -27,6 +27,7 @@ import {
   PENDING_REVIEW_LABELS,
   SOFT_DEADLINE_PENALTY,
   pendingReviewSentence,
+  pointsOf,
   submitRefusalLabel,
   submitRefusalSentence,
   triesLeftText,
@@ -34,7 +35,7 @@ import {
 import type { ActionContext, ReadyActionContext } from "../../actions/types"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { MOOC_BACKEND_URL } from "../../config/constants"
-import { countOf, formatDeadlineBriefly, PROSE_LOCALE } from "../../utilities"
+import { countOf, DAY_MS, formatDeadlineBriefly, PROSE_LOCALE } from "../../utilities"
 import { buildCourseHomeView, openCourseId, partLock } from "../courseHome"
 import type { ExerciseView, PartView } from "../courseViewModel"
 import {
@@ -44,6 +45,7 @@ import {
   partLabel,
   shownDeadline,
 } from "../courseViewModel"
+import { downloadedNewExercises } from "../downloadedNewExercises"
 import { nextExerciseOf } from "../exerciseStanding"
 import { submissionViews } from "../submissionViews"
 import { updateablesRegistry } from "../updateablesRegistry"
@@ -53,18 +55,19 @@ const LINKS = {
   installationGuide: "https://www.mooc.fi/en/installation/vscode",
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 const REMOVED_PART_KEY = ":removed"
 
 /** What the sidebar shows beyond the host's stored state: the student's picks in it. */
 export interface SidebarSelection {
-  /** The course picked in the dropdown; the course workspace's course wins over it. */
+  /** The course picked in the dropdown, which wins over the course workspace's own course. */
   pickedCourse: CourseIdentifier | undefined
   /** The exercise the block is on: the active editor's, else the one last shown. */
   currentExercise: WorkspaceExercise | undefined
-  /** Failures of what the student started on the shown course, newest last. */
-  failures?: Extract<SidebarNotice, { kind: "failure" }>[]
+  /** Failures of what the student started, newest last; the shown course's are shown. */
+  failures: {
+    courseId: CourseIdentifier
+    notice: Extract<SidebarNotice, { kind: "failure" }>
+  }[]
 }
 
 /**
@@ -116,6 +119,7 @@ export function buildSidebarState(
     : undefined
   const isFolderOpen = (vscode.workspace.workspaceFolders?.length ?? 0) > 0
   const isLoggedIn = authState.loggedIn
+  const newKeys = newExerciseKeys(course)
 
   return {
     screen: "course",
@@ -134,7 +138,6 @@ export function buildSidebarState(
       softDeadlinePenalty: home.val.hasSoftDeadlines
         ? `${SOFT_DEADLINE_PENALTY} A hard deadline cannot be exceeded.`
         : null,
-      isWorkspaceOpen: home.val.isWorkspaceOpen,
       actions: [
         ...(home.val.accessLoss === null ? (["downloadAllExercises"] as const) : []),
         "closeCompletedExercises",
@@ -142,10 +145,18 @@ export function buildSidebarState(
         "removeCourse",
       ],
     },
-    switchClosesOpenFolder: isFolderOpen,
-    courses: courseEntries(readyContext, courses, courseId, partsOf),
-    notices: [...(selection.failures ?? []), ...noticesOf(readyContext, course, home.val, parts)],
-    parts: sidebarParts(parts, current?.id, now),
+    // Picking a course opens its workspace only from another course's workspace.
+    switchClosesOpenFolder: readyContext.startup.workspaceManager.activeCourse !== undefined,
+    courses: courseEntries(readyContext, courses, courseId, (of) =>
+      of === course ? parts : partsOf(of),
+    ),
+    notices: [
+      ...selection.failures
+        .filter((failure) => CourseIdentifier.equals(failure.courseId, courseId))
+        .map(({ notice }) => notice),
+      ...noticesOf(readyContext, course, home.val, parts, newKeys),
+    ],
+    parts: sidebarParts(parts, current?.id, newKeys, now),
   }
 }
 
@@ -278,6 +289,14 @@ function standingOf(exercise: ExerciseView, now: Date): Standing {
   if (exercise.awardedPoints > 0) {
     return plain("inProgress", shortPoints, `Submitted, ${points}`)
   }
+  const isSubmitted =
+    latest?.phase === "finished" ||
+    latest?.phase === "failed" ||
+    latest?.phase === "timedOut" ||
+    latest?.phase === "manualReview"
+  if (isSubmitted) {
+    return plain("inProgress", "Submitted", latest.headline)
+  }
   return plain("notStarted", null, "Not started yet")
 }
 
@@ -305,7 +324,6 @@ function exerciseBlock(
     statusLine: standing.sentence,
     rightButton: !canEarn ? "nextExercise" : isLoggedIn ? "submit" : "logInToSubmit",
     primary: !canEarn || standing.isTestedLocally ? "right" : "runTests",
-    isSubmitting: standing.status === "grading",
     nextExercise: next ? { id: next.id, name: next.name } : null,
     actions: [
       "showResults",
@@ -314,7 +332,12 @@ function exerciseBlock(
       ...(isLoggedIn ? (["submissionHistory"] as const) : []),
       ...(exercise.onDisk ? (["submissionSize"] as const) : []),
       ...(exercise.solutionUrl ? (["modelSolution"] as const) : []),
-      ...(isLoggedIn && exercise.onDisk && !exercise.isOutOfTries ? (["reset"] as const) : []),
+      ...(isLoggedIn &&
+      exercise.onDisk &&
+      !exercise.isOutOfTries &&
+      exercise.submitRefusal !== "outOfTries"
+        ? (["reset"] as const)
+        : []),
     ],
   }
 }
@@ -358,16 +381,12 @@ function dueOf(
   now: Date,
   isSoft = false,
 ): SidebarDue | null {
-  if (!deadline) {
+  if (!deadline || isSettled) {
     return null
   }
   const at = deadline.toISOString()
-  const kind = isSoft ? "soft deadline" : "deadline"
   if (deadline <= now) {
-    return isSettled ? null : { text: `${kind} passed`, tone: "passed", at }
-  }
-  if (isSettled) {
-    return null
+    return { text: `${isSoft ? "soft deadline" : "deadline"} passed`, tone: "passed", at }
   }
   return {
     text: `${isSoft ? "soft deadline" : "due"} ${formatDeadlineBriefly(deadline, now, PROSE_LOCALE)}`,
@@ -391,6 +410,7 @@ function segmentsOf(parts: readonly PartView[]): SidebarMeterSegment[] {
 function sidebarParts(
   parts: readonly PartView[],
   currentId: ExerciseIdentifier | undefined,
+  newKeys: ReadonlySet<string>,
   now: Date,
 ): SidebarPart[] {
   const currentKey = currentId && ExerciseIdentifier.key(currentId)
@@ -414,7 +434,12 @@ function sidebarParts(
       exercises: isLocked
         ? []
         : part.exercises.map((ex) =>
-            exerciseRow(ex, ExerciseIdentifier.key(ex.id) === currentKey, now),
+            exerciseRow(
+              ex,
+              ExerciseIdentifier.key(ex.id) === currentKey,
+              newKeys.has(ExerciseIdentifier.key(ex.id)),
+              now,
+            ),
           ),
       browserExercises: part.hiddenBrowserExercises
         ? {
@@ -424,11 +449,6 @@ function sidebarParts(
         : null,
     }
   })
-}
-
-/** Points to at most two decimals, as the course page prints them. */
-function pointsOf(points: number): string {
-  return String(Math.round(points * 100) / 100)
 }
 
 /** Why a locked part has not opened, in one line, e.g. "Opens at 9.75 points in Osa 4. You have 2." */
@@ -459,10 +479,12 @@ function partDue(part: PartView, now: Date): SidebarDue | null {
   }
   const missed = part.exercises
     .filter((ex) => !ex.passed)
-    .map((ex) => shownDeadline(ex))
-    .filter((deadline): deadline is Date => deadline !== null && deadline <= now)
-    .toSorted((a, b) => b.getTime() - a.getTime())[0]
-  return missed ? dueOf(missed, false, now) : null
+    .flatMap((ex) => {
+      const deadline = shownDeadline(ex)
+      return deadline !== null && deadline <= now ? [{ deadline, isSoft: !ex.isHard }] : []
+    })
+    .toSorted((a, b) => b.deadline.getTime() - a.deadline.getTime())[0]
+  return missed ? dueOf(missed.deadline, false, now, missed.isSoft) : null
 }
 
 /** Rows other than the current one name only a state that is moving or needs a hand. */
@@ -481,9 +503,26 @@ const SPOKEN_STATUS: Record<Exclude<SidebarExerciseStatus, "closed">, string> = 
   removed: "removed from the course",
 }
 
-function exerciseRow(exercise: ExerciseView, isCurrent: boolean, now: Date): SidebarExerciseRow {
+/**
+ * The keys of the exercises `course` announced as new that the student has not dismissed, those
+ * downloaded since included.
+ */
+function newExerciseKeys(course: LocalCourseData): Set<string> {
+  return new Set(
+    [
+      ...LocalCourseData.getNewExercises(course),
+      ...downloadedNewExercises.get(LocalCourseData.getCourseId(course)),
+    ].map((id) => ExerciseIdentifier.key(id)),
+  )
+}
+
+function exerciseRow(
+  exercise: ExerciseView,
+  isCurrent: boolean,
+  isNew: boolean,
+  now: Date,
+): SidebarExerciseRow {
   const standing = standingOf(exercise, now)
-  const isNew = exercise.status === "new"
   const canEarn = standing.status === "notStarted" || standing.status === "inProgress"
   const tries = canEarn ? triesLeftText(exercise.triesLeft) : undefined
   const spoken = [
@@ -503,9 +542,6 @@ function exerciseRow(exercise: ExerciseView, isCurrent: boolean, now: Date): Sid
     status: standing.status,
     statusText: isCurrent || ALWAYS_WORDED.has(standing.status) ? standing.word : null,
     isCurrent,
-    isNew,
-    isOnDisk: exercise.onDisk !== undefined,
-    isUpdateable: exercise.isUpdateable,
     accessibleStatus: spoken.join(", "),
   }
 }
@@ -565,6 +601,7 @@ function noticesOf(
   course: LocalCourseData,
   home: CourseHomeView,
   parts: readonly PartView[],
+  newKeys: ReadonlySet<string>,
 ): SidebarNotice[] {
   const { authState } = actionContext
   const notices: SidebarNotice[] = []
@@ -600,13 +637,16 @@ function noticesOf(
       hasSuccessor: home.successor !== undefined,
     })
   }
-  if (home.newExercises.length > 0) {
-    const newKeys = new Set(home.newExercises.map(({ id }) => ExerciseIdentifier.key(id)))
+  // Announced ones stay new once downloaded, as they download by themselves by default.
+  const newRows = parts
+    .flatMap((part) => part.exercises)
+    .filter((ex) => newKeys.has(ExerciseIdentifier.key(ex.id)))
+  if (newRows.length > 0) {
     const newParts = parts.filter((part) =>
       part.exercises.some((ex) => newKeys.has(ExerciseIdentifier.key(ex.id))),
     )
     const [firstPart] = newParts
-    const count = countOf(home.newExercises.length, "new exercise")
+    const count = countOf(newRows.length, "new exercise")
     notices.push({
       kind: "newExercises",
       text:
@@ -614,8 +654,12 @@ function noticesOf(
           ? `${count} in ${partLabel(firstPart.name)}`
           : count,
       partKey: firstPart?.key ?? null,
-      exerciseIds: home.newExercises.map(({ id }) => id),
-      canDownload: actionContext.settings.getNewExerciseHandling() !== "download",
+      exerciseIds: newRows.map(({ id }) => id),
+      // Under "download" they download by themselves, unless that failed.
+      canDownload:
+        newRows.some((ex) => ex.status === "downloadFailed") ||
+        (actionContext.settings.getNewExerciseHandling() !== "download" &&
+          newRows.some((ex) => ex.status === "new")),
     })
   }
   const failedKeys = new Set(home.failedUpdates.map(({ id }) => ExerciseIdentifier.key(id)))

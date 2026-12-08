@@ -126,9 +126,6 @@ export function exerciseRow(
     status,
     statusText: null,
     isCurrent: false,
-    isNew: false,
-    isOnDisk: true,
-    isUpdateable: false,
     accessibleStatus: ACCESSIBLE[status],
     ...overrides,
   }
@@ -285,7 +282,6 @@ export const WORKING_BLOCK: Extract<SidebarBlock, { kind: "exercise" }> = {
   statusLine: "2 of 4 tests pass on your computer",
   rightButton: "submit",
   primary: "runTests",
-  isSubmitting: false,
   nextExercise: { id: exerciseId("Risuneliö"), name: "Risuneliö" },
   actions: [
     "showResults",
@@ -322,7 +318,7 @@ export function courseState(overrides: Partial<CourseState> = {}, list?: ListOpt
       availablePoints: 229,
       segments: segmentsOf(parts),
       materialUrl: "https://ohjelmointi-27.mooc.fi",
-      isWorkspaceOpen: true,
+      softDeadlinePenalty: null,
       actions: ["downloadAllExercises", "closeCompletedExercises", "removeCourse"],
     },
     switchClosesOpenFolder: true,
@@ -380,7 +376,6 @@ export function gradingState(): CourseState {
         status: "grading",
         statusLine: "Submitted. Grading takes a moment.",
         primary: "right",
-        isSubmitting: true,
       },
     },
     { current: { name: "Risulaatikko", status: "grading", statusText: "Grading…" } },
@@ -491,7 +486,6 @@ export function outsideWorkspaceState(): CourseState {
   )
   return {
     ...state,
-    course: { ...state.course, isWorkspaceOpen: false },
     courses: state.courses.map((entry) => ({ ...entry, isOpenNow: false })),
     switchClosesOpenFolder: true,
   }

@@ -88,7 +88,7 @@ export function isRefreshKey(key: ActionKey): boolean {
 }
 
 /**
- * The key a course home button runs, which it shows as pending while it does: the course's
+ * The key a course action runs, which its button shows as pending while it does: the course's
  * own action, or the one of the command it runs.
  */
 export function courseHomeActionKey(
@@ -121,7 +121,7 @@ export function courseHomeActionKey(
   }
 }
 
-/** The keys a course home exercise row shows as pending, by what each holds the exercise for. */
+/** The key an exercise action shows as pending, by what it holds the exercise for. */
 export function courseHomeExerciseActionKey(
   exerciseId: ExerciseIdentifier,
   action: CourseHomeExerciseAction,

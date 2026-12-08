@@ -786,7 +786,7 @@ suite("tmc langs cli spec", function () {
       expect(result.val).to.be.instanceOf(ExerciseNotFoundError)
     })
 
-    // The refusal the course home reports, and the list that clears it.
+    // The refusal the sidebar reports, and the list that clears it.
     test("should report submitting to a course the student is not enrolled on as not enrolled", async function () {
       const dir = writeSubmittableProject("mooc-submit-not-enrolled")
       const result = await tmc.submitMoocExercise(NOT_ENROLLED_EXERCISE_ID, dir)

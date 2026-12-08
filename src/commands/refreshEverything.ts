@@ -149,8 +149,8 @@ function reportRefreshWarnings(
 }
 
 /**
- * Notes in its course home each course whose AI policy changed, with the new rule. A course whose
- * home is not on screen is notified too.
+ * Notes in the sidebar each course whose AI policy changed, with the new rule. A course the
+ * sidebar does not show on screen is notified too.
  */
 function announceAiPolicyChanges(
   { dialog }: ReadyActionContext,

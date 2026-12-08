@@ -15,7 +15,7 @@ import {
   LocalCourseData,
   LocalCourseExercise,
 } from "../../../shared/lib"
-import type { ActionContext } from "../../actions/types"
+import type { ActionContext, ReadyActionContext } from "../../actions/types"
 import { isReady } from "../../actions/types"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { messageHandlers } from "../../panels/handlers"
@@ -25,9 +25,10 @@ import { dispatch } from "../../panels/router"
 import { nextPanelId } from "../../panels/routes"
 import { TmcPanel, webviewContent, webviewOptions } from "../../panels/TmcPanel"
 import { toWebviewError } from "../../panels/webviewError"
-import { cliFolder, Logger, parseDate } from "../../utilities"
+import { cliFolder, HOUR_MS, Logger, MINUTE_MS, parseDate } from "../../utilities"
 import { actionRegistry } from "../actionRegistry"
 import { backendReachability } from "../backendReachability"
+import { downloadedNewExercises } from "../downloadedNewExercises"
 import { downloadFailures } from "../downloadFailures"
 import { failedUpdates } from "../failedUpdates"
 import { lastExerciseReached } from "../lastExerciseReached"
@@ -45,8 +46,6 @@ const RENDER_DELAY_MS = 50
 
 const WEBVIEW_NAME = "sidebar"
 
-const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
 /** How long after a deadline to render, so the render sees it as passed. */
 const DEADLINE_TICK_SLACK_MS = 500
 
@@ -77,9 +76,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   private _panel: SidebarPanel = { id: nextPanelId(), type: "Sidebar" }
   private _actionContext: ActionContext | undefined
   private _memento: vscode.Memento | undefined
+  /** The course picked since this window loaded; see {@link pickCourse}. */
+  private _sessionPick: CourseIdentifier | undefined
   private _failures: SidebarFailure[] = []
   private _lastExercise: WorkspaceExercise | undefined
   private _isWebviewReady = false
+  /** The state the document last got, so a change event that alters nothing posts nothing. */
+  private _postedState: string | undefined
   private _pendingRender: ReturnType<typeof setTimeout> | undefined
   private _deadlineTick: ReturnType<typeof setTimeout> | undefined
   private _finishedActions: FinishedAction[] = []
@@ -98,7 +101,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     ]
   }
 
-  /** Registers the view's provider. */
+  /** Registers the view's provider; call once, before activation. */
   public static register(extensionContext: vscode.ExtensionContext): SidebarView {
     const sidebar = new SidebarView(extensionContext)
     registered = sidebar
@@ -134,6 +137,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
         updateablesRegistry.onDidChange(refresh),
         backendReachability.onDidChange(refresh),
         recentUpdates.onDidChange(refresh),
+        downloadedNewExercises.onDidChange(refresh),
         failedUpdates.onDidChange(refresh),
         recentPolicyChanges.onDidChange(refresh),
         lastExerciseReached.onDidChange(refresh),
@@ -154,11 +158,14 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
             refresh()
           }
         }),
-        // The sidebar stands in for the course home these failures were meant for.
         shownCourseHome.onDidFail(({ courseId, headline, error, tone }) => {
           const webviewError = error ? toWebviewError(error) : { message: headline }
           this._failures = [
-            ...this._failures.filter((failure) => failure.operation !== headline),
+            ...this._failures.filter(
+              (failure) =>
+                failure.operation !== headline ||
+                !CourseIdentifierNs.equals(failure.courseId, courseId),
+            ),
             {
               courseId,
               operation: headline,
@@ -219,10 +226,25 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     this.refresh()
   }
 
-  /** Shows `courseId` in the sidebar, the dropdown's pick, until the student picks another. */
+  /**
+   * Shows `courseId` in the sidebar until the student picks another. Outside a course workspace
+   * the pick outlasts a reload; in one, a reload shows the workspace's own course again.
+   */
   public async pickCourse(courseId: CourseIdentifier): Promise<void> {
-    await this._memento?.update(PICKED_COURSE_KEY, courseId)
+    this._sessionPick = courseId
+    if (!this._isCourseWorkspace()) {
+      await this._memento?.update(PICKED_COURSE_KEY, courseId)
+    }
     this.refresh()
+  }
+
+  private _isCourseWorkspace(): boolean {
+    return this._readyContext()?.startup.workspaceManager.activeCourse !== undefined
+  }
+
+  private _readyContext(): ReadyActionContext | undefined {
+    const actionContext = this._actionContext
+    return actionContext && isReady(actionContext) ? actionContext : undefined
   }
 
   /** Opens the sidebar, leaving the focus where it is unless `isFocused`. */
@@ -298,7 +320,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     if (!this._view || !this._isWebviewReady) {
       return
     }
-    this._post({ type: "sidebarState", target: this._panel, state: this._state() })
+    const state = this._state()
+    const posted = JSON.stringify(state)
+    if (posted === this._postedState) {
+      return
+    }
+    this._postedState = posted
+    this._post({ type: "sidebarState", target: this._panel, state })
   }
 
   private _state(): SidebarState {
@@ -319,8 +347,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   private _scheduleDeadlineTick(now: Date): void {
     clearTimeout(this._deadlineTick)
     this._deadlineTick = undefined
-    const actionContext = this._actionContext
-    if (!actionContext || !isReady(actionContext)) {
+    const actionContext = this._readyContext()
+    if (!actionContext) {
       return
     }
     const untilSoonest = Math.min(
@@ -346,10 +374,11 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   }
 
   private _selection(): SidebarSelection {
-    const picked = CourseIdentifierSchema.safeParse(this._memento?.get(PICKED_COURSE_KEY))
-    const actionContext = this._actionContext
-    const workspaceManager =
-      actionContext && isReady(actionContext) ? actionContext.startup.workspaceManager : undefined
+    this._dropFailuresOfUnreachableCourses()
+    const stored = this._isCourseWorkspace()
+      ? undefined
+      : CourseIdentifierSchema.safeParse(this._memento?.get(PICKED_COURSE_KEY))
+    const workspaceManager = this._readyContext()?.startup.workspaceManager
     const active = workspaceManager?.activeExercise
     const last = this._lastExercise
     // The last exercise only while its folder is still in the workspace.
@@ -358,15 +387,30 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
       workspaceManager
         ?.getExercises()
         .some((exercise) => ExerciseIdentifier.key(exercise.id) === ExerciseIdentifier.key(last.id))
-    const pickedCourse = picked.success ? picked.data : undefined
-    const shown = this._shownCourse
     return {
-      pickedCourse,
+      pickedCourse: this._sessionPick ?? (stored?.success ? stored.data : undefined),
       currentExercise: active ?? (isLastOnDisk ? last : undefined),
-      failures: this._failures
-        .filter((failure) => shown && CourseIdentifierNs.equals(failure.courseId, shown))
-        .map((failure) => failure.notice),
+      failures: this._failures,
     }
+  }
+
+  /**
+   * Forgets the failures of a course out of reach, whose own notice says why and clears once it
+   * is back; a failure found before the refresh that found the loss would outlive it.
+   */
+  private _dropFailuresOfUnreachableCourses(): void {
+    const actionContext = this._readyContext()
+    if (!actionContext) {
+      return
+    }
+    const { userData } = actionContext.startup
+    this._failures = this._failures.filter((failure) => {
+      const course = userData.getCourse(failure.courseId)
+      return !(
+        course.ok &&
+        (LocalCourseData.getAccessLoss(course.val) || LocalCourseData.isNotEnrolled(course.val))
+      )
+    })
   }
 
   /** Tells {@link shownCourseHome} which course is on screen here. */
@@ -382,9 +426,11 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     this._isWebviewReady = true
     clearTimeout(this._pendingRender)
     this._pendingRender = undefined
+    const state = this._state()
+    this._postedState = JSON.stringify(state)
     postMessageToWebview(
       view.webview,
-      { type: "setPanel", panel: this._panel, sidebarState: this._state() },
+      { type: "setPanel", panel: this._panel, sidebarState: state },
       WEBVIEW_NAME,
     )
     this._finishedActions = []

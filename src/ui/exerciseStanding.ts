@@ -13,7 +13,7 @@ import { modelSolutionUrl } from "./modelSolution"
 
 /**
  * Whether a results screen leads on from `exercise` to the next one: it is passed, or all that
- * is left is a teacher's review, as the course home then continues past it too.
+ * is left is a teacher's review, as the sidebar then continues past it too.
  */
 export function leadsOnFrom(exercise: LocalCourseExercise): boolean {
   return (

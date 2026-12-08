@@ -22,6 +22,7 @@ import { ExerciseStatus } from "../../api/workspaceManager"
 import type { NewExerciseHandling } from "../../config/settings"
 import type { UserData } from "../../config/userdata"
 import { failedLocallyView, testedLocallyView } from "../../panels/submissionView"
+import { downloadedNewExercises } from "../../ui/downloadedNewExercises"
 import { buildSidebarState } from "../../ui/sidebar/sidebarState"
 import { submissionViews } from "../../ui/submissionViews"
 import {
@@ -31,7 +32,7 @@ import {
   tmcCourseExercise,
   tmcLocalCourse,
 } from "../fixtures/courses"
-import { idOfMoocExercise } from "../fixtures/identifiers"
+import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createSettingsMock } from "../mocks/settings"
 
@@ -47,6 +48,7 @@ beforeAll(function () {
 
 afterEach(function () {
   submissionViews.clear()
+  downloadedNewExercises.dismiss(idOfMoocCourse(MOOC_COURSE_ID))
   setFolders(undefined)
 })
 
@@ -154,7 +156,11 @@ function build(
   currentExercise?: WorkspaceExercise,
   pickedCourse?: CourseIdentifier,
 ): SidebarState {
-  const state = buildSidebarState(actionContext, { pickedCourse, currentExercise }, NOW)
+  const state = buildSidebarState(
+    actionContext,
+    { pickedCourse, currentExercise, failures: [] },
+    NOW,
+  )
   const parsed = SidebarStateSchema.safeParse(state)
   expect(parsed.success, parsed.error?.message).toBe(true)
   return state
@@ -285,6 +291,21 @@ describe("the exercise block", function () {
     expect(rowOf(state, "a")).toMatchObject({ isCurrent: true, statusText: "2 of 4 tests" })
   })
 
+  test("a submission that did not pass leaves the exercise in progress", function () {
+    const of = course([exercise("a")])
+    const { context, current } = inWorkspace(of, "a")
+    showView("a", { ...testedLocallyView(1), phase: "finished", headline: "0 of 1 tests passed" })
+
+    const state = build(context, current)
+
+    expect(exerciseBlock(state)).toMatchObject({
+      status: "inProgress",
+      statusLine: "0 of 1 tests passed",
+      rightButton: "submit",
+    })
+    expect(rowOf(state, "a")?.accessibleStatus).toBe("in progress, 0 of 1 points")
+  })
+
   test("all local tests passing makes Submit the primary button", function () {
     const of = course([exercise("a")])
     const { context, current } = inWorkspace(of, "a")
@@ -307,7 +328,6 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "grading",
       statusLine: "Submitted. Grading takes a moment.",
-      isSubmitting: true,
       rightButton: "submit",
     })
     expect(rowOf(state, "b")).toMatchObject({ status: "grading", statusText: "Grading…" })
@@ -506,23 +526,31 @@ describe("the course list", function () {
   })
 })
 
-test("failures of the shown course lead the notices", function () {
-  const of = course([exercise("a")])
-  const failure = {
+function failureNotice(serial: number) {
+  return {
     kind: "failure",
-    serial: 5,
-    text: "Failed to download the exercises.",
+    serial,
+    text: "Could not download the exercises.",
     tone: "error",
-    detailsId: "details-1",
+    detailsId: null,
   } as const
+}
 
+test("failures of the shown course lead the notices, and another course's are left out", function () {
+  const of = course([exercise("a")])
   const state = courseScreen(
     buildSidebarState(
       contextFor({ courses: [of], isLoggedIn: false }),
       {
         pickedCourse: undefined,
         currentExercise: undefined,
-        failures: [failure],
+        failures: [
+          { courseId: LocalCourseDataNs.getCourseId(of), notice: failureNotice(5) },
+          {
+            courseId: idOfMoocCourse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+            notice: failureNotice(6),
+          },
+        ],
       },
       NOW,
     ),
@@ -530,6 +558,7 @@ test("failures of the shown course lead the notices", function () {
 
   expect(SidebarStateSchema.safeParse(state).success).toBe(true)
   expect(state.notices.map((notice) => notice.kind)).toEqual(["failure", "loggedOut"])
+  expect(state.notices[0]).toMatchObject({ serial: 5 })
 })
 
 /** A chapter not unlocked yet, which opens at 9.75 points in Osa 1. */
@@ -610,6 +639,35 @@ describe("the new-exercises notice", function () {
   test("offers Download when the setting asks", function () {
     expect(noticeWith("ask")).toMatchObject({ canDownload: true })
   })
+
+  test("counts a new exercise a download took off the course's list, until dismissed", function () {
+    const of = course([exercise("a"), exercise("b")])
+    downloadedNewExercises.add(idOfMoocCourse(MOOC_COURSE_ID), [idOfMoocExercise("b")])
+    const context = contextFor({ courses: [of], onDisk: [onDisk(of, "b")] })
+
+    expect(
+      courseScreen(build(context)).notices.find((notice) => notice.kind === "newExercises"),
+    ).toMatchObject({ text: "1 new exercise in Osa 1", canDownload: false })
+
+    downloadedNewExercises.dismiss(idOfMoocCourse(MOOC_COURSE_ID))
+
+    expect(
+      courseScreen(build(context)).notices.some((notice) => notice.kind === "newExercises"),
+    ).toBe(false)
+  })
+
+  test("keeps counting new exercises once they are downloaded, with nothing left to download", function () {
+    const of = course([exercise("a"), exercise("b")], { newExercises: ["b"] })
+    const state = courseScreen(
+      build(contextFor({ courses: [of], onDisk: [onDisk(of, "b")], newExercises: "ask" })),
+    )
+
+    expect(state.notices.find((notice) => notice.kind === "newExercises")).toMatchObject({
+      text: "1 new exercise in Osa 1",
+      canDownload: false,
+    })
+    expect(rowOf(state, "b")?.accessibleStatus).toContain("new")
+  })
 })
 
 describe("soft deadlines", function () {
@@ -644,6 +702,7 @@ describe("soft deadlines", function () {
       kind: "continue",
       exercise: { name: "01_hello", due: { text: "soft deadline passed", tone: "passed" } },
     })
+    expect(state.parts[0]?.due).toMatchObject({ text: "soft deadline passed" })
   })
 
   test("a course with hard deadlines only has no penalty footnote", function () {

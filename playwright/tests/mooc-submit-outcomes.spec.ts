@@ -6,6 +6,7 @@ import type { Locator, Page } from "@playwright/test"
 
 import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { failingExercise, passingExercise, pythonCourse } from "../../backend/mooc/fixtures"
+import { exerciseFolder } from "../exerciseFolder"
 import { vsCodeTest } from "../fixtures"
 import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
@@ -94,21 +95,6 @@ vsCodeTest(
     await expect(sidePanel.getByText("SyntaxError: invalid syntax")).toBeVisible()
   },
 )
-
-/** The folder of the exercise named `name` under `root`, at any depth. */
-function exerciseFolder(root: string, name: string): string | undefined {
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
-      continue
-    }
-    const entryPath = join(root, entry.name)
-    const found = entry.name === name ? entryPath : exerciseFolder(entryPath, name)
-    if (found) {
-      return found
-    }
-  }
-  return undefined
-}
 
 vsCodeTest(
   "a submission over the size limit is not sent until a file is deleted from its size screen",

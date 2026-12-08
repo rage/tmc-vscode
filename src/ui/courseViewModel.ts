@@ -123,9 +123,9 @@ const REMOVED_PART: PartPlace = {
  * Groups a course's exercises into parts and derives each exercise's status.
  *
  * A tmc course is sorted by part and exercise number. A mooc course is grouped by chapter in
- * chapter order and keeps the order its material presents the exercises in; exercises outside
- * any chapter come last, under a part named after the course. Exercises on disk that the
- * backend no longer has, or that the course no longer lists, come after everything else.
+ * chapter order and keeps the material's exercise order; exercises outside any chapter come
+ * last, under a part named after the course. Exercises on disk that the backend or the course
+ * no longer has come after everything else.
  * Exercises in a chapter that has not opened yet are left out unless they are on disk, and so
  * are browser exercises, unless `state.showBrowserExercises`. A chapter the student has not
  * unlocked yet stays as a part with no exercises, even for those on disk.
@@ -462,7 +462,7 @@ function compareNames(a: string, b: string): number {
 /**
  * The exercise a student goes on to after `current`: the first one after it, in the order the
  * sidebar lists them, that is left to do (see {@link isLeftToDo}). `undefined` when none
- * after it is; one left before it is the sidebar's "Continue with" to offer, not this.
+ * is; one left before it is the sidebar's "Continue with", not this.
  */
 export function nextExerciseAfter(
   course: LocalCourseData,

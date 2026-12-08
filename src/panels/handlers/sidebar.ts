@@ -35,30 +35,32 @@ export const sidebarHandlers = {
   },
 } satisfies Partial<HandlerMap>
 
+/** Sidebar actions that are an extension command and nothing more. */
+const COMMAND_ACTIONS = {
+  logIn: "tmc.showMoocLogin",
+  logOut: "tmc.logout",
+  addCourse: "tmc.showAddCourse",
+  refresh: "tmcTreeView.refreshCourses",
+  trustWorkspace: "tmc.trustCourseWorkspace",
+  openSettings: "tmc.settings",
+} as const satisfies Partial<Record<SidebarAction["kind"], string>>
+
+function isCommandAction(
+  action: SidebarAction,
+): action is Extract<SidebarAction, { kind: keyof typeof COMMAND_ACTIONS }> {
+  return Object.hasOwn(COMMAND_ACTIONS, action.kind)
+}
+
 async function runSidebarAction(
   actionContext: ReadyActionContext,
   action: SidebarAction,
 ): Promise<void> {
+  if (isCommandAction(action)) {
+    await vscode.commands.executeCommand(COMMAND_ACTIONS[action.kind])
+    return
+  }
   const { userData } = actionContext.startup
   switch (action.kind) {
-    case "logIn":
-      await vscode.commands.executeCommand("tmc.showMoocLogin")
-      return
-    case "logOut":
-      await vscode.commands.executeCommand("tmc.logout")
-      return
-    case "addCourse":
-      await vscode.commands.executeCommand("tmc.showAddCourse")
-      return
-    case "refresh":
-      await vscode.commands.executeCommand("tmcTreeView.refreshCourses")
-      return
-    case "trustWorkspace":
-      await vscode.commands.executeCommand("tmc.trustCourseWorkspace")
-      return
-    case "openSettings":
-      await vscode.commands.executeCommand("tmc.settings")
-      return
     case "dismissFailure":
       registeredSidebar()?.dismissFailure(action.serial)
       return

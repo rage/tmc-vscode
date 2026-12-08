@@ -3,6 +3,7 @@ import { downloadNewExercisesForCourse } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { withOperation } from "../api/withOperation"
 import { NEW_EXERCISES_REMINDER_DELAY } from "../config/constants"
+import { downloadedNewExercises } from "../ui/downloadedNewExercises"
 import { shownCourseHome } from "../ui/shownCourseHome"
 import { countOf, Logger } from "../utilities"
 import { downloadNewExercises } from "./downloadNewExercises"
@@ -10,8 +11,8 @@ import { showCourseHomeButton } from "./showCourseHome"
 
 /**
  * Acts on the new exercises a refresh found, per `testMyCode.newExercises`: asks to download,
- * downloads, or leaves them to the course home. Each course's new exercises are offered once
- * unless the student asks for a reminder; no notification for a course whose home is on screen.
+ * downloads, or leaves them to the sidebar's notice. Each course's new exercises are offered once
+ * unless the student asks for a reminder; no notification for a course the sidebar shows.
  */
 export function offerNewExercises(
   actionContext: ReadyActionContext,
@@ -91,6 +92,9 @@ async function downloadInTurn(
       },
       () => downloadNewExercisesForCourse(actionContext, courseId, "statusBar"),
     )
+    if (downloaded.ok) {
+      downloadedNewExercises.add(courseId, downloaded.val.downloaded)
+    }
     const count = downloaded.ok ? downloaded.val.downloaded.length : 0
     if (count > 0 && !shownCourseHome.isShowing(courseId)) {
       void actionContext.dialog.notification(

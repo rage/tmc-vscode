@@ -30,7 +30,6 @@ interface ServeState {
   hits: { cli: number; sha: number }
 }
 
-/** A Dialog whose progress notification cancels itself after `afterMs`. */
 /** A dialog whose progress task is canceled once `cancelWhen` settles. */
 function cancellingDialog(cancelWhen: Promise<unknown>): Dialog {
   return {

@@ -176,7 +176,7 @@
   }
 
   /**
-   * Opens `partKey`'s part if needed and moves the focus to the first of `exerciseIds` it lists,
+   * Opens the part `revealedPartKey` if needed and focuses the first of `exerciseIds` it lists,
    * scrolled into view; for a notice's Show.
    */
   export async function reveal(revealedPartKey: string | null, exerciseIds: ExerciseId[]) {

@@ -22,13 +22,10 @@ function partNamed(text: string): RegExp {
 export const FIRST_RUN_LOG_IN = /^Log In with Your MOOC\.fi Account$/
 
 /**
- * The TestMyCode sidebar, the webview view `tmc.sidebar`, driven by its accessible names
- * (webview-ui/src/panels/Sidebar.svelte). An exercise row's name is its exercise's name, a comma
- * and `accessibleStatus` (shared/sidebar.ts), which starts with one of "not started",
- * "in progress", "grading", "passed", "out of tries", "deadline passed", "in review",
- * "downloading", "download failed", "on the course page" or "removed from the course"; a part's
- * is its name, deadline and points, e.g. "Osa 4 due in 6 days 2 of 38 points", and a locked
- * part's is its name and ", locked".
+ * The TestMyCode sidebar (`tmc.sidebar`, webview-ui/src/panels/Sidebar.svelte), driven by
+ * accessible names. An exercise row is named "<exercise>, <status>" with `accessibleStatus`
+ * (shared/sidebar.ts), e.g. "not started", "passed" or "out of tries"; a part row is named by
+ * its name, deadline and points, e.g. "Osa 4 due in 6 days 2 of 38 points", or ", locked".
  */
 export class SidebarPage extends TmcPage {
   public async goto(): Promise<void> {
@@ -150,7 +147,10 @@ export class SidebarPage extends TmcPage {
 
   /** Opens the shown course's workspace from the Continue block, which reloads the window. */
   public async openCourseWorkspace(): Promise<void> {
-    await this.reloadingWindow(() => this.blockButton("Open Course Workspace").click())
+    const open = this.blockButton("Open Course Workspace")
+    // A busy button ignores clicks.
+    await expect(open).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 })
+    await this.reloadingWindow(() => open.click())
     await expect(this.page).toHaveTitle(/\(Workspace\)/, { timeout: 30_000 })
   }
 
@@ -173,9 +173,18 @@ export class SidebarPage extends TmcPage {
     await this.notice(text).getByRole("button", { name, exact: true }).click()
   }
 
-  /** Fetches the courses afresh, as the view title's Refresh button does. */
+  /**
+   * Fetches the courses afresh, as the view title's Refresh button does, and waits for the
+   * refresh to end: a second click while one runs joins it rather than fetching again.
+   */
   public async refresh(): Promise<void> {
+    const progress = this.page.locator(
+      '[id="workbench\\.parts\\.sidebar"] .monaco-progress-container.active',
+    )
     await this.page.getByRole("button", { name: "Refresh Courses", exact: true }).click()
+    // A quick refresh can end before its progress bar is ever seen.
+    await progress.waitFor({ state: "visible", timeout: 2_000 }).catch(() => {})
+    await expect(progress).toHaveCount(0, { timeout: 30_000 })
   }
 
   /** Opens the add-course screen from the "+" in the view's title bar, shown once activated. */
@@ -189,7 +198,7 @@ export class SidebarPage extends TmcPage {
     return new AddCoursePage(this.page, await this.panelHeaded("Add Course"))
   }
 
-  /** Adds a tmc.mooc.fi course, picked inside its organization, and waits for the sidebar to show it. */
+  /** Adds a tmc.mooc.fi course and waits for the sidebar to show it. */
   public async addNewCourse(name: string): Promise<void> {
     const addCourse = await this.openAddCourse()
     await addCourse.addTmcCourse("Test Organization", name)
@@ -197,8 +206,8 @@ export class SidebarPage extends TmcPage {
   }
 
   /**
-   * Adds a courses.mooc.fi course and waits for the sidebar to show it. Enrolled courses are only
-   * listed once that backend has a session, so this logs in first.
+   * Adds a courses.mooc.fi course and waits for the sidebar to show it. Logs in first: enrolled
+   * courses are listed only with a session.
    */
   public async addNewMoocCourse(name: string): Promise<void> {
     const addCourse = await this.logInToMooc()

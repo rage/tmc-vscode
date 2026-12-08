@@ -2,6 +2,7 @@ import { expect } from "@playwright/test"
 
 import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { passingExercise, pythonCourse } from "../../backend/mooc/fixtures"
+import { exerciseFolder } from "../exerciseFolder"
 import { vsCodeTest } from "../fixtures"
 import { MoocLoginPage } from "../pages/mooc-login"
 import { SidebarPage } from "../pages/sidebar"
@@ -24,7 +25,7 @@ async function postToMock(path: string, body: object): Promise<void> {
 
 vsCodeTest(
   "the sidebar's Refresh finds a changed exercise and a changed AI policy",
-  async ({ page, webview }) => {
+  async ({ page, webview, projectsDir }) => {
     const sidebar = new SidebarPage(page, webview)
     const toasts = await new MoocLoginPage(page, webview).recordToasts()
 
@@ -33,6 +34,10 @@ vsCodeTest(
       await sidebar.addNewMoocCourse(COURSE_TITLE)
       await sidebar.expandPart("Exercises")
       await sidebar.runCourseMenuAction("Download All Exercises")
+      // An update published before the download ends would be downloaded with it.
+      await expect
+        .poll(() => exerciseFolder(projectsDir, "passing_exercise"), { timeout: 30_000 })
+        .toBeDefined()
       await sidebar.expectRowStatus("passing_exercise", "not started")
     })
 
@@ -41,8 +46,6 @@ vsCodeTest(
         exercise_id: passingExercise.slide.exercise_id,
       })
 
-      // The row reads "not started" before and after the download, so refreshing retries until
-      // the downloaded exercise is there to update.
       // Updates install automatically by default, so the notice says it was updated.
       await expect(async () => {
         await sidebar.refresh()

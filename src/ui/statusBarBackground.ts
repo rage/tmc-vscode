@@ -17,7 +17,7 @@ const TEST_RESULTS_VIEW_ID = "workbench.panel.testResults.view"
 /**
  * The one status bar item for running work: a spinner naming the action started last, and how
  * many more run; otherwise the exercises whose update failed. Clicking it opens the action's
- * screen, or the course home of the first failed update. Hidden while there is neither.
+ * screen, or the sidebar on the course of the first failed update. Hidden while there is neither.
  */
 export class BackgroundStatusBarItem implements vscode.Disposable {
   private readonly _item: vscode.StatusBarItem

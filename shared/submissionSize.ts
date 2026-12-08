@@ -64,7 +64,7 @@ function number(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 1 })
 }
 
-/** `total` against `limit`, e.g. "2.4 MB of 1 MB". */
+/** A size against its limit, e.g. "2.4 MB of 1 MB". */
 export function sizeOfLimit(totalBytes: number, limitBytes: number): string {
   const rounding = totalBytes > limitBytes ? "up" : "nearest"
   return `${formatBytes(totalBytes, rounding)} of ${formatBytes(limitBytes)}`

@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test"
 import type { Locator } from "@playwright/test"
 
+import { exerciseFolder } from "../exerciseFolder"
 import { vsCodeTest } from "../fixtures"
 import { ExplorerPage } from "../pages/explorer"
 import { SidebarPage } from "../pages/sidebar"
@@ -13,7 +14,7 @@ vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 
 vsCodeTest(
   "a course just added opens in the sidebar, which downloads it and opens its workspace",
-  async ({ page, webview }) => {
+  async ({ page, webview, projectsDir }) => {
     const sidebar = new SidebarPage(page, webview)
     const courseTitle = "MOOC Python Course"
 
@@ -31,6 +32,10 @@ vsCodeTest(
 
     await vsCodeTest.step("Download All Exercises downloads without a notification", async () => {
       await sidebar.runCourseMenuAction("Download All Exercises")
+      // The row reads the same before the download starts as after it ends.
+      await expect
+        .poll(() => exerciseFolder(projectsDir, "passing_exercise"), { timeout: 30_000 })
+        .toBeDefined()
       await expect(sidebar.row("passing_exercise")).not.toHaveAccessibleName(/downloading/)
       await expect(sidebar.notificationToast("Downloading exercises…")).toBeHidden()
     })
@@ -44,11 +49,10 @@ vsCodeTest(
     })
 
     await vsCodeTest.step(
-      "in its workspace, the sidebar continues with the exercise left to do",
+      "in its workspace, the exercise to continue with is open and current",
       async () => {
-        await expect(sidebar.block()).toContainText("Continue with passing_exercise")
-        await sidebar.blockButton("Open Exercise").click()
         await expect(page.getByRole("tab", { name: /passing_exercise\.py/ })).toBeVisible()
+        await sidebar.expectCurrentExercise("passing_exercise")
       },
     )
 

@@ -376,7 +376,7 @@ export const SubmissionViewSchema = z.object({
   triesLeft: z.number().optional(),
   /** Submitting takes a login first, which Submit then offers as Log In to Submit. */
   isLoggedOut: z.boolean().optional(),
-  /** ms timestamp of the run a `testedLocally` or `failedLocally` view shows, which tells one run from the next. */
+  /** ms timestamp of the local run shown; tells one run from the next. */
   localPassAt: z.number().optional(),
 })
 
@@ -634,7 +634,7 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     sourcePanel: targetPanelSchema("AddCourse"),
     organizationSlug: z.string(),
   }),
-  // Adds a course the named panel listed, unless it already is, and opens its course home.
+  // Adds a course the named panel listed, unless it already is, and shows it in the sidebar.
   z.object({
     type: z.literal("addCourse"),
     requestId: z.number(),

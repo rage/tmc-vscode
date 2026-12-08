@@ -19,9 +19,8 @@ export const SidebarDueSchema = z.object({
 export type SidebarDue = z.infer<typeof SidebarDueSchema>
 
 /**
- * Where an exercise stands, which picks its icon by shape: `notStarted` an empty ring,
- * `inProgress` a half-filled one, `grading` sync, `passed` a check, `closed` a slashed ring
- * (out of tries, deadline passed or locked), `inReview` the review's icon.
+ * Where an exercise stands, which picks its icon. `closed` is out of tries, deadline passed or
+ * locked.
  */
 export const SidebarExerciseStatusSchema = z.enum([
   "notStarted",
@@ -48,12 +47,8 @@ export const SidebarExerciseRowSchema = z.object({
    * "Deadline passed"; null when it would say nothing.
    */
   statusText: z.string().nullable(),
-  /** The block names this exercise, so the row is highlighted. */
+  /** The block names this exercise. */
   isCurrent: z.boolean(),
-  /** Announced as new and not dismissed. */
-  isNew: z.boolean(),
-  isOnDisk: z.boolean(),
-  isUpdateable: z.boolean(),
   /** The row's whole state as one phrase for screen readers, e.g. "passed, 1 of 1 points". */
   accessibleStatus: z.string(),
 })
@@ -116,7 +111,6 @@ export const SidebarCourseEntrySchema = z.object({
   segments: z.array(SidebarMeterSegmentSchema),
   /** This window is the course's workspace ("Open now"). */
   isOpenNow: z.boolean(),
-  /** The sidebar shows this course. */
   isShown: z.boolean(),
   problem: SidebarCourseProblemSchema.nullable(),
 })
@@ -158,8 +152,6 @@ export const SidebarBlockSchema = z.discriminatedUnion("kind", [
     rightButton: z.enum(["submit", "logInToSubmit", "nextExercise"]),
     /** The one blue button. */
     primary: z.enum(["runTests", "right"]),
-    /** A submission is uploading or grading, so Submit waits. */
-    isSubmitting: z.boolean(),
     /** Null when no exercise after this one is left to do. */
     nextExercise: z.object({ id: ExerciseIdentifierSchema, name: z.string() }).nullable(),
     /** The text actions and More menu items to offer, in the order to show them. */
@@ -203,7 +195,10 @@ export type SidebarBlock = z.infer<typeof SidebarBlockSchema>
  * worded on the host, the buttons follow from `kind`.
  */
 export const SidebarNoticeSchema = z.discriminatedUnion("kind", [
-  /** Show reveals the first new exercise; Download only when `canDownload` (setting "ask"). */
+  /**
+   * Show reveals the first new exercise. Download when `canDownload`: some are not downloaded
+   * and the setting does not download them by itself, or a download of them failed.
+   */
   z.object({
     kind: z.literal("newExercises"),
     text: z.string(),
@@ -278,7 +273,6 @@ export const SidebarLinksSchema = z.object({
 
 /** Everything the TestMyCode sidebar shows, sent whole on every change. */
 export const SidebarStateSchema = z.discriminatedUnion("screen", [
-  /** TestMyCode is starting. */
   z.object({ screen: z.literal("starting") }),
   /** Activation failed: Show Details, Try Again, Show Logs. */
   z.object({ screen: z.literal("degraded") }),
@@ -288,7 +282,6 @@ export const SidebarStateSchema = z.discriminatedUnion("screen", [
     isCheckingLogin: z.boolean(),
     links: SidebarLinksSchema,
   }),
-  /** Logged in with no course added. */
   z.object({
     screen: z.literal("noCourse"),
     account: SidebarAccountSchema,
@@ -309,12 +302,10 @@ export const SidebarStateSchema = z.discriminatedUnion("screen", [
       /** The course material on the web, for Open Course Material. */
       materialUrl: z.string().nullable(),
       /**
-       * What missing a soft deadline costs, as a footnote under the list; absent or null when no
+       * What missing a soft deadline costs, as a footnote under the list; null when no
        * exercise has a binding soft deadline, whose due text then reads "soft deadline …".
        */
-      softDeadlinePenalty: z.string().nullable().optional(),
-      /** This window is the course's workspace. */
-      isWorkspaceOpen: z.boolean(),
+      softDeadlinePenalty: z.string().nullable(),
       /** Course-level actions to offer in a menu, beyond what notices and rows offer. */
       actions: z.array(
         CourseHomeActionSchema.extract([
@@ -342,7 +333,6 @@ export const SidebarActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("addCourse") }),
   z.object({ kind: z.literal("refresh") }),
   z.object({ kind: z.literal("trustWorkspace") }),
-  /** Opens the TestMyCode settings. */
   z.object({ kind: z.literal("openSettings") }),
   z.object({ kind: z.literal("dismissFailure"), serial: z.number() }),
   /** Shows the course here, or opens its workspace when this window is another course's. */

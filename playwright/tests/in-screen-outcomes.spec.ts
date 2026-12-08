@@ -135,7 +135,6 @@ vsCodeTest(
     })
 
     await vsCodeTest.step("opening it from the sidebar asks to log in", async () => {
-      // Logged out, a click on the row asks to log in instead of downloading.
       await sidebar.row("passing_exercise").click()
 
       await expect(loginToast).toBeVisible({ timeout: 30_000 })

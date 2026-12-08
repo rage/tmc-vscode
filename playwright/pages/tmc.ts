@@ -14,7 +14,7 @@ async function isVisibleNow(target: Locator): Promise<boolean> {
 }
 
 /**
- * Clicks `trigger` until `target` becomes visible, at most
+ * Clicks `trigger` until `target`, or any of several targets, becomes visible, at most
  * {@link MAX_ACTIVATION_CLICKS} times.
  *
  * VS Code renders the activity bar entry and tree view before the extension host
@@ -24,19 +24,22 @@ async function isVisibleNow(target: Locator): Promise<boolean> {
  */
 export async function clickUntilVisible(
   trigger: Locator,
-  target: Locator,
+  target: Locator | Locator[],
   description: string,
 ): Promise<void> {
+  const targets = Array.isArray(target) ? target : [target]
+  const isAnyVisible = async (): Promise<boolean> =>
+    (await Promise.all(targets.map((each) => isVisibleNow(each.first())))).includes(true)
   await trigger.waitFor()
   let remainingClicks = MAX_ACTIVATION_CLICKS
   await expect
     .poll(
       async () => {
-        if (!(await isVisibleNow(target)) && remainingClicks > 0) {
+        if (!(await isAnyVisible()) && remainingClicks > 0) {
           remainingClicks--
           await trigger.click()
         }
-        return isVisibleNow(target)
+        return isAnyVisible()
       },
       {
         timeout: ACTIVATION_TIMEOUT_MS,
@@ -56,17 +59,24 @@ export async function expectVisibleInWebview(target: Locator, timeout = 30_000):
   }).toPass({ timeout })
 }
 
-/**
- * This extension's webview frames in editor panels: their overlay names the editor element it
- * follows. Not `purpose=webviewView` in the view's URL: VS Code 1.100 drops it from the frame it
- * re-creates when a hidden view is shown again.
- */
-export const PANEL_WEBVIEW_SELECTOR =
-  'div[data-parent-flow-to-element-id] > iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'
+const FRAME = 'iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'
 
-/** The sidebar's frame: this extension's webview whose overlay follows no editor. */
-export const SIDEBAR_WEBVIEW_SELECTOR =
-  'div:not([data-parent-flow-to-element-id]) > iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'
+/**
+ * This extension's webview frames in editor panels. VS Code 1.100 marks a panel's overlay with
+ * the editor element it follows. 1.149 leaves that attribute empty on every overlay, so there
+ * only `purpose=webviewView` tells the sidebar apart, and both versions drop it from a view frame
+ * re-created on reshow: on 1.149 a reshown sidebar matches neither selector.
+ */
+export const PANEL_WEBVIEW_SELECTOR = [
+  `div[data-parent-flow-to-element-id^="webview-editor-element"] > ${FRAME}`,
+  `div[data-parent-flow-to-element-id=""] > ${FRAME}:not([src*="purpose=webviewView"])`,
+].join(", ")
+
+/** The sidebar's frame; see {@link PANEL_WEBVIEW_SELECTOR} for how versions mark it. */
+export const SIDEBAR_WEBVIEW_SELECTOR = [
+  `div:not([data-parent-flow-to-element-id]) > ${FRAME}`,
+  `div[data-parent-flow-to-element-id=""] > ${FRAME}[src*="purpose=webviewView"]`,
+].join(", ")
 
 export class TmcPage {
   public constructor(

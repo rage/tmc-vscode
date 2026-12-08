@@ -129,10 +129,7 @@ export class ExerciseTestController implements vscode.Disposable {
     }
   }
 
-  /**
-   * Clears Test Results when they are of other exercises than `exercise`, as after submitting an
-   * exercise whose tests were not the last run.
-   */
+  /** Clears Test Results when they are of other exercises than `exercise`. */
   public async clearResultsNotOf(exercise: WorkspaceExercise): Promise<void> {
     const id = exercise.uri.toString()
     if (this._lastRunItemIds.every((itemId) => itemId === id)) {

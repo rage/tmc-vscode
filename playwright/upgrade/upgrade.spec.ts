@@ -91,14 +91,16 @@ async function expectKeptBy4x(
   for (const course of courses) {
     await sidebar.selectCourse(course)
   }
-  // 3.5.5 logged in with a tmc.mooc.fi password, which 4.x keeps as a legacy login.
+  // 3.5.5 logged in with a tmc.mooc.fi password, which 4.x keeps as an old login.
   await expect(
     page
       .locator('[id="workbench.parts.statusbar"]')
-      .getByRole("button", { name: /logged in with an old tmc\.mooc\.fi login/ }),
+      .getByRole("button", { name: /logged in with an old login/ }),
   ).toBeVisible()
 
   if (isExerciseChecked) {
+    // The exercises are the first course's; the loop above left the last one shown.
+    await sidebar.selectCourse(courses[0] as string)
     await sidebar.expandPart("Part 1")
     await expect(sidebar.row(OPENED_EXERCISE.label)).toBeVisible()
     await expect(sidebar.row(CLOSED_EXERCISE.label)).toBeVisible()
@@ -124,6 +126,18 @@ async function expectKeptBy355(legacy: LegacyTmcPage, isExerciseChecked: boolean
     await expect(legacy.exerciseStatus(CLOSED_EXERCISE.label)).toHaveText("closed")
   }
   await expectNoErrorNotification(legacy.page)
+}
+
+/**
+ * Deletes a test's temporary profile. Windows refuses to delete files a just-killed process still
+ * holds for a while, and a leftover temp dir is no reason to fail the test.
+ */
+function removeTempDir(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 1_000 })
+  } catch (error) {
+    console.warn(`Could not remove ${dir}:`, error)
+  }
 }
 
 /** Upgrades a 3.5.5 profile with a course and edited exercises to 4.x, back, and up again. */
@@ -208,8 +222,7 @@ async function runUpgradeScenario(
       expectEditKept(editedFile)
     })
   } finally {
-    // Windows refuses to delete files a just-killed CLI process still holds for a moment.
-    fs.rmSync(parentDir, { recursive: true, force: true, maxRetries: 5 })
+    removeTempDir(parentDir)
   }
 }
 
@@ -273,7 +286,7 @@ async function runRollbackScenario(testInfo: TestInfo): Promise<void> {
       )
     })
   } finally {
-    fs.rmSync(parentDir, { recursive: true, force: true, maxRetries: 5 })
+    removeTempDir(parentDir)
   }
 }
 

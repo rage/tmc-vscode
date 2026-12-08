@@ -62,12 +62,7 @@
       case "updates":
         return [{ label: "Update", action: course("updateExercises") }]
       case "updateFailed":
-        return [
-          {
-            label: "Try Again",
-            action: { kind: "exercise", exerciseId: notice.exerciseId, action: "download" },
-          },
-        ]
+        return [{ label: "Try Again", action: course("updateExercises") }]
       case "recentlyUpdated":
       case "courseRuleChanged":
       case "lastExerciseReached":
@@ -107,6 +102,8 @@
         return `updateFailed:${index}`
       case "failure":
         return `failure:${notice.serial}`
+      case "languageExtension":
+        return `languageExtension:${notice.extensionId}`
       default:
         return notice.kind
     }

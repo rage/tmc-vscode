@@ -17,9 +17,9 @@ function isRealDate(date: Date | null): date is Date {
 /** Dates and lists sit inside English sentences, so they are formatted in English, not the display language. */
 export const PROSE_LOCALE = "en"
 
-const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
-const DAY_MS = 24 * HOUR_MS
+export const MINUTE_MS = 60_000
+export const HOUR_MS = 60 * MINUTE_MS
+export const DAY_MS = 24 * HOUR_MS
 const RELATIVE_HINT_LIMIT_MS = 7 * DAY_MS
 
 // Building an Intl formatter costs far more than formatting with one; the sidebar

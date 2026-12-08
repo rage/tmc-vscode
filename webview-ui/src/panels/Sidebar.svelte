@@ -49,7 +49,7 @@
   let tree = $state<PartTree | undefined>()
 
   const send = (action: SidebarAction) => sendSidebarAction(listeningPanel, action)
-  const isPending = (action: SidebarAction) => isSidebarActionPending(action)
+  const isPending = isSidebarActionPending
 
   function openLink(url: string) {
     vscode.postMessage({ type: "openLinkInBrowser", url })

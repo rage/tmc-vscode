@@ -178,8 +178,8 @@ export async function updateExercises(
 }
 
 /**
- * Offers to show the course home of the courses with `updates`, unless it is on screen showing
- * one of them already, where its update banner says it.
+ * Offers to show the courses with `updates` in the sidebar, unless it shows one of them already,
+ * where its updates notice says it.
  */
 function offerUpdates(actionContext: ReadyActionContext, updates: readonly ExerciseUpdate[]): void {
   const { userData } = actionContext.startup
@@ -230,7 +230,7 @@ export async function downloadUpdates(
     },
     async () => {
       const downloaded = await downloadExerciseUpdates(actionContext, updates, isUnrequested)
-      // The failed-update status bar item and course home notice say which failed, and clear
+      // The failed-update status bar item and sidebar notice say which failed, and clear
       // once a later update succeeds, which a notification could not. A lost session still
       // warns: that warning is what offers Log In.
       return downloaded.map(({ updated, warnings }) => ({

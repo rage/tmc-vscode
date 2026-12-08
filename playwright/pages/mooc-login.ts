@@ -9,8 +9,7 @@ import { clickUntilVisible, expectVisibleInWebview, SIDEBAR_WEBVIEW_SELECTOR, Tm
  * (webview-ui/src/panels/Login.svelte).
  */
 export class MoocLoginPage extends TmcPage {
-  // Only reachable with no credentials and no course: the sidebar's first-run screen offers it
-  // only while the extension considers the user logged out.
+  // The sidebar's first-run screen offers it only while logged out with no course.
   public async gotoFromSidebar(): Promise<void> {
     await this.openMenu()
     const logIn = this.page
@@ -18,7 +17,12 @@ export class MoocLoginPage extends TmcPage {
       .contentFrame()
       .frameLocator("iframe#active-frame")
       .getByRole("button", { name: FIRST_RUN_LOG_IN })
-    await clickUntilVisible(logIn, this.heading(), "the login screen did not open")
+    // A fast mock approves the login before the screen's heading is ever seen.
+    await clickUntilVisible(
+      logIn,
+      [this.heading(), this.statusBarMessage("Logged in.")],
+      "the login screen did not open",
+    )
   }
 
   public heading(): Locator {

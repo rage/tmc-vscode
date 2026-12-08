@@ -24,11 +24,11 @@ interface NextExercise {
 
 /**
  * Opens the exercise to do after this one, downloading it when needed, and shows its main
- * source file. Opens the course home when none after it is left, and to show why the next one
- * could not be opened.
+ * source file. Shows the course in the sidebar when none is left after it, or to explain why the
+ * next one could not be opened.
  *
  * @param from The exercise just worked on: its id, or a file or folder of it; the active
- * editor's exercise when omitted. With neither, opens the exercise the course home's Continue
+ * editor's exercise when omitted. With neither, opens the exercise the sidebar's Continue
  * would, in the open course workspace's course or else one the user picks.
  */
 export async function openNextExercise(
@@ -63,7 +63,7 @@ export async function openNextExercise(
     dialog,
     {
       ...folderOperation([nextId], "opening", "Opening the next exercise", { kind: "statusBar" }),
-      // Shown in the course home, which lists the exercise and what can be done with it.
+      // Shown in the sidebar, which lists the exercise and what can be done with it.
       failure: { failure: OPEN_NEXT_FAILED, silent: true },
     },
     async () => {

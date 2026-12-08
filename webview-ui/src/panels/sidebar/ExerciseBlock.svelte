@@ -100,7 +100,7 @@
       : []),
   ]}
   <section class="block" aria-label="Current exercise">
-    {#if block.isSubmitting}
+    {#if block.status === "grading"}
       <vscode-progress-bar class="busy" aria-label="Submitting {block.name}"></vscode-progress-bar>
     {/if}
     <div class="head">
@@ -128,7 +128,7 @@
           icon-after={block.rightButton === "nextExercise" ? "arrow-right" : undefined}
           secondary={block.primary !== "right"}
           pending={block.rightButton === "submit"
-            ? block.isSubmitting || isPending(right)
+            ? block.status === "grading" || isPending(right)
             : isPending(right)}
           onclick={() => send(right)}>{ACTION_LABELS[block.rightButton]}</Button
         >

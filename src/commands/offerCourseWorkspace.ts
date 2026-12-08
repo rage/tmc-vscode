@@ -46,7 +46,7 @@ export function createCourseWorkspaceOffer(
     Logger.info(`Exercises of ${courseSlug} opened outside its course workspace`)
     const courseId = LocalCourseData.getCourseId(course)
     setTimeout(() => {
-      // The course home offers the same workspace as its main action.
+      // The sidebar showing the course offers the same workspace as its main action.
       if (openingCourseWorkspaces.has(key) || shownCourseHome.isShowing(courseId)) {
         shown.delete(key)
         return

@@ -21,6 +21,7 @@ import { openWebLink } from "../utilities"
 import { runAction } from "./actionRegistry"
 import { buildCourseHomeView } from "./courseHome"
 import { isCourseWorkspaceOpen, openExerciseInCourseWorkspace } from "./courseWorkspace"
+import { downloadedNewExercises } from "./downloadedNewExercises"
 import { closeCompletedExercises, openCourseExercises } from "./exerciseFolders"
 import { showExerciseSourceFile } from "./exerciseSourceFile"
 import { lastExerciseReached } from "./lastExerciseReached"
@@ -49,13 +50,16 @@ export async function runCourseAction(
       if (view.err) {
         return
       }
-      // As the Download All command does: only what can still be submitted.
+      // What can still be submitted, a download that failed included.
       const ids =
         action === "downloadNewExercises"
           ? view.val.newExercises.map(({ id }) => id)
           : view.val.parts
               .flatMap((part) => part.exercises)
-              .filter((ex) => ex.status === "missing" || ex.status === "new")
+              .filter(
+                (ex) =>
+                  ex.status === "missing" || ex.status === "new" || ex.status === "downloadFailed",
+              )
               .map(({ id }) => id)
       await withOperation(dialog, { failure: "Could not download the exercises.", shownIn }, () =>
         actions.downloadCourseExercises(actionContext, courseId, ids, PROGRESS_PLACE),
@@ -72,7 +76,10 @@ export async function runCourseAction(
           whenRunning: "join",
           failure: { failure: "Could not dismiss the new exercises.", shownIn },
         },
-        () => actionContext.startup.userData.clearFromNewExercises(courseId),
+        () => {
+          downloadedNewExercises.dismiss(courseId)
+          return actionContext.startup.userData.clearFromNewExercises(courseId)
+        },
       )
       return
     case "updateExercises": {
@@ -139,7 +146,7 @@ export async function runCourseAction(
         await vscode.commands.executeCommand("tmc.courseDetails", successorId)
         return
       }
-      // A course home reloaded meanwhile can ask again; that joins this one.
+      // A sidebar reloaded meanwhile can ask again; that joins this one.
       const added = await runAction(
         dialog,
         {

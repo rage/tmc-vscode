@@ -18,13 +18,13 @@ import { withholdCourseWorkspaceOffer } from "./offerCourseWorkspace"
 /**
  * Opens a course's workspace in this window.
  *
- * Asks first only when that closes something of the student's own, a folder or a workspace
- * that is not a course workspace, and then offers a new window instead. Another course's
- * workspace has nothing to lose: course workspaces save on focus change.
+ * Asks first only when that would close the student's own folder or non-course workspace, and
+ * then offers a new window instead. Another course's workspace has nothing to lose: course
+ * workspaces save on focus change.
  *
- * Resolves once the open was handed to VS Code, which then reloads the window, or once it was
- * declined, cancelled or failed; a failure has been reported by then. A call made while an open
- * is in progress, for any course, joins that open instead of starting another.
+ * Resolves once VS Code has the open (it then reloads the window) or the open was declined,
+ * cancelled or failed; failures are already reported. A call during an open, for any course,
+ * joins it.
  *
  * @param exerciseToOpen An exercise on disk for the opened window to open and show.
  * @returns Whether the open was handed to VS Code.

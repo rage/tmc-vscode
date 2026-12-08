@@ -4,7 +4,7 @@ import type { CourseIdentifier } from "../../shared/lib"
 import { CourseIdentifier as CourseIdentifierNs } from "../../shared/lib"
 import type { FailureSink } from "../api/withOperation"
 
-/** A failure for the course home of `courseId`; see {@link ShownCourseHome.failureSink}. */
+/** A failure for the sidebar showing `courseId`; see {@link ShownCourseHome.failureSink}. */
 export interface CourseHomeFailure {
   courseId: CourseIdentifier
   headline: string
@@ -13,8 +13,8 @@ export interface CourseHomeFailure {
 }
 
 /**
- * The course whose course home is on screen, if any, so news about that course goes into the
- * page instead of a notification. The main panel keeps it current.
+ * The course the sidebar shows while it is on screen, if any, so news about that course goes
+ * into the sidebar instead of a notification. The sidebar keeps it current.
  */
 class ShownCourseHome {
   private _courseId: CourseIdentifier | undefined
@@ -25,10 +25,10 @@ class ShownCourseHome {
     operation: string
   }>()
 
-  /** Fires when the course home on screen changes, or goes out of sight. */
+  /** Fires when the course on screen changes, or goes out of sight. */
   public readonly onDidChange = this._changed.event
 
-  /** Fires with a failure the course home of its course should show. */
+  /** Fires with a failure the sidebar should show while it shows its course. */
   public readonly onDidFail = this._failed.event
 
   /** Fires when an operation whose failure {@link onDidFail} reported has succeeded. */
@@ -54,7 +54,7 @@ class ShownCourseHome {
     return this._courseId !== undefined && CourseIdentifierNs.equals(this._courseId, courseId)
   }
 
-  /** The course home of `courseId` as the {@link FailureSink} of work the student did not start there. */
+  /** The sidebar showing `courseId`, as the {@link FailureSink} of work on that course. */
   public failureSink(courseId: CourseIdentifier): FailureSink {
     return {
       isVisible: () => this.isShowing(courseId),

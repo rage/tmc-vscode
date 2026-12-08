@@ -400,6 +400,37 @@ suite("the sidebar", () => {
       ])
     })
 
+    test("show one Install for each missing language extension", async () => {
+      await renderSidebar(
+        courseState({
+          notices: [
+            { kind: "languageExtension", text: "Install Python.", extensionId: "ms-python.python" },
+            { kind: "languageExtension", text: "Install Java.", extensionId: "redhat.java" },
+          ],
+        }),
+      )
+      const notices = within(screen.getByRole("list", { name: "Notices" }))
+      expect(notices.getAllByRole("button", { name: "Install" })).toHaveLength(2)
+    })
+
+    test("retry a failed update by updating the course", async () => {
+      await renderSidebar(
+        courseState({
+          notices: [
+            {
+              kind: "updateFailed",
+              text: "Couldn't update Viiva. The server ran into a problem.",
+              exerciseId: exerciseId("Viiva"),
+            },
+          ],
+        }),
+      )
+      await fireEvent.click(button("Try Again"))
+      expect(sentActions()).toEqual([
+        { kind: "course", courseId: COURSE_ID, action: "updateExercises" },
+      ])
+    })
+
     test("carry their one next step", async () => {
       await renderSidebar(
         courseState({

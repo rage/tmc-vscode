@@ -62,7 +62,10 @@ function dispatchMessage(event: MessageEvent): void {
   // zod strips unknown fields, so the original data is used instead of the parse result
   const message = event.data as ExtensionToWebview
   if (message.type === "reply") {
-    pendingRequests.get(message.requestId)?.(message)
+    const settle = pendingRequests.get(message.requestId)
+    if (typeof settle === "function") {
+      settle(message)
+    }
     return
   }
   if (message.type === "setPanel") {

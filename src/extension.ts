@@ -441,7 +441,7 @@ async function activateInner(
   let canOfferLogin = false
 
   const expiryNotifier = createExpiryNotifier(
-    () => TmcPanel.isAnyScreenVisible(),
+    () => TmcPanel.isAnyScreenVisible() || sidebar.isVisible,
     () => {
       const logIn: NotificationButton = [
         "Log In",
@@ -929,9 +929,8 @@ async function activateInner(
     void Promise.resolve(
       vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`, { preserveFocus: true }),
     ).catch((e) => Logger.warn("Could not show the sidebar", e))
-    // Code the student opens meanwhile goes in front of the walkthrough: once open, the
-    // walkthrough is the active editor, so whether the student has one must be watched for
-    // rather than read afterwards.
+    // Once open, the walkthrough is the active editor, so the student's own editor must be
+    // tracked as it changes rather than read afterwards.
     let studentEditor = vscode.window.activeTextEditor
     const studentEditorWatch = vscode.window.onDidChangeActiveTextEditor((editor) => {
       studentEditor = editor ?? studentEditor

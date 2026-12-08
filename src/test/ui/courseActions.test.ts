@@ -170,7 +170,7 @@ suite("a screen's course actions", function () {
     vi.clearAllMocks()
   })
 
-  test("download all downloads what can still be submitted, with progress in the sidebar", async function () {
+  test("download all downloads what can still be submitted, failed ones again, with progress in the sidebar", async function () {
     const actionContext = context()
     vi.mocked(buildCourseHomeView).mockReturnValue(
       Ok(
@@ -185,6 +185,7 @@ suite("a screen's course actions", function () {
                 { id: idOfTmcExercise(2), status: "missing" },
                 { id: idOfTmcExercise(3), status: "new" },
                 { id: idOfTmcExercise(4), status: "expired" },
+                { id: idOfTmcExercise(5), status: "downloadFailed" },
               ] as CourseHomeView["parts"][number]["exercises"],
             },
           ],
@@ -197,7 +198,7 @@ suite("a screen's course actions", function () {
     expect(actions.downloadCourseExercises).toHaveBeenCalledExactlyOnceWith(
       actionContext,
       COURSE,
-      [idOfTmcExercise(2), idOfTmcExercise(3)],
+      [idOfTmcExercise(2), idOfTmcExercise(3), idOfTmcExercise(5)],
       "coursesView",
     )
   })
