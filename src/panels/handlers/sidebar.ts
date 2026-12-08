@@ -6,6 +6,7 @@ import {
   CourseIdentifier,
   exerciseMaterialUrl,
   LocalCourseData,
+  NOT_LOGGED_IN_MESSAGE,
 } from "../../../shared/lib"
 import type { ReadyActionContext } from "../../actions/types"
 import { languageExtensionById } from "../../api/languageExtensions"
@@ -134,6 +135,16 @@ async function runSidebarExerciseAction(
     return
   }
   const shownIn = shownCourseHome.failureSink(courseId)
+  const isDownloadNeeded =
+    (action === "open" || action === "download") && !workspaceManager.getExercise(exerciseId)
+  // The click asked for this exercise, so it answers here, beyond the logged-out notice.
+  if (isDownloadNeeded && !actionContext.authState.loggedIn) {
+    void actionContext.dialog.notification(NOT_LOGGED_IN_MESSAGE, [
+      "Log In",
+      (): void => void vscode.commands.executeCommand("tmc.showMoocLogin"),
+    ])
+    return
+  }
   switch (action) {
     case "open":
       lastExerciseReached.clear(courseId)

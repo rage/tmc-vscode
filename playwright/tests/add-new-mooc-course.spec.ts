@@ -55,7 +55,7 @@ vsCodeTest(
     })
 
     await vsCodeTest.step("expand the course's part and see its exercises", async () => {
-      // A mooc course names no chapters, so its exercises sit in a part named after the course.
+      // A mooc course names no chapters, so its exercises sit in the part "Exercises".
       await sidebar.expandPart("Exercises")
       await sidebar.expectRowStatus(exerciseName, "not started")
     })
@@ -74,11 +74,8 @@ vsCodeTest(
     )
 
     await vsCodeTest.step("open exercise file", async () => {
-      // The file only surfaces once the downloaded exercise is registered as a WorkspaceExercise.
-      const contents = page.getByText(fileContents)
-      await expect(contents).toBeHidden()
       await explorerPage.openPath(filePath)
-      await expect(contents).toBeVisible()
+      await expect(page.getByText(fileContents)).toBeVisible()
     })
 
     const allPassed = sidePanel.getByRole("heading", { name: "Tests pass on your computer" })

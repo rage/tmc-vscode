@@ -1,6 +1,7 @@
 import type { Locator } from "@playwright/test"
 
 import { mockUserCode } from "../../backend/mockSession"
+import { FIRST_RUN_LOG_IN } from "./sidebar"
 import { clickUntilVisible, expectVisibleInWebview, SIDEBAR_WEBVIEW_SELECTOR, TmcPage } from "./tmc"
 
 /**
@@ -16,7 +17,7 @@ export class MoocLoginPage extends TmcPage {
       .locator(SIDEBAR_WEBVIEW_SELECTOR)
       .contentFrame()
       .frameLocator("iframe#active-frame")
-      .getByRole("button", { name: "Log In", exact: true })
+      .getByRole("button", { name: FIRST_RUN_LOG_IN })
     await clickUntilVisible(logIn, this.heading(), "the login screen did not open")
   }
 

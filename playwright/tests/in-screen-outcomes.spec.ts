@@ -150,7 +150,7 @@ vsCodeTest(
   "a failed update shows in the sidebar's updates notice, with Try Again",
   async ({ page, webview }) => {
     const sidebar = new SidebarPage(page, webview)
-    const failedNotice = /Couldn't update 1 exercise/
+    const failedNotice = /Couldn't update passing_exercise/
 
     await vsCodeTest.step("download the course's exercise by opening it", async () => {
       await sidebar.goto()

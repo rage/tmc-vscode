@@ -28,6 +28,7 @@ import {
   MOOC_COURSE_ID,
   moocCourseExercise,
   moocLocalCourse,
+  tmcCourseExercise,
   tmcLocalCourse,
 } from "../fixtures/courses"
 import { idOfMoocExercise } from "../fixtures/identifiers"
@@ -553,7 +554,7 @@ describe("the parts", function () {
     expect(second).toMatchObject({
       name: "Osa 2",
       exercises: [],
-      locked: { reason: "Opens when you have 9.75 points in chapter 1 (Osa 1). You have 2." },
+      locked: { reason: "Opens at 9.75 points in Osa 1. You have 2." },
       points: { awarded: 0, available: 4 },
     })
     expect(third).toMatchObject({ exercises: [], locked: { reason: null } })
@@ -601,5 +602,46 @@ describe("the new-exercises notice", function () {
 
   test("offers Download when the setting asks", function () {
     expect(noticeWith("ask")).toMatchObject({ canDownload: true })
+  })
+})
+
+describe("soft deadlines", function () {
+  const IN_TEN_DAYS = "2026-06-11T12:00:00Z"
+
+  function softCourse(softDeadline: string): LocalCourseData {
+    return tmcLocalCourse({
+      exercises: [
+        tmcCourseExercise({ name: "part01-01_hello", softDeadline, deadline: IN_TEN_DAYS }),
+      ],
+      availablePoints: 1,
+    })
+  }
+
+  test("a binding soft deadline reads as one, and the list explains its penalty", function () {
+    const state = courseScreen(build(contextFor({ courses: [softCourse(IN_SIX_DAYS)] })))
+
+    expect(state.block).toMatchObject({
+      kind: "continue",
+      exercise: { due: { text: "soft deadline in 6 days", tone: "normal" } },
+    })
+    expect(state.parts[0]?.due?.text).toBe("soft deadline in 6 days")
+    expect(state.course.softDeadlinePenalty).toMatch(/75% of its points/)
+  })
+
+  test("past its soft deadline an exercise still takes submissions until the hard one", function () {
+    const state = courseScreen(build(contextFor({ courses: [softCourse(YESTERDAY)] })))
+    const [row] = state.parts[0]?.exercises ?? []
+
+    expect(row?.status).toBe("notStarted")
+    expect(state.block).toMatchObject({
+      kind: "continue",
+      exercise: { name: "01_hello", due: { text: "soft deadline passed", tone: "passed" } },
+    })
+  })
+
+  test("a course with hard deadlines only has no penalty footnote", function () {
+    const of = course([exercise("a", { deadline: IN_SIX_DAYS })])
+
+    expect(courseScreen(build(contextFor({ courses: [of] }))).course.softDeadlinePenalty).toBeNull()
   })
 })

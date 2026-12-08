@@ -30,8 +30,8 @@ interface ServeState {
   hits: { cli: number; sha: number }
 }
 
-/** A Dialog whose progress notification cancels itself after `afterMs`. */
-function cancellingDialog(afterMs: number): Dialog {
+/** A Dialog whose progress notification cancels itself once `cancelWhen` settles. */
+function cancellingDialog(cancelWhen: Promise<void>): Dialog {
   return {
     progressNotification: async (
       _message: string,
@@ -45,12 +45,12 @@ function cancellingDialog(afterMs: number): Dialog {
           return { dispose: (): void => {} }
         },
       }
-      setTimeout(() => {
+      void cancelWhen.then(() => {
         token.isCancellationRequested = true
         for (const listener of listeners) {
           listener()
         }
-      }, afterMs)
+      })
       return await task({ report: (): void => {} }, token)
     },
   } as unknown as Dialog
@@ -582,6 +582,8 @@ suite("ensureLangsUpdated end-to-end", function () {
 
   test("a cancelled download is not retried", async function () {
     let cliAttempts = 0
+    // Cancelled once the download has begun; a timer could fire before the request arrives.
+    const downloadStarted = Promise.withResolvers<void>()
     server = await startServer((req, res) => {
       if ((req.url ?? "").endsWith(".sha256")) {
         res.writeHead(200, { "content-length": "0" })
@@ -591,13 +593,18 @@ suite("ensureLangsUpdated end-to-end", function () {
       cliAttempts++
       res.writeHead(200, { "content-length": String(64 * 1024 * 1024) })
       res.write(Buffer.alloc(1024))
+      downloadStarted.resolve()
       // Never finishes, so only the cancellation can end the download.
     })
 
-    const result = await ensureLangsUpdated(path.join(tmpDir.name, "cli"), cancellingDialog(50), {
-      downloadUrl: serverUrl(server),
-      version,
-    })
+    const result = await ensureLangsUpdated(
+      path.join(tmpDir.name, "cli"),
+      cancellingDialog(downloadStarted.promise),
+      {
+        downloadUrl: serverUrl(server),
+        version,
+      },
+    )
 
     expect(result.err).toBe(true)
     expect(cliAttempts).toBe(1)

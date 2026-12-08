@@ -69,8 +69,8 @@ for (const exercise of exercises) {
       await sidebar.expectRowStatus(exercise.name, "not started")
     })
 
-    await vsCodeTest.step("open the course workspace from the sidebar", async () => {
-      await sidebar.openCourseWorkspace()
+    await vsCodeTest.step("open the exercise, which opens its course workspace", async () => {
+      await sidebar.openExercise(exercise.name)
     })
 
     await vsCodeTest.step("the course workspace turns AI assistance off", async () => {
@@ -96,10 +96,8 @@ for (const exercise of exercises) {
     })
 
     await vsCodeTest.step("open exercise file", async () => {
-      const contents = page.getByText(exercise.file_contents)
-      await expect(contents).toBeHidden()
       await explorerPage.openPath(exercise.file_path)
-      await expect(contents).toBeVisible()
+      await expect(page.getByText(exercise.file_contents)).toBeVisible()
     })
 
     await vsCodeTest.step("the sidebar's block names the open exercise", async () => {
@@ -123,7 +121,7 @@ for (const exercise of exercises) {
         await expect(page.getByRole("tab", { name: "Test Results" })).toBeHidden()
       }
       await expect(sidebar.block()).toContainText(
-        exercise.expected_result === "pass" ? "1 of 1 tests pass" : "0 of 1 tests pass",
+        exercise.expected_result === "pass" ? "All tests pass" : "0 of 1 tests pass",
       )
       await testResultsPage.open()
       await expect(testResultsPage.result(exercise.test_name).first()).toBeVisible()

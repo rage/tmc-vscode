@@ -237,7 +237,9 @@ vsCodeTest(
     )
 
     await sidebar.refresh()
-    await expect(sidebar.row("Loops")).toHaveAccessibleName(/^Loops.*locked/, { timeout: 30_000 })
+    await expect(sidebar.partRow("Loops")).toHaveAccessibleName("Loops, locked", {
+      timeout: 30_000,
+    })
     await expect(
       sidebar.frame().getByText("Opens at 10 points in Basics. You have 3."),
     ).toBeVisible()

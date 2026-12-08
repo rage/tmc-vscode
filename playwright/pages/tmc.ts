@@ -56,9 +56,17 @@ export async function expectVisibleInWebview(target: Locator, timeout = 30_000):
   }).toPass({ timeout })
 }
 
-/** The sidebar's frame among the webviews: a view's, not a panel's, and this extension's. */
+/**
+ * This extension's webview frames in editor panels: their overlay names the editor element it
+ * follows. Not `purpose=webviewView` in the view's URL: VS Code 1.100 drops it from the frame it
+ * re-creates when a hidden view is shown again.
+ */
+export const PANEL_WEBVIEW_SELECTOR =
+  'div[data-parent-flow-to-element-id] > iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'
+
+/** The sidebar's frame: this extension's webview whose overlay follows no editor. */
 export const SIDEBAR_WEBVIEW_SELECTOR =
-  'iframe.webview.ready[src*="purpose=webviewView"][src*="extensionId=moocfi.test-my-code"]'
+  'div:not([data-parent-flow-to-element-id]) > iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'
 
 export class TmcPage {
   public constructor(
@@ -165,14 +173,14 @@ export class TmcPage {
 
   public getSidePanel(): FrameLocator {
     return this.page
-      .frameLocator(`.webview.ready:not([src*="purpose=webviewView"]):visible`)
+      .frameLocator(`${PANEL_WEBVIEW_SELECTOR}:visible`)
       .last()
       .frameLocator("iframe#active-frame")
   }
 
   /** The webview whose screen is headed `heading`, whichever editor group it is in. */
   public async panelHeaded(heading: string): Promise<FrameLocator> {
-    const webviews = this.page.locator('iframe.webview.ready:not([src*="purpose=webviewView"])')
+    const webviews = this.page.locator(PANEL_WEBVIEW_SELECTOR)
     let found: FrameLocator | undefined
     await expect(async () => {
       for (let index = (await webviews.count()) - 1; index >= 0; index--) {

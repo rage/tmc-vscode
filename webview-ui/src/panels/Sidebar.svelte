@@ -143,6 +143,9 @@
           {send}
           onopenlink={openLink}
         />
+        {#if course.softDeadlinePenalty}
+          <p class="footnote">{course.softDeadlinePenalty}</p>
+        {/if}
       </div>
     </div>
   {/if}
@@ -177,6 +180,11 @@
     min-height: 0;
     overflow-y: auto;
     padding-bottom: 10px;
+  }
+  .footnote {
+    margin: var(--tmc-space-3) var(--tmc-space-edge-end) 0 var(--tmc-space-edge);
+    color: var(--tmc-fg-muted);
+    font-size: 12px;
   }
   .message {
     padding: 20px var(--tmc-space-edge-end) 0 var(--tmc-space-edge);

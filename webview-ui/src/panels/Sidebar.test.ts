@@ -334,6 +334,21 @@ suite("the sidebar", () => {
     })
   })
 
+  suite("soft deadlines", () => {
+    test("the list ends with what missing a soft deadline costs", async () => {
+      const base = courseState()
+      const penalty =
+        "An exercise submitted after its soft deadline still counts, but awards only 75% of its points."
+      await renderSidebar({ ...base, course: { ...base.course, softDeadlinePenalty: penalty } })
+      expect(screen.getByText(penalty)).toBeInTheDocument()
+    })
+
+    test("a course without soft deadlines has no footnote", async () => {
+      await renderSidebar(courseState())
+      expect(screen.queryByText(/soft deadline still counts/)).not.toBeInTheDocument()
+    })
+  })
+
   suite("notices", () => {
     test("show new exercises, focusing the first of them", async () => {
       await renderSidebar(courseState())

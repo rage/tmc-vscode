@@ -35,7 +35,7 @@ vsCodeTest("can add new course", async ({ page, webview }) => {
 
   await vsCodeTest.step("the sidebar shows the course, its part and exercises", async () => {
     await sidebar.expectCourse("Python Course")
-    await expect(sidebar.row("Part 1")).toBeVisible()
+    await expect(sidebar.partRow("Part 1")).toBeVisible()
     await sidebar.expandPart("Part 1")
     await sidebar.expectRowStatus("01_passing_exercise", "not started")
     await expect(sidebar.block()).toContainText("Continue with")

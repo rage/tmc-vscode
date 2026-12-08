@@ -219,6 +219,10 @@ export function isSoftDeadlineBinding({
   return !!softDeadline && deadline !== null && Date.parse(softDeadline) < Date.parse(deadline)
 }
 
+/** What missing a binding soft deadline costs, as one sentence for the student. */
+export const SOFT_DEADLINE_PENALTY =
+  "An exercise submitted after its soft deadline still counts, but awards only 75% of its points."
+
 /**
  * Why the backend would refuse a submission of an exercise, as far as its stored data tells:
  * its chapter is locked (`chapterNotUnlockedYet`, `chapterCompletedAndLocked`) or has not

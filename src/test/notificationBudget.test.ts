@@ -93,6 +93,8 @@ const BUDGET: Budget = {
   "src/init/commands.ts": { notification: 1 },
   "src/init/ensureLangsUpdated.ts": { progressNotification: 1, warningNotification: 1 },
   "src/panels/TmcPanel.ts": { offer: 1 },
+  // A row clicked while logged out asks to log in where the click can see it.
+  "src/panels/handlers/sidebar.ts": { notification: 1 },
   "src/panels/router.ts": { reportError: 1 },
   "src/storage/migration/exerciseData.ts": { progressNotification: 1, warningNotification: 1 },
   "src/testing/exerciseTestController.ts": { notification: 4, warningNotification: 1 },

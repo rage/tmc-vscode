@@ -16,6 +16,7 @@ import { downloadAndUnzipVSCode } from "@vscode/test-electron"
 
 import { CLIENT_CONFIG_DIR_NAME, MOCK_BACKEND_URL, tmcCredentials } from "../backend/mockSession"
 import { VSCODE_TEST_VERSION } from "../config"
+import { PANEL_WEBVIEW_SELECTOR } from "./pages/tmc"
 
 const rootPath = resolve(__dirname, "..")
 
@@ -82,9 +83,7 @@ export function extensionGlobalStorage(userDataDir: string): string {
 export function tmcWebview(page: Page): FrameLocator {
   // The inner frame's title tracks the tab title, so match the extension id in the outer URL.
   return page
-    .frameLocator(
-      'iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]:not([src*="purpose=webviewView"]):visible',
-    )
+    .frameLocator(`${PANEL_WEBVIEW_SELECTOR}:visible`)
     .last()
     .frameLocator("iframe#active-frame")
 }

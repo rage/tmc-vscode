@@ -13,13 +13,22 @@ function namedFor(text: string): RegExp {
   return new RegExp(`^${escaped(text)}(,|$)`)
 }
 
+/** A part row's name: the part's name, then its deadline and points, or ", locked". */
+function partNamed(text: string): RegExp {
+  return new RegExp(`^${escaped(text)}([ ,]|$)`)
+}
+
+/** The first-run screen's login button, "Log In with Your MOOC.fi Account". */
+export const FIRST_RUN_LOG_IN = /^Log In with Your MOOC\.fi Account$/
+
 /**
  * The TestMyCode sidebar, the webview view `tmc.sidebar`, driven by its accessible names
  * (webview-ui/src/panels/Sidebar.svelte). An exercise row's name is its exercise's name, a comma
  * and `accessibleStatus` (shared/sidebar.ts), which starts with one of "not started",
  * "in progress", "grading", "passed", "out of tries", "deadline passed", "in review",
  * "downloading", "download failed", "on the course page" or "removed from the course"; a part's
- * starts with the part's name, and a locked part's goes on with "locked".
+ * is its name, deadline and points, e.g. "Osa 4 due in 6 days 2 of 38 points", and a locked
+ * part's is its name and ", locked".
  */
 export class SidebarPage extends TmcPage {
   public async goto(): Promise<void> {
@@ -100,9 +109,14 @@ export class SidebarPage extends TmcPage {
     return this.tree().getByRole("treeitem", { name: namedFor(name) })
   }
 
+  /** The row of the part named `name`. */
+  public partRow(name: string): Locator {
+    return this.tree().getByRole("treeitem", { name: partNamed(name) })
+  }
+
   /** Expands the part named `name` unless it already is. */
   public async expandPart(name: string): Promise<void> {
-    const part = this.row(name)
+    const part = this.partRow(name)
     await expect(part).toHaveAttribute("aria-expanded", /true|false/)
     if ((await part.getAttribute("aria-expanded")) === "false") {
       await part.click()
@@ -146,7 +160,7 @@ export class SidebarPage extends TmcPage {
 
   /** The notice lines at the top of the list, most urgent first. */
   public notices(): Locator {
-    return this.frame().getByRole("status")
+    return this.frame().getByRole("list", { name: "Notices" }).getByRole("listitem")
   }
 
   /** The notice whose text matches `text`. */
@@ -164,16 +178,13 @@ export class SidebarPage extends TmcPage {
     await this.page.getByRole("button", { name: "Refresh Courses", exact: true }).click()
   }
 
-  /**
-   * Opens the add-course screen: from the course list once a course is added, else from the
-   * logged-in empty screen.
-   */
+  /** Opens the add-course screen from the "+" in the view's title bar, shown once activated. */
   public async openAddCourse(): Promise<AddCoursePage> {
-    const empty = this.frame().getByRole("button", { name: "Add Course", exact: true })
-    if (!(await empty.isVisible())) {
-      await this.openCourseList()
-    }
-    await this.frame().getByRole("button", { name: "Add Course", exact: true }).click()
+    const add = this.page
+      .getByRole("toolbar", { name: "TestMyCode actions" })
+      .getByRole("button", { name: "Add Course", exact: true })
+    await expect(add).toBeVisible({ timeout: 30_000 })
+    await add.click()
     // By heading: a panel revealed again keeps its place, behind webviews opened since.
     return new AddCoursePage(this.page, await this.panelHeaded("Add Course"))
   }
@@ -215,7 +226,7 @@ export class SidebarPage extends TmcPage {
 
   /** The first-run screen's Log In, shown while logged out with no course. */
   public firstRunLogIn(): Locator {
-    return this.frame().getByRole("button", { name: "Log In", exact: true })
+    return this.frame().getByRole("button", { name: FIRST_RUN_LOG_IN })
   }
 
   /** Opens the shown course's menu without choosing an item. */
@@ -258,6 +269,7 @@ export type MoreMenuItem =
 
 /** The course menu's items, by accessible name; `course.actions` in shared/sidebar.ts. */
 export type CourseMenuItem =
+  | "Open Course Material"
   | "Download All Exercises"
   | "Close Completed Exercises"
   | "Find Course Online"

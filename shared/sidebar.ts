@@ -303,6 +303,11 @@ export const SidebarStateSchema = z.discriminatedUnion("screen", [
       segments: z.array(SidebarMeterSegmentSchema),
       /** The course material on the web, for Open Course Material. */
       materialUrl: z.string().nullable(),
+      /**
+       * What missing a soft deadline costs, as a footnote under the list; absent or null when no
+       * exercise has a binding soft deadline, whose due text then reads "soft deadline …".
+       */
+      softDeadlinePenalty: z.string().nullable().optional(),
       /** This window is the course's workspace. */
       isWorkspaceOpen: z.boolean(),
       /** Course-level actions to offer in a menu, beyond what notices and rows offer. */

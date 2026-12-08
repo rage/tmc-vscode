@@ -25,6 +25,7 @@ import {
   LOGIN_CHECK_RETRYING_MESSAGE,
   NOT_LOGGED_IN_MESSAGE,
   PENDING_REVIEW_LABELS,
+  SOFT_DEADLINE_PENALTY,
   pendingReviewSentence,
   submitRefusalLabel,
   submitRefusalSentence,
@@ -130,6 +131,9 @@ export function buildSidebarState(
       availablePoints: home.val.availablePoints,
       segments: segmentsOf(parts),
       materialUrl: home.val.materialUrl,
+      softDeadlinePenalty: home.val.hasSoftDeadlines
+        ? `${SOFT_DEADLINE_PENALTY} A hard deadline cannot be exceeded.`
+        : null,
       isWorkspaceOpen: home.val.isWorkspaceOpen,
       actions: [
         ...(home.val.accessLoss === null ? (["downloadAllExercises"] as const) : []),
@@ -235,11 +239,12 @@ function standingOf(exercise: ExerciseView, now: Date): Standing {
   if (exercise.isOutOfTries || exercise.submitRefusal === "outOfTries") {
     return plain("closed", "Out of tries", `Out of tries, ${points}`)
   }
-  const deadline = shownDeadline(exercise)
+  // A missed soft deadline still takes submissions, for fewer points, until the hard one.
+  const { hardDeadline } = exercise
   if (
     exercise.submitRefusal === "deadlinePassed" ||
     exercise.status === "expired" ||
-    (deadline !== null && deadline <= now)
+    (hardDeadline !== null && hardDeadline <= now)
   ) {
     return plain("closed", "Deadline passed", `Deadline passed, ${points}`)
   }
@@ -266,7 +271,7 @@ function standingOf(exercise: ExerciseView, now: Date): Standing {
       ? plain(
           "inProgress",
           `${passed} of ${total} tests`,
-          `${passed} of ${countOf(total, "test")} ${total === 1 ? "passes" : "pass"} on your computer`,
+          `${passed} of ${total} tests pass on your computer`,
         )
       : plain("inProgress", "Tests failed", latest.headline)
   }
@@ -295,7 +300,7 @@ function exerciseBlock(
     exerciseId: exercise.id,
     name: exercise.name,
     partName: exercise.partName,
-    due: dueOf(shownDeadline(exercise), exercise.passed || isClosed, now),
+    due: exerciseDue(exercise, exercise.passed || isClosed, now),
     status: standing.status,
     statusLine: standing.sentence,
     rightButton: !canEarn ? "nextExercise" : isLoggedIn ? "submit" : "logInToSubmit",
@@ -332,7 +337,7 @@ function continueBlock(
             id: home.nextExercise.id,
             name: home.nextExercise.name,
             partName: part.isUngrouped ? null : partLabel(part.name),
-            due: dueOf(shownDeadline(next), false, now),
+            due: exerciseDue(next, false, now),
           }
         : null,
     isWorkspaceOpen: home.isWorkspaceOpen,
@@ -346,19 +351,25 @@ function continueBlock(
  *
  * @param isSettled Passed or closed, so an upcoming deadline no longer matters.
  */
-function dueOf(deadline: Date | null, isSettled: boolean, now: Date): SidebarDue | null {
+function dueOf(
+  deadline: Date | null,
+  isSettled: boolean,
+  now: Date,
+  isSoft = false,
+): SidebarDue | null {
   if (!deadline) {
     return null
   }
   const at = deadline.toISOString()
+  const kind = isSoft ? "soft deadline" : "deadline"
   if (deadline <= now) {
-    return isSettled ? null : { text: "deadline passed", tone: "passed", at }
+    return isSettled ? null : { text: `${kind} passed`, tone: "passed", at }
   }
   if (isSettled) {
     return null
   }
   return {
-    text: `due ${formatDeadlineBriefly(deadline, now, PROSE_LOCALE)}`,
+    text: `${isSoft ? "soft deadline" : "due"} ${formatDeadlineBriefly(deadline, now, PROSE_LOCALE)}`,
     tone: deadline.getTime() - now.getTime() < DAY_MS ? "warning" : "normal",
     at,
   }
@@ -385,8 +396,7 @@ function sidebarParts(
   let isFirstLock = true
   return parts.map((part) => {
     const isLocked = isLockedPart(part)
-    const reason =
-      isLocked && isFirstLock ? (partLock(part, PROSE_LOCALE)?.locked?.reason ?? null) : null
+    const reason = isLocked && isFirstLock ? lockReasonOf(part) : null
     isFirstLock &&= !isLocked
     const hasCurrent = part.exercises.some((ex) => ExerciseIdentifier.key(ex.id) === currentKey)
     return {
@@ -415,10 +425,36 @@ function sidebarParts(
   })
 }
 
+/** Points to at most two decimals, as the course page prints them. */
+function pointsOf(points: number): string {
+  return String(Math.round(points * 100) / 100)
+}
+
+/** Why a locked part has not opened, in one line, e.g. "Opens at 9.75 points in Osa 4. You have 2." */
+function lockReasonOf(part: PartView): string | null {
+  const lock = part.lock
+  if (lock?.reason === "requires_points") {
+    return (
+      `Opens at ${pointsOf(lock.points_required)} points in ${lock.chapter.name}. ` +
+      `You have ${pointsOf(lock.points_given)}.`
+    )
+  }
+  return partLock(part, PROSE_LOCALE)?.locked?.reason ?? null
+}
+
+/** The deadline an exercise is judged by, worded as soft when the soft one binds. */
+function exerciseDue(exercise: ExerciseView, isSettled: boolean, now: Date): SidebarDue | null {
+  return dueOf(shownDeadline(exercise), isSettled, now, !exercise.isHard)
+}
+
 /** The part's next deadline, or "deadline passed" when one passed with work left undone. */
 function partDue(part: PartView, now: Date): SidebarDue | null {
-  if (part.nextDeadline) {
-    return dueOf(part.nextDeadline, false, now)
+  const { nextDeadline } = part
+  if (nextDeadline) {
+    const isSoft = part.exercises.some(
+      (ex) => !ex.isHard && shownDeadline(ex)?.getTime() === nextDeadline.getTime(),
+    )
+    return dueOf(nextDeadline, false, now, isSoft)
   }
   const missed = part.exercises
     .filter((ex) => !ex.passed)
@@ -549,7 +585,7 @@ function noticesOf(
   if (home.isRestricted) {
     notices.push({
       kind: "restricted",
-      text: "Trust this course workspace to run tests and submit.",
+      text: "This course workspace is in Restricted Mode. Trust it to run tests and submit.",
     })
   }
   const problem = courseProblemOf(course)
@@ -594,7 +630,7 @@ function noticesOf(
   for (const failed of home.failedUpdates) {
     notices.push({
       kind: "updateFailed",
-      text: `Could not update ${failed.name}. ${failed.reason}`,
+      text: `Couldn't update ${failed.name}. ${failed.reason}`,
       exerciseId: failed.id,
     })
   }
@@ -602,12 +638,14 @@ function noticesOf(
     notices.push({ kind: "recentlyUpdated", text: `Updated ${home.recentlyUpdated.join(", ")}.` })
   }
   if (home.aiPolicyChange) {
-    notices.push({ kind: "courseRuleChanged", text: home.aiPolicyChange })
+    notices.push({ kind: "courseRuleChanged", text: `AI policy changed. ${home.aiPolicyChange}` })
   }
-  if (home.hasReachedLastExercise && home.nextExercise) {
+  if (home.hasReachedLastExercise) {
     notices.push({
       kind: "lastExerciseReached",
-      text: `That was the last exercise. ${home.nextExercise.name} is still left to do.`,
+      text: home.nextExercise
+        ? `That was the last exercise. ${home.nextExercise.name} is still left to do.`
+        : "Nothing left to do in this course for now.",
     })
   }
   for (const extension of home.missingLanguageExtensions) {

@@ -382,6 +382,40 @@ export const SCENARIOS: Scenario[] = [
       ],
     }),
   ),
+  sidebarScenario(
+    "failure",
+    courseState({
+      notices: [
+        {
+          kind: "failure",
+          serial: 1,
+          text: "Failed to download the exercises. The server did not answer in time.",
+          tone: "error",
+          detailsId: "failure-1",
+        },
+        {
+          kind: "failure",
+          serial: 2,
+          text: "Another download of this course is already running.",
+          tone: "warning",
+          detailsId: null,
+        },
+      ],
+    }),
+  ),
+  sidebarScenario(
+    "soft-deadline",
+    {
+      ...courseState({ notices: [] }),
+      course: {
+        ...courseState().course,
+        softDeadlinePenalty:
+          "An exercise submitted after its soft deadline still counts, but awards only 75% of its " +
+          "points. A hard deadline cannot be exceeded.",
+      },
+    },
+    { listScrollTop: 100_000 },
+  ),
   {
     id: "exercise-submission/processing",
     panel: submissionPanel,

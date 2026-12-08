@@ -29,25 +29,29 @@ async function addCourseThenPublishExercise(sidebar: SidebarPage): Promise<void>
   await postToMock("set-exercise-removed", { ...exercise, removed: false })
 }
 
-vsCodeTest(
-  "a course's new exercises are offered by a sidebar notice, and Download downloads them",
-  async ({ page, webview }) => {
-    const sidebar = new SidebarPage(page, webview)
+vsCodeTest.describe(() => {
+  vsCodeTest.use({ userSettings: { "testMyCode.newExercises": "ask" } })
 
-    await addCourseThenPublishExercise(sidebar)
-    await sidebar.refresh()
+  vsCodeTest(
+    "a course's new exercises are offered by a sidebar notice, and Download downloads them",
+    async ({ page, webview }) => {
+      const sidebar = new SidebarPage(page, webview)
 
-    await expect(sidebar.notice(NEW_EXERCISE_NOTICE)).toBeVisible({ timeout: 30_000 })
-    await expect(
-      sidebar.notice(NEW_EXERCISE_NOTICE).getByRole("button", { name: "Show", exact: true }),
-    ).toBeVisible()
-    await sidebar.runNoticeAction(NEW_EXERCISE_NOTICE, "Download")
+      await addCourseThenPublishExercise(sidebar)
+      await sidebar.refresh()
 
-    await expect(sidebar.notice(NEW_EXERCISE_NOTICE)).toBeHidden({ timeout: 30_000 })
-    await sidebar.expandPart("Exercises")
-    await expect(sidebar.row(pendingManualExercise.slide.exercise_name)).toBeVisible()
-  },
-)
+      await expect(sidebar.notice(NEW_EXERCISE_NOTICE)).toBeVisible({ timeout: 30_000 })
+      await expect(
+        sidebar.notice(NEW_EXERCISE_NOTICE).getByRole("button", { name: "Show", exact: true }),
+      ).toBeVisible()
+      await sidebar.runNoticeAction(NEW_EXERCISE_NOTICE, "Download")
+
+      await expect(sidebar.notice(NEW_EXERCISE_NOTICE)).toBeHidden({ timeout: 30_000 })
+      await sidebar.expandPart("Exercises")
+      await expect(sidebar.row(pendingManualExercise.slide.exercise_name)).toBeVisible()
+    },
+  )
+})
 
 vsCodeTest.describe(() => {
   vsCodeTest.use({ userSettings: { "testMyCode.newExercises": "download" } })
