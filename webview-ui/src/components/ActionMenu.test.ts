@@ -92,4 +92,22 @@ suite("ActionMenu component", () => {
     await fireEvent.pointerDown(document.body)
     expect(screen.queryByRole("menu")).not.toBeInTheDocument()
   })
+
+  test("sets a separated item apart and skips the separator with the arrow keys", async () => {
+    render(ActionMenu, {
+      props: {
+        actions: [
+          { label: "Exercise Page", onselect: () => {} },
+          { label: "Reset Exercise…", isSeparated: true, onselect: () => {} },
+        ],
+      },
+    })
+    await fireEvent.click(screen.getByRole("button", { name: "More Actions" }))
+    await tick()
+    expect(screen.getByRole("separator")).toBeInTheDocument()
+    await fireEvent.keyDown(screen.getByRole("menuitem", { name: "Exercise Page" }), {
+      key: "ArrowDown",
+    })
+    expect(screen.getByRole("menuitem", { name: "Reset Exercise…" })).toHaveFocus()
+  })
 })

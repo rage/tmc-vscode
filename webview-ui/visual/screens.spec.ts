@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import type { BrowserContext } from "@playwright/test"
+import type { BrowserContext, Page } from "@playwright/test"
 import { expect, test } from "@playwright/test"
 
 // `pnpm run test:visual` builds this with `vite build --config dev/vite.config.ts` first.
@@ -54,9 +54,38 @@ const NARROW_SCENARIO_IDS = [
   "add-course/courses",
 ]
 
+/** The sidebar's webview in a 1000px-high window; the other panels fill an editor group. */
+const SIDEBAR_VIEWPORT = { width: 340, height: 900 }
+const SIDEBAR_VIEWPORTS: Record<string, { width: number; height: number }> = {
+  "sidebar/short-window": { width: 340, height: 650 },
+}
+const SIDEBAR_NARROW_WIDTH = 280
+const SIDEBAR_NARROW_SCENARIO_IDS = ["sidebar/course-workspace"]
+
+/** What a scenario's screenshot shows after it loads: a menu or popover opened. */
+const INTERACTIONS: Record<string, (page: Page) => Promise<void>> = {
+  "sidebar/more-menu": async (page) => {
+    await page.getByRole("button", { name: "More Exercise Actions" }).click()
+  },
+  "sidebar/course-picker": async (page) => {
+    await page.getByRole("button", { name: /^Course: / }).click()
+    await expect(page.getByRole("dialog", { name: "Courses" })).toBeVisible()
+  },
+}
+
+function viewportOf(scenarioId: string): { width: number; height: number } | undefined {
+  return scenarioId.startsWith("sidebar/")
+    ? (SIDEBAR_VIEWPORTS[scenarioId] ?? SIDEBAR_VIEWPORT)
+    : undefined
+}
+
 for (const scenarioId of SCENARIO_IDS) {
   for (const [themeKey, themeId] of Object.entries(THEMES)) {
     test(`${scenarioId} in ${themeId}`, async ({ context, page }) => {
+      const viewport = viewportOf(scenarioId)
+      if (viewport) {
+        await page.setViewportSize(viewport)
+      }
       await page.clock.setFixedTime(new Date("2026-10-01T09:00:00Z"))
       await serveHarness(context)
       const query = new URLSearchParams({ scenario: scenarioId, theme: themeId, reduceMotion: "1" })
@@ -64,6 +93,7 @@ for (const scenarioId of SCENARIO_IDS) {
       await page.addStyleTag({ content: PINNED_FONTS })
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
+      await INTERACTIONS[scenarioId]?.(page)
       await expect(page).toHaveScreenshot(`${scenarioId.replace("/", "--")}-${themeKey}.png`, {
         fullPage: true,
         animations: "disabled",
@@ -95,5 +125,24 @@ for (const scenarioId of NARROW_SCENARIO_IDS) {
         )
       })
     }
+  }
+}
+
+for (const scenarioId of SIDEBAR_NARROW_SCENARIO_IDS) {
+  for (const [themeKey, themeId] of Object.entries(THEMES)) {
+    test(`${scenarioId} at ${SIDEBAR_NARROW_WIDTH}px in ${themeId}`, async ({ context, page }) => {
+      await page.setViewportSize({ ...SIDEBAR_VIEWPORT, width: SIDEBAR_NARROW_WIDTH })
+      await page.clock.setFixedTime(new Date("2026-10-01T09:00:00Z"))
+      await serveHarness(context)
+      const query = new URLSearchParams({ scenario: scenarioId, theme: themeId, reduceMotion: "1" })
+      await page.goto(`${ORIGIN}/frame.html?${query}`)
+      await page.addStyleTag({ content: PINNED_FONTS })
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page).toHaveScreenshot(
+        `${scenarioId.replace("/", "--")}-${SIDEBAR_NARROW_WIDTH}px-${themeKey}.png`,
+        { fullPage: true, animations: "disabled", caret: "hide" },
+      )
+    })
   }
 }

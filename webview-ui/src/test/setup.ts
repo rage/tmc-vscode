@@ -63,6 +63,10 @@ const animateStub = (): Animation => {
 if (typeof Element !== "undefined" && typeof Element.prototype.animate !== "function") {
   Element.prototype.animate = animateStub
 }
+// jsdom lays nothing out, so it has no scrolling to do.
+if (typeof Element !== "undefined" && typeof Element.prototype.scrollIntoView !== "function") {
+  Element.prototype.scrollIntoView = () => {}
+}
 
 // jsdom's ElementInternals omits the form-associated methods, which `@vscode-elements`
 // form controls call on every update. The resulting TypeError escapes as a global

@@ -14,6 +14,8 @@ import type {
   Panel,
   RequestType,
   PendingReview,
+  SidebarPanel,
+  SidebarState,
   SubmissionHistoryEntry,
   SubmitRefusal,
   TmcOrganizations,
@@ -48,6 +50,17 @@ import {
   submissionFinished as baseSubmissionFinished,
   submissionViewMessage,
 } from "../src/test/fixtures"
+import {
+  courseState,
+  deadlinePassedState,
+  gradingState,
+  LOGGED_OUT_STATE,
+  NEW_EXERCISES_NOTICE,
+  NO_COURSE_STATE,
+  outOfTriesState,
+  outsideWorkspaceState,
+  passedState,
+} from "../src/test/sidebarFixtures"
 
 /** One screen in one state, reproduced by answering the panel the way the extension host would. */
 export interface Scenario {
@@ -655,7 +668,48 @@ const awaitingReviewCourse: CourseHomeView = courseHomeView({
   })),
 })
 
+const sidebarPanel: SidebarPanel = { id: 90, type: "Sidebar" }
+
+function sidebarScenario(
+  id: string,
+  state: SidebarState,
+  savedUi?: Record<string, unknown>,
+): Scenario {
+  return {
+    id: `sidebar/${id}`,
+    panel: sidebarPanel,
+    pushes: [{ type: "sidebarState", target: sidebarPanel, state }],
+    ...(savedUi ? { savedState: { screen: "Sidebar", ui: savedUi } } : {}),
+  }
+}
+
 export const SCENARIOS: Scenario[] = [
+  sidebarScenario("starting", { screen: "starting" }),
+  sidebarScenario("degraded", { screen: "degraded" }),
+  sidebarScenario("first-run", LOGGED_OUT_STATE),
+  sidebarScenario("no-course", NO_COURSE_STATE),
+  sidebarScenario("course-workspace", courseState()),
+  sidebarScenario("more-menu", courseState()),
+  sidebarScenario("course-picker", courseState()),
+  sidebarScenario("grading", gradingState()),
+  sidebarScenario("passed", passedState()),
+  sidebarScenario("out-of-tries", outOfTriesState()),
+  sidebarScenario("deadline-passed", deadlinePassedState()),
+  sidebarScenario("outside-workspace", outsideWorkspaceState()),
+  sidebarScenario("short-window", courseState({ notices: [] }), { listScrollTop: 400 }),
+  sidebarScenario(
+    "notices",
+    courseState({
+      account: null,
+      notices: [
+        { kind: "loggedOut", text: "Log in to submit and to see your points." },
+        { kind: "restricted", text: "Trust this workspace to run the tests." },
+        { ...NEW_EXERCISES_NOTICE, canDownload: true },
+        { kind: "updates", text: "2 exercises have updates" },
+        { kind: "lastExerciseReached", text: "You reached the last exercise of the course." },
+      ],
+    }),
+  ),
   {
     id: "course-details/tmc",
     panel: courseDetailsPanel(3, makeTmcKind({ courseId: 42 })),
