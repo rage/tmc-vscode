@@ -10,6 +10,7 @@ import type { BackendKind } from "./enum"
 import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
 import { SubmissionKind, TestCase, TmcStyleValidationResult } from "./langsSchema"
 import { FinishedActionSchema, RunningActionSchema } from "./runningActions"
+import { SubmissionSizeReportSchema } from "./submissionSize"
 
 export const CourseDetailsPanelSchema = z.object({
   id: z.number(),
@@ -47,6 +48,19 @@ export const ExerciseSubmissionPanelSchema = z.object({
 
 export type ExerciseSubmissionPanel = z.infer<typeof ExerciseSubmissionPanelSchema>
 
+/** What an exercise's submission is made of; the host measures it on request. */
+export const SubmissionSizePanelSchema = z.object({
+  id: z.number(),
+  type: z.literal("SubmissionSize"),
+  exerciseId: ExerciseIdentifierSchema,
+  /** The exercise's display name: a mooc exercise's title, a tmc exercise's slug. */
+  exerciseName: z.string(),
+  /** A submit was stopped for being over the limit, which opened the panel. */
+  isSubmitBlocked: z.boolean(),
+})
+
+export type SubmissionSizePanel = z.infer<typeof SubmissionSizePanelSchema>
+
 const InitializationFailureSchema = z.object({
   /** The service that failed, named for the student. */
   service: z.string(),
@@ -60,8 +74,8 @@ const InitializationFailureSchema = z.object({
 
 /**
  * A command a webview may ask the host to run. The webview cannot pass arguments: the host
- * supplies them, `testMyCode.logLevel` for openSettings and this extension's id for
- * openIssueReporter.
+ * supplies them, `testMyCode.logLevel` for openSettings, this extension's id for
+ * openIssueReporter, and the exercise the screen shows for the exercise commands.
  */
 export const RunnableCommandSchema = z.enum([
   "tmc.changeTmcDataPath",
@@ -71,6 +85,8 @@ export const RunnableCommandSchema = z.enum([
   "tmc.openTroubleshooting",
   "tmc.showAiUseProblem",
   "tmc.showMoocLogin",
+  "tmc.showSubmissionSize",
+  "tmc.submitExercise",
   "tmc.trustCourseWorkspace",
   "tmc.viewInitializationErrorHelp",
   "tmcTreeView.refreshCourses",
@@ -158,6 +174,7 @@ export const PanelSchema = z.discriminatedUnion("type", [
   ErrorHelpPanelSchema,
   LoginPanelSchema,
   AddCoursePanelSchema,
+  SubmissionSizePanelSchema,
 ])
 
 export type Panel = z.infer<typeof PanelSchema>
@@ -531,6 +548,7 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
       "ErrorHelp",
       "Login",
       "AddCourse",
+      "SubmissionSize",
     ),
     requestId: z.number(),
     outcome: z.discriminatedUnion("ok", [
@@ -692,6 +710,20 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     sourcePanel: targetPanelSchema("AddCourse"),
     action: z.enum(["logIn", "findCourse"]),
   }),
+  // Measures the exercise the named panel shows.
+  z.object({
+    type: z.literal("requestSubmissionSize"),
+    requestId: z.number(),
+    sourcePanel: targetPanelSchema("SubmissionSize"),
+  }),
+  // Deletes a file or folder of the exercise the named panel shows, after the host's
+  // confirmation; `path` must be one of its submitted entries.
+  z.object({
+    type: z.literal("deleteSubmittedPath"),
+    requestId: z.number(),
+    sourcePanel: targetPanelSchema("SubmissionSize"),
+    path: z.string(),
+  }),
   z.object({
     type: z.literal("openLinkInBrowser"),
     // Most senders carry a backend-supplied string; the handler additionally restricts
@@ -750,6 +782,9 @@ export const ReplyValueSchemas = {
   requestTmcOrganizations: TmcOrganizationsSchema,
   requestTmcCourses: z.array(CatalogCourseSchema),
   addCourse: z.undefined(),
+  requestSubmissionSize: SubmissionSizeReportSchema,
+  // `cancelled` when the student said no in the confirmation.
+  deleteSubmittedPath: z.enum(["deleted", "cancelled"]),
 } satisfies Record<RequestType, z.ZodType>
 
 export type ReplyValue<K extends RequestType> = z.infer<(typeof ReplyValueSchemas)[K]>

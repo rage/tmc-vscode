@@ -15,12 +15,16 @@ import type {
   RequestType,
   PendingReview,
   SubmissionHistoryEntry,
+  SubmissionSizeEntry,
+  SubmissionSizePanel,
+  SubmissionSizeReport,
   SubmitRefusal,
   TmcOrganizations,
   WebviewState,
   WebviewToExtension,
 } from "../../shared/lib"
 import {
+  ExerciseIdentifier,
   makeMoocKind,
   makeTmcKind,
   PENDING_REVIEW_ICONS,
@@ -654,6 +658,101 @@ const awaitingReviewCourse: CourseHomeView = courseHomeView({
     ),
   })),
 })
+
+function sizeFile(path: string, bytes: number): SubmissionSizeEntry {
+  return {
+    name: path.slice(path.lastIndexOf("/") + 1),
+    path,
+    isFolder: false,
+    bytes,
+    fileCount: 1,
+    children: [],
+  }
+}
+
+function sizeFolder(path: string, children: SubmissionSizeEntry[]): SubmissionSizeEntry {
+  return {
+    name: path.slice(path.lastIndexOf("/") + 1),
+    path,
+    isFolder: true,
+    bytes: children.reduce((sum, child) => sum + child.bytes, 0),
+    fileCount: children.reduce((sum, child) => sum + child.fileCount, 0),
+    children: children.toSorted((a, b) => b.bytes - a.bytes),
+  }
+}
+
+function sizeReport(root: SubmissionSizeEntry): SubmissionSizeReport {
+  const limitBytes = 1_000_000
+  return {
+    totalBytes: root.bytes,
+    limitBytes,
+    isOverLimit: root.bytes > limitBytes,
+    isLimitFromCourse: false,
+    root,
+  }
+}
+
+const OVER_LIMIT_SIZE = sizeReport({
+  ...sizeFolder("", [
+    sizeFolder("src", [
+      sizeFolder("src/data", [
+        sizeFile("src/data/measurements.csv", 1_600_000),
+        sizeFile("src/data/sample.csv", 420_000),
+      ]),
+      sizeFile("src/analysis.ipynb", 310_000),
+      sizeFile("src/main.py", 3400),
+      sizeFile("src/helpers.py", 1900),
+    ]),
+    sizeFile("notes.py", 64_700),
+  ]),
+  name: "part01-03_exercise",
+})
+
+const UNDER_LIMIT_SIZE = sizeReport({
+  ...sizeFolder("", [
+    sizeFolder("src", [
+      sizeFile("src/analysis.ipynb", 210_000),
+      sizeFile("src/main.py", 3400),
+      sizeFile("src/helpers.py", 1900),
+    ]),
+  ]),
+  name: "part01-03_exercise",
+})
+
+const SIZE_EXERCISE_ID = makeTmcKind({ tmcExerciseId: 103 })
+
+function submissionSizePanel(id: number, isSubmitBlocked: boolean): SubmissionSizePanel {
+  return {
+    id,
+    type: "SubmissionSize",
+    exerciseId: SIZE_EXERCISE_ID,
+    exerciseName: "part01-03_exercise",
+    isSubmitBlocked,
+  }
+}
+
+/** Answers the size screen's measurement with `report`; a delete is cancelled. */
+function answerSubmissionSize(
+  panelId: number,
+  report: SubmissionSizeReport,
+): NonNullable<Scenario["reply"]> {
+  return (message) => {
+    if (message.type !== "requestSubmissionSize" && message.type !== "deleteSubmittedPath") {
+      return []
+    }
+    return [
+      {
+        type: "reply",
+        target: { id: panelId, type: "SubmissionSize" },
+        requestId: message.requestId,
+        outcome: {
+          ok: true,
+          value: message.type === "requestSubmissionSize" ? report : "cancelled",
+        },
+      },
+    ]
+  }
+}
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -1428,6 +1527,25 @@ export const SCENARIOS: Scenario[] = [
       },
     },
     reply: answerLogTail(53),
+  },
+  {
+    id: "submission-size/over-limit",
+    panel: submissionSizePanel(70, true),
+    reply: answerSubmissionSize(70, OVER_LIMIT_SIZE),
+  },
+  {
+    id: "submission-size/under-limit",
+    panel: submissionSizePanel(71, false),
+    reply: answerSubmissionSize(71, UNDER_LIMIT_SIZE),
+  },
+  {
+    id: "submission-size/zoomed-in",
+    panel: submissionSizePanel(72, true),
+    reply: answerSubmissionSize(72, OVER_LIMIT_SIZE),
+    savedState: {
+      screen: `SubmissionSize:${ExerciseIdentifier.key(SIZE_EXERCISE_ID)}`,
+      ui: { zoomPath: "src/data", selectedPath: "src/data/measurements.csv" },
+    },
   },
 ]
 

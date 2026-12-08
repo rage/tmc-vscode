@@ -1,5 +1,5 @@
 import type { Panel, RestorableRoute } from "../../../shared/lib"
-import { CourseIdentifier } from "../../../shared/lib"
+import { CourseIdentifier, ExerciseIdentifier } from "../../../shared/lib"
 import { snapshot } from "./snapshot.svelte"
 import { vscode } from "./vscode"
 
@@ -37,6 +37,8 @@ function screenOf(panel: Panel): string {
     // Each login has its own code.
     case "Login":
       return `Login:${panel.id}`
+    case "SubmissionSize":
+      return `SubmissionSize:${ExerciseIdentifier.key(panel.exerciseId)}`
   }
 }
 
@@ -54,6 +56,7 @@ function restorableRouteOf(panel: Panel): RestorableRoute | undefined {
     // The login the screen showed is gone after a reload.
     case "ExerciseSubmission":
     case "Login":
+    case "SubmissionSize":
       return undefined
   }
 }

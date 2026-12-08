@@ -70,6 +70,7 @@ import { fingerprintStudentFiles } from "./keptCopies"
 import { pendingGradings } from "./pendingGradings"
 import { refreshCourseFor } from "./refreshCourse"
 import { storedExerciseInEditor, storedExerciseOf } from "./storedExercise"
+import { measureSubmission, showSubmissionSize } from "./submissionSize"
 import type { ReadyActionContext } from "./types"
 
 /** What a backend answered a submission with, reduced to what the shared flow acts on. */
@@ -538,7 +539,8 @@ async function storedExerciseWithAccess(
  * `AiUseRefusedError`, and Restricted Mode is a `WorkspaceUntrustedError`. A tmc exercise the
  * stored data says the backend would refuse is the error {@link refusalError} names, and one
  * hidden until its chapter opens a `ChapterNotOpenError`; courses.mooc.fi's own refusal shows in
- * the panel.
+ * the panel. Files over the submission size limit are not sent: the size screen opens instead,
+ * and the result is `Ok`.
  *
  * @param options.checked What {@link checkCanSubmit} found just before, which skips checking
  * again, AI settings included; only when no question has waited on the student since, which
@@ -585,6 +587,15 @@ async function submitChecked(
   const saved = await saveExerciseDocuments(exercise)
   if (saved.err) {
     return saved
+  }
+  const size = await measureSubmission(actionContext, exercise)
+  if (size.err) {
+    // The CLI checks the size again as it packs the submission.
+    Logger.warn("Failed to measure the submission before sending it", size.val)
+  } else if (size.val.isOverLimit) {
+    Logger.info(`Not submitting ${exercise.exerciseSlug}: over the submission size limit`)
+    showSubmissionSize(actionContext, exercise, true)
+    return Ok({ warnings: [] })
   }
   const fingerprint = await fingerprintStudentFiles(actionContext, exercise)
   const submission: Submission = {

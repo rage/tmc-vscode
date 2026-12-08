@@ -1,6 +1,6 @@
 import type { Kind } from "../shared/langsSchema"
 import type { Remedy } from "../shared/lib"
-import { asSentence, BaseError, countOf, LOGGED_OUT_MESSAGE } from "../shared/lib"
+import { asSentence, BaseError, countOf, LOGGED_OUT_MESSAGE, sizeOfLimit } from "../shared/lib"
 import { fileProblemOf } from "./utilities/fileProblem"
 
 export class AuthorizationError extends BaseError {
@@ -315,6 +315,18 @@ export class ArchiveTooLargeError extends BaseError {
   public override readonly name = "Archive Too Large Error"
 }
 
+/** Runs `tmc.showSubmissionSize`, which shows what an exercise's submission is made of. */
+export const SHOW_SUBMISSION_SIZE_COMMAND = "tmc.showSubmissionSize"
+
+/** The files an exercise would submit are over its submission size limit. */
+export class SubmissionTooLargeError extends BaseError {
+  public override readonly name = "Submission Too Large Error"
+  /** The limit it broke, in bytes, when the CLI said. */
+  public limitBytes?: number | undefined
+  /** The raw size of the submitted files in bytes, when the CLI said. */
+  public actualBytes?: number | undefined
+}
+
 /** The exercise cannot be worked on in the editor, only on the course page. */
 export class UnsupportedExerciseError extends BaseError {
   public override readonly name = "Unsupported Exercise Error"
@@ -550,6 +562,18 @@ const LANGS_KIND_SENTENCES: Partial<Record<Kind, (error: BaseError) => string>> 
   "archive-too-large": () =>
     "The exercise is larger than allowed. Remove large files, such as data sets or " +
     "build output, from the exercise folder and try again.",
+  "submission-too-large": (error) => {
+    const { limitBytes, actualBytes } = error instanceof SubmissionTooLargeError ? error : {}
+    const sizes =
+      limitBytes === undefined || actualBytes === undefined
+        ? ""
+        : ` (${sizeOfLimit(actualBytes, limitBytes)})`
+    return (
+      `This exercise is too large to send${sizes}. The limit counts only the files that are ` +
+      "sent, such as your code. Show Submission Size lists them, so you can remove the ones you " +
+      "do not need."
+    )
+  },
   "unsupported-exercise": () =>
     "This exercise cannot be done in VS Code. Do it on the course page.",
   "file-in-use": (error) =>
@@ -651,6 +675,12 @@ export function presentationFor(error: Error): ErrorPresentation {
     return {
       message: reported,
       actions: [UPDATE_EXTENSION_ACTION],
+    }
+  }
+  if (error instanceof SubmissionTooLargeError) {
+    return {
+      message: reported,
+      actions: [{ label: "Show Submission Size", command: SHOW_SUBMISSION_SIZE_COMMAND }],
     }
   }
   if (error instanceof ProjectsDirUnreachableError) {

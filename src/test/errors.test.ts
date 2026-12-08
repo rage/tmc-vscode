@@ -320,6 +320,26 @@ suite("presentationFor", function () {
     expect(presentationFor(limited).message).toContain("used Get Help on this exercise too often")
   })
 
+  test("a submission over the size limit compares it with the limit in megabytes", function () {
+    const over = langsError(
+      { kind: "submission-too-large", limitBytes: 1_000_000, actualBytes: 1_000_001 },
+      "Archive size limit exceeded",
+      "",
+      "tmc",
+    )
+    const unsized = langsError({ kind: "submission-too-large" }, "Archive size limit", "", "tmc")
+
+    expect(presentationFor(over).message).toBe(
+      "This exercise is too large to send (1.1 MB of 1 MB). The limit counts only the files " +
+        "that are sent, such as your code. Show Submission Size lists them, so you can remove " +
+        "the ones you do not need.",
+    )
+    expect(presentationFor(unsized).message).toMatch(/^This exercise is too large to send\. /)
+    expect(presentationFor(unsized).actions).toEqual([
+      { label: "Show Submission Size", command: "tmc.showSubmissionSize" },
+    ])
+  })
+
   test("a refused tmc.mooc.fi token ends only the old tmc.mooc.fi login", function () {
     const error = langsError({ kind: "invalid-token" }, "401", "", "tmc")
 

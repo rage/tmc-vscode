@@ -11,6 +11,7 @@ import { EXTENSION_ID, TROUBLESHOOTING_URL } from "../config/constants"
 import {
   ENROLL_ON_COURSE_COMMAND,
   SHOW_AI_USE_PROBLEM_COMMAND,
+  SHOW_SUBMISSION_SIZE_COMMAND,
   TROUBLESHOOTING_COMMAND,
   TRUST_COURSE_WORKSPACE_COMMAND,
 } from "../errors"
@@ -306,6 +307,10 @@ export function registerCommands(
     instant("panel"),
     async (target: ExerciseTarget | undefined) =>
       commands.showExerciseResults(readyContext, resourceOf(target)),
+  )
+
+  register(SHOW_SUBMISSION_SIZE_COMMAND, instant("panel"), (target: ExerciseTarget | undefined) =>
+    commands.showSubmissionSize(readyContext, resourceOf(target)),
   )
 
   register("tmc.showWelcome", instant("walkthrough"), () =>

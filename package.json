@@ -263,6 +263,11 @@
         "icon": "$(output)"
       },
       {
+        "command": "tmc.showSubmissionSize",
+        "title": "Show Submission Size",
+        "category": "TestMyCode"
+      },
+      {
         "command": "tmc.showAiUseProblem",
         "title": "Show What Keeps AI Assistance On",
         "category": "TestMyCode"
@@ -485,6 +490,10 @@
         {
           "command": "tmc.showExerciseResults",
           "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise && test-my-code:LoggedIn && !test-my-code:ActiveExerciseRemoved"
+        },
+        {
+          "command": "tmc.showSubmissionSize",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise"
         },
         {
           "command": "tmc.resetExercise",

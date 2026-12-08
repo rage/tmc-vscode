@@ -34,6 +34,7 @@ import {
   RateLimitedError,
   RuntimeError,
   ServerError,
+  SubmissionTooLargeError,
   TmcLoginNotAcceptedError,
   TmcLoginUnconfirmedError,
   ToolchainMissingError,
@@ -78,6 +79,7 @@ const ERROR_CLASS_OF_KIND: Record<Kind, LangsErrorClass> = {
   "device-login-expired": DeviceLoginExpiredError,
   "local-config-corrupt": LocalConfigCorruptError,
   "archive-too-large": ArchiveTooLargeError,
+  "submission-too-large": SubmissionTooLargeError,
   "unsupported-exercise": UnsupportedExerciseError,
   "file-in-use": FileAccessError,
   "permission-denied": FileAccessError,
@@ -101,6 +103,10 @@ export interface LangsFailure {
   httpStatus?: number | undefined
   /** How long the server asked to wait before trying again. */
   retryAfterSeconds?: number | undefined
+  /** The submission size limit a too large submission broke, in bytes. */
+  limitBytes?: number | undefined
+  /** The raw size of a too large submission's files, in bytes. */
+  actualBytes?: number | undefined
 }
 
 /**
@@ -116,7 +122,7 @@ export function langsError(
   details: string,
   backend: BackendKind | undefined,
 ): BaseError {
-  const { kind, path, httpStatus, retryAfterSeconds } = failure
+  const { kind, path, httpStatus, retryAfterSeconds, limitBytes, actualBytes } = failure
   const ErrorClass =
     kind === "invalid-token" && backend === "tmc"
       ? LegacyTmcLoginEndedError
@@ -129,5 +135,6 @@ export function langsError(
     path === undefined ? {} : { path },
     httpStatus === undefined ? {} : { httpStatus },
     retryAfterSeconds === undefined ? {} : { retryAfterSeconds },
+    error instanceof SubmissionTooLargeError ? { limitBytes, actualBytes } : {},
   )
 }

@@ -3,7 +3,13 @@ import { onTestFinished, vi } from "vitest"
 import type * as vscode from "vscode"
 
 import type { ExerciseStanding } from "../../../shared/langsSchema"
-import type { CourseIdentifier, ExerciseSubmissionPanel, SubmissionView } from "../../../shared/lib"
+import type {
+  CourseIdentifier,
+  ExerciseSubmissionPanel,
+  SubmissionSizePanel,
+  SubmissionSizeReport,
+  SubmissionView,
+} from "../../../shared/lib"
 import {
   ActionKeys,
   ExerciseIdentifier,
@@ -45,6 +51,7 @@ import {
 import type { MoocLocalCourseData, TmcLocalCourseData } from "../../storage/data"
 import type { RunningAction } from "../../ui/actionRegistry"
 import { actionRegistry } from "../../ui/actionRegistry"
+import { submissionSizeScreens } from "../../ui/submissionSizeScreens"
 import type { SubmissionViewUpdate } from "../../ui/submissionViews"
 import { submissionViews } from "../../ui/submissionViews"
 import { saveExerciseDocuments } from "../../window/exerciseDocuments"
@@ -132,8 +139,26 @@ const tmcExercise: WorkspaceExercise = {
   courseSlug: TMC_COURSE_SLUG,
 }
 
+function submissionSize(totalBytes: number): SubmissionSizeReport {
+  return {
+    totalBytes,
+    limitBytes: 1_000_000,
+    isOverLimit: totalBytes > 1_000_000,
+    isLimitFromCourse: false,
+    root: {
+      name: "exercise",
+      path: "",
+      isFolder: true,
+      bytes: totalBytes,
+      fileCount: 1,
+      children: [],
+    },
+  }
+}
+
 // `langsMethods` holds only the backend's own submit call, so a submission routed
-// through the other backend's method fails instead of quietly passing.
+// through the other backend's method fails instead of quietly passing. The size check is
+// under the limit unless `langsMethods` says otherwise.
 function contextFor(
   course: LocalCourseData,
   langsMethods: Record<string, unknown>,
@@ -153,7 +178,10 @@ function contextFor(
   })
   const actionContext = createMockActionContext({
     startup: {
-      langs: langsMethods as unknown as ReadyStartup["langs"],
+      langs: {
+        getSubmissionSize: vi.fn(async () => Ok(submissionSize(1000))),
+        ...langsMethods,
+      } as unknown as ReadyStartup["langs"],
       userData: {
         // Any id but another exercise of the course is the submitted one.
         getExercise: (id: ExerciseIdentifier) => {
@@ -395,6 +423,68 @@ suite("submitExercise action, tmc", () => {
     expect(result.err).toBe(true)
     expect((result.val as Error).message).toContain("is not a tmc.mooc.fi exercise")
     expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+/** The size screens opened from now until the test ends. */
+function sizeScreensOpened(): SubmissionSizePanel[] {
+  const opened: SubmissionSizePanel[] = []
+  const subscription = submissionSizeScreens.onDidOpen((panel) => opened.push(panel))
+  onTestFinished(() => subscription.dispose())
+  return opened
+}
+
+suite("the submission size check before a submit", () => {
+  test.each([
+    ["mooc", () => moocContextWith(grading({ score_given: 3 })), moocExercise],
+    ["tmc", () => tmcContextWith({ status: "ok", all_tests_passed: true }), tmcExercise],
+  ] as const)(
+    "a %s exercise over the limit is not sent, and its size screen opens",
+    async (_backend, contextWith, exercise) => {
+      const { actionContext, submit } = contextWith()
+      vi.mocked(actionContext.startup.langs.getSubmissionSize).mockResolvedValueOnce(
+        Ok(submissionSize(2_400_000)),
+      )
+      const panelsBefore = openedPanels.length
+      const sizeScreens = sizeScreensOpened()
+
+      const result = await submitExercise(actionContext, exercise)
+
+      expect(result.ok).toBe(true)
+      expect(submit).not.toHaveBeenCalled()
+      expect(openedPanels).toHaveLength(panelsBefore)
+      expect(sizeScreens).toEqual([
+        expect.objectContaining({ exerciseId: exercise.id, isSubmitBlocked: true }),
+      ])
+    },
+  )
+
+  test("measures the files as saved", async () => {
+    const { actionContext, submit } = moocContextWith(grading({ score_given: 3 }))
+    vi.mocked(saveExerciseDocuments).mockImplementationOnce(async () => {
+      expect(actionContext.startup.langs.getSubmissionSize).not.toHaveBeenCalled()
+      return Ok.EMPTY
+    })
+
+    await submitExercise(actionContext, moocExercise)
+
+    expect(actionContext.startup.langs.getSubmissionSize).toHaveBeenCalledExactlyOnceWith(
+      "/path/to/exercise",
+    )
+    expect(submit).toHaveBeenCalledOnce()
+  })
+
+  test("a size that cannot be measured leaves the check to the submit itself", async () => {
+    const { actionContext, submit } = moocContextWith(grading({ score_given: 3 }))
+    vi.mocked(actionContext.startup.langs.getSubmissionSize).mockResolvedValueOnce(
+      Err(new Error("spawn failed")),
+    )
+    const sizeScreens = sizeScreensOpened()
+
+    await submitExercise(actionContext, moocExercise)
+
+    expect(submit).toHaveBeenCalledOnce()
+    expect(sizeScreens).toEqual([])
   })
 })
 

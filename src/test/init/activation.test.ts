@@ -181,6 +181,7 @@ vi.mock("../../panels/TmcPanel", () => ({
     },
     showSubmissionViews: () => ({ dispose: () => {} }),
     showLoginScreens: () => ({ dispose: () => {} }),
+    showSubmissionSizeScreens: () => ({ dispose: () => {} }),
     isAnyScreenVisible: () => false,
     reloadAddCourse: () => {
       recorded.addCourseReloads += 1

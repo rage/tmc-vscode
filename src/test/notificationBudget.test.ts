@@ -67,6 +67,7 @@ const BUDGET: Budget = {
   "src/commands/runForExercise.ts": { errorNotification: 1, runAction: 1, withOperation: 1 },
   "src/commands/showExerciseResults.ts": { errorNotification: 2 },
   "src/commands/showModelSolution.ts": { errorNotification: 1, notification: 1 },
+  "src/commands/showSubmissionSize.ts": { errorNotification: 1 },
   "src/commands/switchWorkspace.ts": { reportError: 1 },
   // Up to date answers a palette run in a notification; the run had no screen.
   "src/commands/updateExercises.ts": {

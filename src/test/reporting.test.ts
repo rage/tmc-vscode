@@ -158,6 +158,14 @@ async function harness(
     getEnrolledMoocCourses: async () =>
       Ok([{ id: "instance-1", name: "Mooc Course", organization_name: "mooc" }]),
     getStudentFilePaths: async () => Ok([]),
+    getSubmissionSize: async () =>
+      Ok({
+        totalBytes: 0,
+        limitBytes: 1_000_000,
+        isOverLimit: false,
+        isLimitFromCourse: false,
+        root: { name: "exercise", path: "", isFolder: true, bytes: 0, fileCount: 0, children: [] },
+      }),
     unsetSetting: async () => Ok.EMPTY,
   })
   const workspaceManager = fakeService<WorkspaceManager>(services.workspaceManager ?? {}, {

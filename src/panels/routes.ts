@@ -27,6 +27,8 @@ export function panelTitle(route: Panel, actionContext: ActionContext): string {
       return "Log In"
     case "AddCourse":
       return "Add Course"
+    case "SubmissionSize":
+      return `Submission Size: ${route.exerciseName}`
     default:
       return assertUnreachable(route)
   }

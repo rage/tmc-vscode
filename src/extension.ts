@@ -632,6 +632,7 @@ async function activateInner(
   context.subscriptions.push(
     TmcPanel.showSubmissionViews(context, actionContext),
     TmcPanel.showLoginScreens(context, actionContext),
+    TmcPanel.showSubmissionSizeScreens(context, actionContext),
   )
   if (readyContext) {
     init.registerSettingsCallbacks(readyContext)

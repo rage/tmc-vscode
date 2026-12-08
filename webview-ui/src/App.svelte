@@ -11,6 +11,7 @@
   import ErrorHelp from "./panels/ErrorHelp.svelte"
   import ExerciseSubmission from "./panels/ExerciseSubmission.svelte"
   import Login from "./panels/Login.svelte"
+  import SubmissionSize from "./panels/SubmissionSize.svelte"
   import { onSetPanel } from "./utilities/script"
   import { enterScreen } from "./utilities/uiState.svelte"
   import { vscode } from "./utilities/vscode"
@@ -122,6 +123,8 @@
             <Login {panel} />
           {:else if panel.type === "AddCourse"}
             <AddCourse {panel} />
+          {:else if panel.type === "SubmissionSize"}
+            <SubmissionSize {panel} />
           {:else}
             {assertUnreachable(panel)}
           {/if}

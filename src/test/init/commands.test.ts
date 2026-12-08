@@ -64,6 +64,7 @@ const expectedCommands = [
   "tmc.showAiUseProblem",
   "tmc.showExerciseActions",
   "tmc.showExerciseResults",
+  "tmc.showSubmissionSize",
   "tmc.showWelcome",
   "tmc.showMoocLogin",
   "tmc.showModelSolution",

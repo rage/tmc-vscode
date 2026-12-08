@@ -766,6 +766,15 @@
             "output-data": {
               "type": "object",
               "properties": {
+                "actual_bytes": {
+                  "description": "The raw size of the files a `submission-too-large` error rejected, in bytes.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0
+                },
                 "http_status": {
                   "description": "The HTTP status a server answered with, when the error is one.",
                   "type": [
@@ -778,6 +787,15 @@
                 },
                 "kind": {
                   "$ref": "#/$defs/Kind"
+                },
+                "limit_bytes": {
+                  "description": "The limit a `submission-too-large` error broke, in bytes.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0
                 },
                 "path": {
                   "description": "The file or folder a file-system error concerns.",
@@ -1279,6 +1297,22 @@
             "output-data-kind": {
               "type": "string",
               "const": "compressed-project-hash"
+            }
+          },
+          "required": [
+            "output-data-kind",
+            "output-data"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "output-data": {
+              "$ref": "#/$defs/SubmissionSize"
+            },
+            "output-data-kind": {
+              "type": "string",
+              "const": "submission-size"
             }
           },
           "required": [
@@ -2811,6 +2845,11 @@
           "description": "An archive is over a size or entry limit.",
           "type": "string",
           "const": "archive-too-large"
+        },
+        {
+          "description": "The files to submit are over the exercise's submission size limit; the error carries\n`limit_bytes` and `actual_bytes`.",
+          "type": "string",
+          "const": "submission-too-large"
         },
         {
           "description": "The exercise cannot be worked on in the editor: it has no editor task, several, or one of\nanother exercise service.",
@@ -4570,6 +4609,112 @@
         }
       ]
     },
+    "SubmissionSize": {
+      "description": "What submitting an exercise would send, measured the way the submission size limit is.",
+      "type": "object",
+      "properties": {
+        "file_count": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_bytes": {
+          "description": "The limit on `total_bytes`, in decimal megabytes times 1,000,000.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_source": {
+          "$ref": "#/$defs/SubmissionSizeLimitSource"
+        },
+        "over_limit": {
+          "type": "boolean"
+        },
+        "root": {
+          "$ref": "#/$defs/SubmissionSizeNode"
+        },
+        "total_bytes": {
+          "description": "Raw size of the submitted files, which is what the limit applies to.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "limit_bytes",
+        "limit_source",
+        "total_bytes",
+        "file_count",
+        "over_limit",
+        "root"
+      ]
+    },
+    "SubmissionSizeLimitSource": {
+      "description": "Where a submission size limit comes from.",
+      "oneOf": [
+        {
+          "description": "The built-in limit.",
+          "type": "string",
+          "const": "default"
+        },
+        {
+          "description": "`submission_size_limit_mb` in the exercise's `.tmcproject.yml`.",
+          "type": "string",
+          "const": "tmcproject-yml"
+        }
+      ]
+    },
+    "SubmissionSizeNode": {
+      "description": "A file or directory of the submitted files, with the total size of everything under it.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "description": "A directory's is the sum over the submitted files under it.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "children": {
+          "description": "Largest first, ties by name. Empty for files.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubmissionSizeNode"
+          }
+        },
+        "file_count": {
+          "description": "Submitted files under this node; 1 for a file.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "kind": {
+          "$ref": "#/$defs/SubmissionSizeNodeKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "description": "Relative to the exercise root with `/` separators; empty for the root.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path",
+        "kind",
+        "bytes",
+        "file_count",
+        "children"
+      ]
+    },
+    "SubmissionSizeNodeKind": {
+      "description": "Whether a [`SubmissionSizeNode`] is a file or a directory.",
+      "type": "string",
+      "enum": [
+        "file",
+        "dir"
+      ]
+    },
     "SubmissionStatus": {
       "type": "string",
       "enum": [
@@ -4991,7 +5136,7 @@
           ]
         },
         "submission_size_limit_mb": {
-          "description": "Overrides the default archive size limit (500 Mb).",
+          "description": "Overrides the default submission size limit (1 MB, counted on raw student-file bytes).",
           "type": [
             "integer",
             "null"

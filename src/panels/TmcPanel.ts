@@ -41,6 +41,7 @@ import { modelSolutionUrl } from "../ui/modelSolution"
 import { recentPolicyChanges } from "../ui/recentPolicyChanges"
 import { recentUpdates } from "../ui/recentUpdates"
 import { shownCourseHome } from "../ui/shownCourseHome"
+import { submissionSizeScreens } from "../ui/submissionSizeScreens"
 import { submissionViews } from "../ui/submissionViews"
 import { cliFolder, Logger } from "../utilities"
 import { getNonce } from "./getNonce"
@@ -254,6 +255,16 @@ export class TmcPanel {
           main.dispose()
         }
       }),
+    )
+  }
+
+  /** Shows each submission size screen focused in the side panel. Call once, at activation. */
+  public static showSubmissionSizeScreens(
+    extensionContext: vscode.ExtensionContext,
+    actionContext: ActionContext,
+  ): Disposable {
+    return submissionSizeScreens.onDidOpen((panel) =>
+      TmcPanel.renderBeside(extensionContext, actionContext, panel, undefined),
     )
   }
 
