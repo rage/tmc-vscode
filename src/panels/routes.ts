@@ -3,7 +3,6 @@ import type * as vscode from "vscode"
 import type { ErrorHelpPanel, ExerciseSubmissionPanel, Panel } from "../../shared/lib"
 import { assertUnreachable, BaseError, LocalCourseData, unwrap } from "../../shared/lib"
 import type { ActionContext, StartupStep } from "../actions/types"
-import { isReady } from "../actions/types"
 import { errorDetails } from "../api/errorDetails"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import type { StoredExercise } from "../config/userdata"
@@ -11,14 +10,8 @@ import { CliVerificationError } from "../errors"
 import { cliFolder, redactPersonalInfo } from "../utilities"
 
 /** The editor tab label for `route`, so tabs can be told apart in Open Editors and Ctrl+Tab. */
-export function panelTitle(route: Panel, actionContext: ActionContext): string {
+export function panelTitle(route: Panel): string {
   switch (route.type) {
-    case "CourseDetails": {
-      const course = isReady(actionContext)
-        ? actionContext.startup.userData.getCourse(route.courseId)
-        : undefined
-      return course?.ok ? LocalCourseData.getCourseTitle(course.val) : "Course Home"
-    }
     case "ExerciseSubmission":
       return `Results: ${route.exerciseName}`
     case "ErrorHelp":

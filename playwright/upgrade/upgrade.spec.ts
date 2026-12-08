@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test"
 import type { FrameLocator, Page, TestInfo } from "@playwright/test"
 
 import { closeElectron, resetMockBackend, seedTmcCredentials, tmcWebview } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
+import { SidebarPage } from "../pages/sidebar"
 import type { Profile } from "./installedExtension"
 import {
   createProfile,
@@ -86,10 +86,10 @@ async function expectKeptBy4x(
   courses: string[],
   isExerciseChecked: boolean,
 ): Promise<void> {
-  const coursesView = new CoursesViewPage(page, webview)
-  await coursesView.goto()
+  const sidebar = new SidebarPage(page, webview)
+  await sidebar.goto()
   for (const course of courses) {
-    await expect(coursesView.row(course)).toBeVisible()
+    await sidebar.selectCourse(course)
   }
   // 3.5.5 logged in with a tmc.mooc.fi password, which 4.x keeps as a legacy login.
   await expect(
@@ -99,14 +99,11 @@ async function expectKeptBy4x(
   ).toBeVisible()
 
   if (isExerciseChecked) {
-    await coursesView.expand(coursesView.row(PYTHON_COURSE.title))
-    await coursesView.expand(coursesView.row("Part 1"))
-    await expect(coursesView.row(OPENED_EXERCISE.label)).toHaveAccessibleName(
-      /, (downloaded|in workspace),/,
-    )
-    await expect(coursesView.row(CLOSED_EXERCISE.label)).toHaveAccessibleName(/, closed,/)
+    await sidebar.expandPart("Part 1")
+    await expect(sidebar.row(OPENED_EXERCISE.label)).toBeVisible()
+    await expect(sidebar.row(CLOSED_EXERCISE.label)).toBeVisible()
 
-    await coursesView.row(OPENED_EXERCISE.label).click()
+    await sidebar.openExercise(OPENED_EXERCISE.label)
     await expect(page.getByRole("tab", { name: /passing_exercise\.py/ })).toBeVisible()
     await expect(page.locator(".monaco-editor .view-lines").first()).toContainText(
       STUDENT_EDIT.trim(),
@@ -232,10 +229,9 @@ async function runRollbackScenario(testInfo: TestInfo): Promise<void> {
 
     await test.step("4.x: add a course", async () => {
       await withVsCode(profile, "next", testInfo, async ({ page, webview }) => {
-        const coursesView = new CoursesViewPage(page, webview)
-        await coursesView.goto()
-        await coursesView.addNewCourse(PYTHON_COURSE.title)
-        await expect(coursesView.row(PYTHON_COURSE.title)).toBeVisible()
+        const sidebar = new SidebarPage(page, webview)
+        await sidebar.goto()
+        await sidebar.addNewCourse(PYTHON_COURSE.title)
       })
       expect(readGlobalState(profile)).toHaveProperty(
         ["user-data-v1", "courses", "0", "name"],

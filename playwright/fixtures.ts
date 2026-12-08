@@ -77,12 +77,14 @@ export function extensionGlobalStorage(userDataDir: string): string {
 
 /**
  * The extension's webview: the inner frame of the last of its panels VS Code has ready and shows;
- * a hidden main panel keeps its frame.
+ * a hidden main panel keeps its frame. The sidebar's frame is left out; `SidebarPage` has it.
  */
 export function tmcWebview(page: Page): FrameLocator {
   // The inner frame's title tracks the tab title, so match the extension id in the outer URL.
   return page
-    .frameLocator('iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]:visible')
+    .frameLocator(
+      'iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]:not([src*="purpose=webviewView"]):visible',
+    )
     .last()
     .frameLocator("iframe#active-frame")
 }

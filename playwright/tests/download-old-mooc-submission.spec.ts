@@ -2,8 +2,8 @@ import { expect } from "@playwright/test"
 
 import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -15,7 +15,7 @@ vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 vsCodeTest(
   "reports a mooc submission with no downloadable files without touching the exercise",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const explorerPage = new ExplorerPage(page)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
 
@@ -27,11 +27,10 @@ vsCodeTest(
     const exerciseId = "a1a1a1a1-0000-4000-8000-000000000001"
 
     await vsCodeTest.step("add the mooc course and open the exercise", async () => {
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(courseTitle)
-      await coursesView.expand(coursesView.row(courseTitle))
-      const row = coursesView.row(exerciseName)
-      await coursesView.openExerciseInWorkspace(row)
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(courseTitle)
+      await sidebar.expandPart(courseTitle)
+      await sidebar.openExercise(exerciseName)
     })
 
     await vsCodeTest.step("open the exercise file", async () => {
@@ -73,7 +72,7 @@ vsCodeTest(
         sidePanel.getByRole("main").getByText("That submission has no files to download."),
       ).toBeVisible()
       await expect(
-        coursesView.notificationToast("That submission has no files to download."),
+        sidebar.notificationToast("That submission has no files to download."),
       ).toBeHidden()
       // Nothing was restored, so the editor still holds the exercise stub.
       await expect(page.getByText(fileContents)).toBeVisible()

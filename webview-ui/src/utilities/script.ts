@@ -2,7 +2,6 @@ import { onDestroy } from "svelte"
 import { z } from "zod"
 
 import type {
-  CourseHomeView,
   SidebarState,
   ExtensionToWebview,
   Panel,
@@ -38,11 +37,7 @@ type MessageListener = (message: PanelMessage) => void
 
 const messageListeners = new Set<MessageListener>()
 
-type PanelListener = (
-  panel: Panel,
-  courseHomeView: CourseHomeView | undefined,
-  sidebarState: SidebarState | undefined,
-) => void
+type PanelListener = (panel: Panel, sidebarState: SidebarState | undefined) => void
 
 let panelListener: PanelListener | undefined
 
@@ -71,7 +66,7 @@ function dispatchMessage(event: MessageEvent): void {
     return
   }
   if (message.type === "setPanel") {
-    panelListener?.(message.panel, message.courseHomeView, message.sidebarState)
+    panelListener?.(message.panel, message.sidebarState)
     return
   }
   if (message.type === "runningActions") {
@@ -119,7 +114,7 @@ export function addMessageListener<T extends Panel>(
 }
 
 /**
- * Receives each panel the host sets, with a CourseDetails panel's view or the Sidebar's state,
+ * Receives each panel the host sets, with the Sidebar's state,
  * for the one component that renders it.
  *
  * Must be called during component initialization; replaces any earlier listener.

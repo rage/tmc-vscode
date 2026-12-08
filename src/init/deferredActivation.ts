@@ -10,7 +10,6 @@ import Storage from "../storage"
 import { v0, v1, v3 } from "../storage/data"
 import { actionRegistry } from "../ui/actionRegistry"
 import type { SidebarView } from "../ui/sidebar/sidebarView"
-import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
 import { isSamePath, Logger, versionChangeSince } from "../utilities"
 import { listWalkthroughUnlessUpdated, openWalkthroughWhenRegistered } from "../window/walkthrough"
 import { CREDENTIALS_FILE, cliConfigFolder } from "./cliConfigFolder"
@@ -79,8 +78,7 @@ export const LIGHT_CONTEXT_KEY = "test-my-code:Light"
 
 /**
  * Starts TestMyCode light: opens the walkthrough on a first install and leaves the rest to
- * `activateFully`, which runs once the sidebar or the Courses view is shown or one of
- * TestMyCode's commands runs.
+ * `activateFully`, which runs once the sidebar is shown or one of TestMyCode's commands runs.
  */
 export async function deferActivation(
   context: vscode.ExtensionContext,
@@ -123,19 +121,6 @@ export async function deferActivation(
       }),
     )
   }
-  // VS Code asks for the children only while the view is shown.
-  standIns.push(
-    vscode.window.createTreeView(COURSES_VIEW_ID, {
-      treeDataProvider: {
-        getChildren: (): never[] => {
-          // Not before VS Code has its answer: activating disposes this view.
-          setTimeout(() => void activateOnce())
-          return []
-        },
-        getTreeItem: (item: never): vscode.TreeItem => item,
-      },
-    }),
-  )
   sidebar.whenShown(() => void activateOnce())
   context.subscriptions.push({ dispose: () => vscode.Disposable.from(...standIns).dispose() })
   void vscode.commands.executeCommand("setContext", LIGHT_CONTEXT_KEY, true)

@@ -5,6 +5,7 @@ import { expect } from "@playwright/test"
 
 import { extensionGlobalStorage, vsCodeTest } from "../fixtures"
 import { MoocLoginPage } from "../pages/mooc-login"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 /** The folder activation downloads the CLI to, which a light start never touches. */
@@ -27,12 +28,12 @@ vsCodeTest(
   },
 )
 
-vsCodeTest("opening the Courses view starts TestMyCode", async ({ page, webview, userDataDir }) => {
-  const moocLoginPage = new MoocLoginPage(page, webview)
+vsCodeTest("opening the sidebar starts TestMyCode", async ({ page, webview, userDataDir }) => {
+  const sidebar = new SidebarPage(page, webview)
 
-  await moocLoginPage.openMenu()
+  await sidebar.goto()
 
-  await expect(moocLoginPage.coursesViewWelcomeButton("Log In")).toBeVisible()
+  await expect(sidebar.firstRunLogIn()).toBeVisible()
   expect(fs.existsSync(cliFolder(userDataDir))).toBe(true)
   await expect(
     page.locator('[id="workbench.parts.statusbar"]').getByRole("button", { name: /not logged in/ }),

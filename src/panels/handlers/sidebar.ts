@@ -10,6 +10,7 @@ import {
 import type { ReadyActionContext } from "../../actions/types"
 import { languageExtensionById } from "../../api/languageExtensions"
 import { reportFailureIn } from "../../api/withOperation"
+import { runCourseAction, runExerciseAction } from "../../ui/courseActions"
 import { isCourseWorkspaceOpen } from "../../ui/courseWorkspace"
 import { installWithFeedback } from "../../ui/languageExtensionOffer"
 import { lastExerciseReached } from "../../ui/lastExerciseReached"
@@ -17,7 +18,6 @@ import { shownCourseHome } from "../../ui/shownCourseHome"
 import { registeredSidebar } from "../../ui/sidebar/sidebarView"
 import { openWebLink, Logger } from "../../utilities"
 import type { HandlerMap } from "../router"
-import { runCourseAction, runExerciseAction } from "./courseDetails"
 
 /** The Sidebar's messages. */
 export const sidebarHandlers = {

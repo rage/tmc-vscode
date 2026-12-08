@@ -52,7 +52,7 @@ interface DownloadLeg {
 
 /**
  * Where a requested download shows its progress: in a cancellable notification, only on the
- * Courses view's progress bar, for one started from a screen that shows each exercise's
+ * sidebar's progress bar, for one started from a screen that shows each exercise's
  * progress itself, or only in the status bar, for one a setting started.
  */
 export type DownloadProgressPlace = "notification" | "coursesView" | "statusBar"
@@ -383,7 +383,7 @@ async function download(
 
 /**
  * The action a download is: with a cancellable notification when requested from a command, drawn
- * by the course home or the Courses view when started from there, and only the status bar
+ * by the sidebar when started from there, and only the status bar
  * spinner for one the student did not start.
  */
 function downloadSpec(

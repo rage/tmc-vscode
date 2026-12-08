@@ -15,7 +15,6 @@ import type { WorkspaceTrustGate } from "../../api/workspaceTrustGate"
 import type Resources from "../../config/resources"
 import type Settings from "../../config/settings"
 import type { UserData } from "../../config/userdata"
-import type CoursesTree from "../../ui/treeview/treeview"
 import { autoMock } from "../support/mock"
 import { createDialogMock } from "./dialog"
 import { createMockMemento } from "./vscode"
@@ -67,7 +66,6 @@ export function createMockActionContext(
     authState: createMockAuthState(options.loggedIn),
     dialog: dialogRunningProgressTasks(),
     settings: autoMock<Settings>(),
-    coursesTree: autoMock<CoursesTree>(),
     startup: {
       kind: "ready",
       accountHandover: new AccountHandover(createMockMemento()),

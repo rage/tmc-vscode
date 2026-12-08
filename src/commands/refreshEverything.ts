@@ -11,7 +11,7 @@ import type { ActionRun, ActionSpec } from "../ui/actionRegistry"
 import { runAction } from "../ui/actionRegistry"
 import { recentPolicyChanges } from "../ui/recentPolicyChanges"
 import { shownCourseHome } from "../ui/shownCourseHome"
-import { SIDEBAR_VIEW_ID } from "../ui/sidebar/sidebarView"
+import { SIDEBAR_VIEW_ID } from "../ui/sidebar/viewId"
 import { offerNewExercises } from "./offerNewExercises"
 import { showCourseHomeButton } from "./showCourseHome"
 import { updateExercises } from "./updateExercises"
@@ -80,7 +80,7 @@ export async function refreshEverything(
 }
 
 /**
- * {@link refreshEverything} for the Courses view's refresh button: loud, with each finished course
+ * {@link refreshEverything} for the sidebar's refresh button: loud, with each finished course
  * advancing the view's progress bar. A refresh the student did not ask for is waited for first;
  * clicks made meanwhile share this refresh.
  */

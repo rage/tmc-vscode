@@ -48,11 +48,7 @@ test.use({
 
 /** Widths of an editor group in a narrow window, where columns give way. */
 const NARROW_WIDTHS = [215, 330]
-const NARROW_SCENARIO_IDS = [
-  "course-details/mooc-in-workspace",
-  "course-details/mooc-submission-rules",
-  "add-course/courses",
-]
+const NARROW_SCENARIO_IDS = ["add-course/courses"]
 
 for (const scenarioId of SCENARIO_IDS) {
   for (const [themeKey, themeId] of Object.entries(THEMES)) {

@@ -2,7 +2,7 @@ import * as vscode from "vscode"
 
 import type { ActionScreen, RunningAction } from "./actionRegistry"
 import type { FailedUpdate } from "./failedUpdates"
-import { SIDEBAR_VIEW_ID } from "./sidebar/sidebarView"
+import { SIDEBAR_VIEW_ID } from "./sidebar/viewId"
 import { tooltipOf } from "./tooltip"
 
 /** What the background status bar item reads. */

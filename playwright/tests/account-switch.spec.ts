@@ -5,8 +5,8 @@ import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { MOCK_DEFAULT_USER_ID } from "../../backend/mooc/fixtures"
 import { vsCodeTest } from "../fixtures"
 import { AddCoursePage } from "../pages/add-course"
-import { CoursesViewPage } from "../pages/courses-view"
 import { MoocLoginPage } from "../pages/mooc-login"
+import { SidebarPage } from "../pages/sidebar"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 
@@ -31,27 +31,26 @@ vsCodeTest.describe(() => {
   vsCodeTest(
     "another student logging in can move the exercises aside until their owner is back",
     async ({ page, webview }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       const moocLoginPage = new MoocLoginPage(page, webview)
       const courseTitle = "MOOC Python Course"
       const exerciseName = "passing_exercise"
       const sourceTab = page.getByRole("tab", { name: /passing_exercise\.py/ })
 
       await vsCodeTest.step("the first student logs in and downloads an exercise", async () => {
-        await moocLoginPage.gotoFromCoursesView()
+        await moocLoginPage.gotoFromSidebar()
         await expect(moocLoginPage.statusBarMessage("Logged in.")).toBeVisible()
         await new AddCoursePage(page, webview).addMoocCourse(courseTitle)
-        await coursesView.goto()
-        await coursesView.expand(coursesView.row(courseTitle))
-        const row = coursesView.row(exerciseName)
-        await coursesView.runContextMenuCommand(row, "Open")
-        await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
+        await sidebar.goto()
+        await sidebar.expectCourse(courseTitle)
+        await sidebar.expandPart(courseTitle)
+        await sidebar.openExercise(exerciseName)
         await expect(sourceTab).toBeVisible()
       })
 
       await vsCodeTest.step("they log out and another student logs in", async () => {
-        await coursesView.runPaletteCommand("TestMyCode: Log Out")
-        await expect(coursesView.statusBarMessage("Logged out.")).toBeVisible()
+        await sidebar.runPaletteCommand("TestMyCode: Log Out")
+        await expect(sidebar.statusBarMessage("Logged out.")).toBeVisible()
         await setCurrentUser(OTHER_STUDENT_ID)
         await accountStatusBarItem(page, /not logged in/).click()
         await expect(moocLoginPage.statusBarMessage("Logged in.")).toBeVisible()
@@ -64,24 +63,28 @@ vsCodeTest.describe(() => {
         await expect(dialog).toBeVisible()
         await dialog.getByRole("button", { name: "Move Them Aside" }).click()
         await expect(
-          coursesView.notificationToast("Moved the other account's exercises to"),
+          sidebar.notificationToast("Moved the other account's exercises to"),
         ).toBeVisible()
         // Their course is set aside with the exercises.
-        await expect(coursesView.row(courseTitle)).toBeHidden()
+        await expect(sidebar.courseDropdown()).toBeHidden()
+        await expect(
+          sidebar.frame().getByRole("button", { name: "Add a Course", exact: true }),
+        ).toBeVisible()
         await expect(sourceTab).toBeHidden()
       })
 
       await vsCodeTest.step("the first student logging in again gets them back", async () => {
-        await coursesView.runPaletteCommand("TestMyCode: Log Out")
-        await expect(coursesView.statusBarMessage("Logged out.")).toBeVisible()
+        await sidebar.runPaletteCommand("TestMyCode: Log Out")
+        await expect(sidebar.statusBarMessage("Logged out.")).toBeVisible()
         await setCurrentUser(MOCK_DEFAULT_USER_ID)
         await accountStatusBarItem(page, /not logged in/).click()
         await expect(
-          coursesView.notificationToast("Brought back your exercises that another login moved"),
+          sidebar.notificationToast("Brought back your exercises that another login moved"),
         ).toBeVisible()
         await expect(moocLoginPage.modalDialog()).toBeHidden()
-        await coursesView.expand(coursesView.row(courseTitle))
-        await expect(coursesView.row(exerciseName)).not.toHaveAccessibleName(/, not downloaded,/)
+        await sidebar.expectCourse(courseTitle)
+        await sidebar.expandPart(courseTitle)
+        await expect(sidebar.row(exerciseName)).toBeVisible()
       })
     },
   )

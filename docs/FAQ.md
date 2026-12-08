@@ -28,18 +28,18 @@ Open the Command Palette (`CTRL + SHIFT + P`) and type `TestMyCode` to see all t
 
 ## How can I download the next part's exercises?
 
-On the left of Visual Studio Code, press the TestMyCode icon to open the Courses view and expand your course. Each part lists its exercises; use the download button on a part, or on an exercise, to download it. A part appears once it is unlocked.
+On the left of Visual Studio Code, press the TestMyCode icon to open the TestMyCode sidebar. Each part of your course lists its exercises; select an exercise to download and open it. A locked part says when it opens.
 
 ## How can I download unlocked/new exercises for my course?
 
 Visual Studio Code will occasionally prompt you to download new exercises.
-You can also download new exercises by pressing the TestMyCode icon on the left in Visual Studio Code and using the download button beside your course in the Courses view.  
+The TestMyCode sidebar also says when there are new exercises, at the top of the exercise list.  
 You can also run `TestMyCode: Download New Exercises...` from the Command Palette (`CTRL + SHIFT + P`).
 
 ## How do I download updates for exercises?
 
 Visual Studio Code will occasionally prompt you to download updates for exercises.
-You can also download updates by pressing the TestMyCode icon on the left in Visual Studio Code: if updates are available, your course in the Courses view has an `Update Exercises` button beside it.  
+The TestMyCode sidebar also says when updates are available, at the top of the exercise list, with an `Update` button.  
 You can also run `TestMyCode: Update Exercises` from the Command Palette (`CTRL + SHIFT + P`).
 
 ## How do I wipe all data related to the TMC Extension?
@@ -59,7 +59,7 @@ Submitting (also before a reset or restore), running tests and sharing via paste
 
 Running tests and submitting run your exercise code, which VS Code allows only in a trusted workspace. When a course workspace opens untrusted, TestMyCode asks you to trust it; choose **Trust Workspace & Continue** (**Yes, I trust the authors** in older VS Code versions). VS Code asks again for each exercise downloaded while the course workspace is open; answer **Yes**.
 
-If you chose not to trust it, the workspace is in Restricted Mode: you can still download and open exercises, but running tests, submitting and sharing via paste are held back. Run `TestMyCode: Trust Course Workspace` from the Command Palette (`CTRL + SHIFT + P`), or use the button in the Courses view, to be asked again.
+If you chose not to trust it, the workspace is in Restricted Mode: you can still download and open exercises, but running tests, submitting and sharing via paste are held back. Run `TestMyCode: Trust Course Workspace` from the Command Palette (`CTRL + SHIFT + P`), or use **Trust Workspace** in the TestMyCode sidebar, to be asked again.
 
 ## How does logging in with a code work?
 
@@ -71,7 +71,7 @@ Grading can take a while when many students submit at once. After a minute or so
 
 ## Tries and deadlines
 
-The Courses view and the course home show each exercise's points, deadline and tries left. A submission after the deadline, or with no tries left, is refused, and Get Help and Reset are not offered when no tries are left. Ask your teacher about extensions.
+The TestMyCode sidebar shows each exercise's points and deadline, and its results show the tries left. A submission after the deadline, or with no tries left, is refused, and Get Help and Reset are not offered when no tries are left. Ask your teacher about extensions.
 
 ## I lost access to a course
 

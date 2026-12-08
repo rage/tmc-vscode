@@ -56,7 +56,7 @@ That function is the single source of those names: "tmc.mooc.fi" and
 ### One login
 
 There is a single login: the courses.mooc.fi device flow (`tmc.showMoocLogin`,
-reached from the Command Palette, the Courses view's logged-out welcome content and the
+reached from the Command Palette, the sidebar's logged-out screen and the
 session-expired prompt). The TMC username/password login is gone; `tmc-server`
 accepts courses.mooc.fi access tokens by introspecting them, so the CLI
 authenticates the tmc backend with the same credential. A tmc token already in
@@ -159,11 +159,12 @@ the gate; run the vendoring script, which rewrites both.
 
 Most of the UI is VS Code's own, and webviews are left for what native UI cannot show:
 
-- **Courses view** (`src/ui/treeview/`): a tree of course → part → exercise.
-  `courseViewModel.ts` builds it from `UserData`, the exercises on disk, the downloads in
-  flight (`src/ui/exerciseOperations.ts`), and `src/ui/downloadFailures.ts` and
-  `src/ui/updateablesRegistry.ts`; it re-renders on `UserData.onDidChangeCourses` and each
-  registry's change. `treeCommands.ts` runs the row actions on the selection.
+- **Sidebar** (`src/ui/sidebar/`, view `tmc.sidebar`): one webview view showing the current
+  exercise, the course and its parts and exercises. `src/ui/courseViewModel.ts` groups a course
+  from `UserData`, the exercises on disk, the downloads in flight, and
+  `src/ui/downloadFailures.ts` and `src/ui/updateablesRegistry.ts`; `src/ui/courseHome.ts` adds
+  the course's notices. While it shows a course, news about that course goes into it instead of
+  a notification (`src/ui/shownCourseHome.ts`).
 - **Exercise operations** (`src/ui/exerciseOperations.ts`): every download, test run, submit,
   paste, reset and restore claims its exercises here, which refuses a conflicting one.
 - **Local test runs** go through the Testing API (`src/testing/`): results land in the
@@ -171,11 +172,8 @@ Most of the UI is VS Code's own, and webviews are left for what native UI cannot
 - **Status bar** (`src/ui/statusBar*.ts`): the account, which logs in or lists the account's
   actions, and the open exercise with its points, a spinner while it is tested or submitted,
   and a quick pick of its actions.
-  The webview panels are the course home (`CourseDetails`), the submission result, the login and
-  add-course screens (see [One login](#one-login)) and the initialization error help. The course home lists the course's exercises, news and actions; it is
-  built by `src/ui/courseHome.ts` from the same view model and registries as the Courses view, and
-  pushed again whenever that view re-renders, so the two always agree. While it is on screen, news
-  about its course goes into it instead of a notification (`src/ui/shownCourseHome.ts`).
+  The webview panels are the submission result, the login and add-course screens (see
+  [One login](#one-login)) and the initialization error help.
 
 ## Webview panels
 

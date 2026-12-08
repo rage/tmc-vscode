@@ -100,7 +100,7 @@ export type CourseHomePart = z.infer<typeof CourseHomePartSchema>
 
 /**
  * Everything the course home shows of one course, built on the host from the same view model
- * the Courses view draws, so the two never disagree.
+ * as the sidebar, so the two never disagree.
  */
 export const CourseHomeViewSchema = z.object({
   backend: BackendKindSchema,

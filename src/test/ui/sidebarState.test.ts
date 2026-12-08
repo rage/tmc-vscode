@@ -24,7 +24,6 @@ import type { UserData } from "../../config/userdata"
 import { failedLocallyView, testedLocallyView } from "../../panels/submissionView"
 import { buildSidebarState } from "../../ui/sidebar/sidebarState"
 import { submissionViews } from "../../ui/submissionViews"
-import type CoursesTree from "../../ui/treeview/treeview"
 import {
   MOOC_COURSE_ID,
   moocCourseExercise,
@@ -144,7 +143,6 @@ function contextFor(situation: Situation): ReadyActionContext {
         } as unknown as WorkspaceManager,
       },
     }),
-    coursesTree: { isBackendReachable: () => true } as unknown as CoursesTree,
     settings,
   }
 }

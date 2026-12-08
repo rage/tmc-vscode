@@ -295,18 +295,6 @@ test("History's refresh follows its toggle in keyboard order", async ({ context,
   await expect(page.getByRole("button", { name: "Refresh History" })).toBeFocused()
 })
 
-test("a course notice's action comes before its dismiss in keyboard order", async ({
-  context,
-  page,
-}) => {
-  await serveHarness(context)
-  await page.goto(`${ORIGIN}/frame.html?scenario=course-details%2Faction-failed`)
-  const notices = page.getByRole("list", { name: "Course notices" })
-  await notices.getByRole("button", { name: "Download", exact: true }).focus()
-  await page.keyboard.press("Tab")
-  await expect(notices.getByRole("button", { name: "Dismiss the new exercises" })).toBeFocused()
-})
-
 // 400% zoom on a 1280px-wide window is a 320px-wide viewport (WCAG 2.2 SC 1.4.10).
 for (const scenarioId of SCENARIO_IDS) {
   test(`${scenarioId} reflows at 320px without scrolling sideways`, async ({ browser }) => {
@@ -357,15 +345,10 @@ test("focus moves to Copy Link after the paste link arrives", async ({ context, 
   await expect(page.getByRole("button", { name: "Copy Link" })).toBeFocused()
 })
 
-test("dismissing failures moves focus to the next one, then to the heading", async ({
-  context,
-  page,
-}) => {
+test("dismissing the last failure moves focus to the heading", async ({ context, page }) => {
   await serveHarness(context)
-  await page.goto(`${ORIGIN}/frame.html?scenario=course-details%2Faction-failed`)
+  await page.goto(`${ORIGIN}/frame.html?scenario=exercise-submission%2Faction-failed`)
   await page.getByRole("button", { name: "Dismiss this error" }).focus()
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("button", { name: "Dismiss this warning" })).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
 })

@@ -11,15 +11,15 @@ import type {
 import type { ReadyActionContext } from "../../actions/types"
 import type WorkspaceManager from "../../api/workspaceManager"
 import type { UserData } from "../../config/userdata"
-import { runCourseAction, runExerciseAction } from "../../panels/handlers/courseDetails"
 import { sidebarHandlers } from "../../panels/handlers/sidebar"
 import type { PanelHost } from "../../panels/router"
+import { runCourseAction, runExerciseAction } from "../../ui/courseActions"
 import { registeredSidebar } from "../../ui/sidebar/sidebarView"
 import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
 import { idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 
-vi.mock("../../panels/handlers/courseDetails", () => ({
+vi.mock("../../ui/courseActions", () => ({
   runCourseAction: vi.fn(async () => {}),
   runExerciseAction: vi.fn(async () => {}),
 }))

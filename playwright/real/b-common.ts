@@ -4,9 +4,10 @@ import { join } from "node:path"
 import { expect } from "@playwright/test"
 import type { FrameLocator, Page } from "@playwright/test"
 
-import { CoursesViewPage } from "../pages/courses-view"
+import { AddCoursePage } from "../pages/add-course"
 import { ExplorerPage } from "../pages/explorer"
 import { QuickPickPage } from "../pages/quick-pick"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 import { B, completeDeviceLogin, dirs, shot, workspaceFile } from "./harness"
@@ -73,7 +74,7 @@ export async function serverExercise(exercise: string): Promise<unknown> {
 }
 
 export class Student {
-  coursesView: CoursesViewPage
+  sidebar: SidebarPage
   explorer: ExplorerPage
   quickPick: QuickPickPage
   tmc: TmcPage
@@ -81,10 +82,10 @@ export class Student {
 
   constructor(
     public page: Page,
-    webview: FrameLocator,
+    public webview: FrameLocator,
     public openedExternalUrls: () => Promise<string[]>,
   ) {
-    this.coursesView = new CoursesViewPage(page, webview)
+    this.sidebar = new SidebarPage(page, webview)
     this.explorer = new ExplorerPage(page)
     this.quickPick = new QuickPickPage(page)
     this.tmc = new TmcPage(page, webview)
@@ -92,33 +93,31 @@ export class Student {
   }
 
   async loginAndAdd(): Promise<void> {
-    const { page, coursesView, quickPick } = this
-    await coursesView.goto()
-    await coursesView.coursesViewWelcomeButton("Log In").click()
+    const { page, sidebar } = this
+    await sidebar.goto()
+    await sidebar.firstRunLogIn().click()
     await completeDeviceLogin(page, this.openedExternalUrls)
-    await quickPick.waitForTitle(/Add Course/)
-    await page.waitForTimeout(1500)
-    await quickPick.selectByLabel(COURSE)
-    await quickPick.expectClosed()
-    await expect(coursesView.row(COURSE)).toBeVisible()
-    await coursesView.expand(coursesView.row(COURSE))
+    const addCourse = new AddCoursePage(page, this.webview)
+    await addCourse.expectShown()
+    await addCourse.addMoocCourse(COURSE)
+    await sidebar.expectCourse(COURSE)
     await page.waitForTimeout(1500)
   }
 
   async openExercise(exercise: string): Promise<void> {
-    const { page, coursesView } = this
-    await coursesView.goto()
-    await revealRow(page, coursesView, exercise)
-    const row = coursesView.row(exercise)
-    await coursesView.runContextMenuCommand(row, "Open")
-    await expect(row).toHaveAccessibleName(/, open,/, { timeout: 120_000 })
+    const { page, sidebar } = this
+    await sidebar.goto()
+    await revealRow(page, sidebar, exercise)
+    await sidebar.openExercise(exercise)
     expect(fs.existsSync(srcFile(exercise)), srcFile(exercise)).toBe(true)
   }
 
   async openWorkspace(): Promise<void> {
-    const { page, coursesView } = this
-    await coursesView.goto()
-    await coursesView.runInlineAction(coursesView.row(COURSE), "Open Course Workspace")
+    const { page, sidebar } = this
+    await sidebar.goto()
+    if (!(await sidebar.blockButton("Open Course Workspace").isHidden())) {
+      await sidebar.openCourseWorkspace()
+    }
     await expect.poll(() => workspaceFile(), { timeout: 60_000 }).toBeTruthy()
     await page.waitForTimeout(4000)
   }
@@ -220,8 +219,8 @@ export class Student {
   }
 
   async tree(): Promise<void> {
-    await this.coursesView.goto()
+    await this.sidebar.goto()
     await this.page.waitForTimeout(1000)
-    await dumpTree(this.page)
+    await dumpTree(this.sidebar)
   }
 }

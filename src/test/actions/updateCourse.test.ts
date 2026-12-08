@@ -29,8 +29,8 @@ import {
 } from "../../errors"
 import Storage from "../../storage"
 import type { MoocLocalCourseData, TmcLocalCourseData } from "../../storage/data"
+import { backendReachability } from "../../ui/backendReachability"
 import { downloadFailures } from "../../ui/downloadFailures"
-import type CoursesTree from "../../ui/treeview/treeview"
 import { Logger } from "../../utilities"
 import { combineTmcApiExerciseData } from "../../utilities/apiData"
 import { tmcCourseData as storedTmcCourseData } from "../fixtures/courses"
@@ -418,6 +418,7 @@ suite("updateCourse action (mooc)", function () {
     vi.spyOn(Logger, "warn").mockImplementation(() => {})
     tmcMockValues.getMoocCourseData = Err(new InsufficientScopeError("forbidden"))
     const context = actionContext()
+    const setReachable = vi.spyOn(backendReachability, "set").mockClear()
 
     const result = await updateCourse(context, courseId)
 
@@ -426,7 +427,7 @@ suite("updateCourse action (mooc)", function () {
       reason: "forbidden",
       checkedAt: expect.any(Number),
     })
-    expect(vi.mocked(context.coursesTree.setBackendReachable)).toHaveBeenCalledWith("mooc", true)
+    expect(setReachable).toHaveBeenCalledWith("mooc", true)
   })
 
   test("marks a course the backend no longer has as not found, keeping its exercises", async function () {
@@ -475,6 +476,7 @@ suite("updateCourse action (mooc)", function () {
   test("takes a CLI killed while waiting on a slow server as the server unreachable", async function () {
     vi.spyOn(Logger, "warn").mockImplementation(() => {})
     const context = actionContext()
+    const setReachable = vi.spyOn(backendReachability, "set").mockClear()
     const before = userData.getMoocCourses()[0]
     tmcMockValues.getMoocCourseData = Err(
       new ConnectionTimeoutError(
@@ -486,12 +488,13 @@ suite("updateCourse action (mooc)", function () {
 
     expect(result.unwrap()).toEqual({ isUpdated: false, warnings: [] })
     expect(userData.getMoocCourses()[0]).toEqual(before)
-    expect(vi.mocked(context.coursesTree.setBackendReachable).mock.calls).toEqual([["mooc", false]])
+    expect(setReachable.mock.calls).toEqual([["mooc", false]])
   })
 
-  test("tells the Courses view whether the backend answered", async function () {
+  test("records whether the backend answered", async function () {
     vi.spyOn(Logger, "warn").mockImplementation(() => {})
     const context = actionContext()
+    const setReachable = vi.spyOn(backendReachability, "set").mockClear()
     tmcMockValues.getMoocCourseData = Err(new ConnectionError("down"))
     await updateCourse(context, courseId)
     tmcMockValues.getMoocCourseData = Ok({
@@ -501,7 +504,7 @@ suite("updateCourse action (mooc)", function () {
     })
     await updateCourse(context, courseId)
 
-    expect(vi.mocked(context.coursesTree.setBackendReachable).mock.calls).toEqual([
+    expect(setReachable.mock.calls).toEqual([
       ["mooc", false],
       ["mooc", true],
     ])
@@ -781,10 +784,7 @@ suite("updateCourse after addNewCourse", function () {
   const actionContext = (): ReadyActionContext => {
     const [workspaceManager] = createWorkspaceMangerMock()
     workspaceManager.createWorkspaceFile = vi.fn() as never
-    return {
-      ...createMockActionContext({ startup: { langs: langsMock, userData, workspaceManager } }),
-      coursesTree: { setBackendReachable: vi.fn() } as unknown as CoursesTree,
-    }
+    return createMockActionContext({ startup: { langs: langsMock, userData, workspaceManager } })
   }
 
   beforeEach(async function () {

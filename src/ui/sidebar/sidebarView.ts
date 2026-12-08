@@ -7,7 +7,12 @@ import type {
   SidebarPanel,
   SidebarState,
 } from "../../../shared/lib"
-import { CourseIdentifierSchema, ExerciseIdentifier } from "../../../shared/lib"
+import {
+  CourseIdentifierSchema,
+  ExerciseIdentifier,
+  LocalCourseData,
+  LocalCourseExercise,
+} from "../../../shared/lib"
 import type { ActionContext } from "../../actions/types"
 import { isReady } from "../../actions/types"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
@@ -17,24 +22,30 @@ import type { PanelHost, PanelMessage } from "../../panels/router"
 import { dispatch } from "../../panels/router"
 import { nextPanelId } from "../../panels/routes"
 import { TmcPanel, webviewContent, webviewOptions } from "../../panels/TmcPanel"
-import { cliFolder, Logger } from "../../utilities"
+import { cliFolder, Logger, parseDate } from "../../utilities"
 import { actionRegistry } from "../actionRegistry"
+import { backendReachability } from "../backendReachability"
+import { downloadFailures } from "../downloadFailures"
 import { failedUpdates } from "../failedUpdates"
 import { lastExerciseReached } from "../lastExerciseReached"
 import { recentPolicyChanges } from "../recentPolicyChanges"
 import { recentUpdates } from "../recentUpdates"
 import { shownCourseHome } from "../shownCourseHome"
 import { submissionViews } from "../submissionViews"
+import { updateablesRegistry } from "../updateablesRegistry"
 import type { SidebarSelection } from "./sidebarState"
 import { buildSidebarState } from "./sidebarState"
-
-/** The TestMyCode sidebar's view id, as package.json contributes it. */
-export const SIDEBAR_VIEW_ID = "tmc.sidebar"
+import { SIDEBAR_VIEW_ID } from "./viewId"
 
 /** How long a burst of changes, such as one per downloaded exercise, is gathered into one render. */
 const RENDER_DELAY_MS = 50
 
 const WEBVIEW_NAME = "sidebar"
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+/** How long after a deadline to render, so the render sees it as passed. */
+const DEADLINE_TICK_SLACK_MS = 500
 
 const PICKED_COURSE_KEY = "sidebarPickedCourse"
 
@@ -54,13 +65,18 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   private _lastExercise: WorkspaceExercise | undefined
   private _isWebviewReady = false
   private _pendingRender: ReturnType<typeof setTimeout> | undefined
+  private _deadlineTick: ReturnType<typeof setTimeout> | undefined
   private _finishedActions: FinishedAction[] = []
   private _onShown: (() => void) | undefined
   private readonly _viewDisposables: vscode.Disposable[] = []
+  private readonly _visibilityChanged = new vscode.EventEmitter<void>()
+  /** Fires when the view comes into sight or goes out of it. */
+  public readonly onDidChangeVisibility = this._visibilityChanged.event
   private readonly _disposables: vscode.Disposable[]
 
   private constructor(private readonly _extensionContext: vscode.ExtensionContext) {
     this._disposables = [
+      this._visibilityChanged,
       actionRegistry.onDidFinish((finished) => this._finishedActions.push(finished)),
       actionRegistry.onDidChange(() => this._postRunningActions()),
     ]
@@ -96,8 +112,11 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
       this._disposables.push(
         userData.onDidChangeCourses(refresh),
         workspaceManager.onDidChangeExercises(refresh),
-        // Downloads, folder operations, updates and deadline ticks, gathered by the Courses view.
-        actionContext.coursesTree.onDidRender(refresh),
+        downloadFailures.onDidChange(refresh),
+        // Downloads and folder operations in flight show on their rows.
+        actionRegistry.onDidChange(refresh),
+        updateablesRegistry.onDidChange(refresh),
+        backendReachability.onDidChange(refresh),
         recentUpdates.onDidChange(refresh),
         failedUpdates.onDidChange(refresh),
         recentPolicyChanges.onDidChange(refresh),
@@ -119,11 +138,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
             refresh()
           }
         }),
-        // The course the sidebar shows stands in for the course home its failures were meant for.
+        // The sidebar stands in for the course home these failures were meant for.
         shownCourseHome.onDidFail(({ headline, error }) => {
-          if (!TmcPanel.mainPanel) {
-            void actionContext.dialog.reportError(headline, error ?? new Error(headline))
-          }
+          void actionContext.dialog.reportError(headline, error ?? new Error(headline))
         }),
       )
     }
@@ -197,15 +214,18 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
           this._isWebviewReady = false
         }
         this._recordShown()
+        this._visibilityChanged.fire()
       }),
       view.onDidDispose(() => {
         if (this._view === view) {
           this._view = undefined
           this._isWebviewReady = false
           this._recordShown()
+          this._visibilityChanged.fire()
         }
       }),
     )
+    this._visibilityChanged.fire()
     const onShown = this._onShown
     this._onShown = undefined
     onShown?.()
@@ -218,6 +238,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
   public dispose(): void {
     clearTimeout(this._pendingRender)
+    clearTimeout(this._deadlineTick)
     vscode.Disposable.from(...this._viewDisposables, ...this._disposables).dispose()
   }
 
@@ -231,14 +252,46 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
   private _state(): SidebarState {
     try {
-      const state = buildSidebarState(this._actionContext, this._selection())
+      const now = new Date()
+      const state = buildSidebarState(this._actionContext, this._selection(), now)
       this._shownCourse = state.screen === "course" ? state.course.id : undefined
       this._recordShown()
+      this._scheduleDeadlineTick(now)
       return state
     } catch (error) {
       Logger.error("Could not build the sidebar's state", error)
       return { screen: "degraded" }
     }
+  }
+
+  /** Renders again when the soonest deadline passes, or a relative time shown goes stale. */
+  private _scheduleDeadlineTick(now: Date): void {
+    clearTimeout(this._deadlineTick)
+    this._deadlineTick = undefined
+    const actionContext = this._actionContext
+    if (!actionContext || !isReady(actionContext)) {
+      return
+    }
+    const untilSoonest = Math.min(
+      ...actionContext.startup.userData
+        .getCourses()
+        .flatMap((course) => LocalCourseData.getExercises(course))
+        .flatMap((exercise) => [
+          exercise.data.deadline,
+          LocalCourseExercise.getSoftDeadline(exercise),
+        ])
+        .map((deadline) => (deadline ? (parseDate(deadline)?.getTime() ?? 0) : 0) - now.getTime())
+        .filter((until) => until > 0),
+    )
+    if (!Number.isFinite(untilSoonest)) {
+      return
+    }
+    // Within the hour the hint counts minutes; further off, hours or days.
+    const staleAfter = untilSoonest < HOUR_MS ? MINUTE_MS : HOUR_MS
+    this._deadlineTick = setTimeout(
+      () => this.refresh(),
+      Math.min(untilSoonest + DEADLINE_TICK_SLACK_MS, staleAfter),
+    )
   }
 
   private _selection(): SidebarSelection {
@@ -260,11 +313,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     }
   }
 
-  /** Tells {@link shownCourseHome} which course is on screen here, unless a course home is. */
+  /** Tells {@link shownCourseHome} which course is on screen here. */
   private _recordShown(): void {
-    if (TmcPanel.mainPanel) {
-      return
-    }
     shownCourseHome.set(this.isVisible ? this._shownCourse : undefined)
   }
 

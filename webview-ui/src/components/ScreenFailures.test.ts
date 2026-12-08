@@ -1,22 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/svelte"
 import { vi } from "vitest"
 
-import type { CourseDetailsPanel, ScreenFailure } from "../../../shared/lib"
+import type { ExerciseSubmissionPanel, ScreenFailure } from "../../../shared/lib"
 import { makeTmcKind } from "../../../shared/lib"
 import ScreenFailuresProbe from "../test/ScreenFailuresProbe.svelte"
 import { dispatchToWebview, postedMessages, reloadDocument } from "../test/setup"
 import { enterScreen } from "../utilities/uiState.svelte"
 
-const PANEL: CourseDetailsPanel = {
+const PANEL: ExerciseSubmissionPanel = {
   id: 8,
-  type: "CourseDetails",
-  courseId: makeTmcKind({ courseId: 42 }),
+  type: "ExerciseSubmission",
+  exerciseId: makeTmcKind({ tmcExerciseId: 1 }),
+  backend: "tmc",
+  exerciseName: "part01-01_hello",
+  courseTitle: "Python Programming",
 }
 
 function fail(failure: ScreenFailure, panelId = PANEL.id): void {
   dispatchToWebview({
     type: "operationFailed",
-    target: { id: panelId, type: "CourseDetails" },
+    target: { id: panelId, type: "ExerciseSubmission" },
     failure,
   })
 }
@@ -44,7 +47,7 @@ function mount(isLogInShown = false): void {
 function clearFailures(operation?: string): void {
   dispatchToWebview({
     type: "failuresCleared",
-    target: { id: PANEL.id, type: "CourseDetails" },
+    target: { id: PANEL.id, type: "ExerciseSubmission" },
     ...(operation === undefined ? {} : { operation }),
   })
 }

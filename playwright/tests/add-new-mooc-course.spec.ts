@@ -4,9 +4,8 @@ import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { courseWorkspaceSettings } from "../courseWorkspace"
 import { vsCodeTest } from "../fixtures"
 import { AddCoursePage } from "../pages/add-course"
-import { CourseHomePage } from "../pages/course-home"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TestResultsPage } from "../pages/test-results"
 import { TmcPage } from "../pages/tmc"
 
@@ -14,8 +13,8 @@ vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 
 // End-to-end walk of the mooc (courses.mooc.fi) student flow against the mooc mock
 // (backend/mooc, routed via TMC_LANGS_MOOC_ROOT_URL in fixtures.ts): device-flow login ->
-// picking an enrolled course -> its exercises in the Courses view -> downloading one from its
-// context menu -> opening the workspace and file -> local tests -> submit -> the reduced mooc
+// picking an enrolled course -> its exercises in the sidebar -> opening one, which opens the
+// course workspace and its file -> local tests -> submit -> the reduced mooc
 // result panel (grading progress and score, no per-test breakdown).
 //
 // The file explorer, test run and submit depend on mooc workspace tracking (the CLI's
@@ -23,7 +22,7 @@ vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 vsCodeTest(
   "can add, open, test and submit a mooc course exercise",
   async ({ page, userDataDir, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const testResultsPage = new TestResultsPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     const explorerPage = new ExplorerPage(page)
@@ -35,12 +34,12 @@ vsCodeTest(
     const filePath = ["src", "passing_exercise.py"]
     const fileContents = "def hello()"
 
-    await vsCodeTest.step("open the Courses view", async () => {
-      await coursesView.goto()
+    await vsCodeTest.step("open the sidebar", async () => {
+      await sidebar.goto()
     })
 
     await vsCodeTest.step("log in and see the enrolled course's card", async () => {
-      await coursesView.logInToMooc()
+      await sidebar.logInToMooc()
       const card = new AddCoursePage(page, webview).card(courseTitle)
       await expect(card).toContainText(
         "A test python course served by the local mooc mock backend.",
@@ -48,22 +47,21 @@ vsCodeTest(
       await expect(card).not.toContainText("Added")
     })
 
-    await vsCodeTest.step("add the mooc course, which opens its course home", async () => {
-      const course = coursesView.row(courseTitle)
-      await expect(course).toBeHidden()
+    await vsCodeTest.step("add the mooc course, which the sidebar then shows", async () => {
+      await expect(sidebar.courseDropdown()).toBeHidden()
       await new AddCoursePage(page, webview).addMoocCourse(courseTitle)
-      await new CourseHomePage(page, webview).expectShown(courseTitle)
-      await expect(course).not.toHaveAccessibleName(/mooc\.fi/)
+      await sidebar.expectCourse(courseTitle)
+      await expect(sidebar.courseDropdown()).not.toHaveAccessibleName(/mooc\.fi/)
     })
 
-    await vsCodeTest.step("expand the course and see its exercises", async () => {
-      await coursesView.expand(coursesView.row(courseTitle))
-      // A mooc course names no parts, so its exercises sit right under it.
-      await expect(coursesView.row(exerciseName)).toHaveAccessibleName(/, not downloaded,/)
+    await vsCodeTest.step("expand the course's part and see its exercises", async () => {
+      // A mooc course names no chapters, so its exercises sit in a part named after the course.
+      await sidebar.expandPart(courseTitle)
+      await sidebar.expectRowStatus(exerciseName, "not started")
     })
 
     await vsCodeTest.step("open an exercise, which opens its course workspace", async () => {
-      await coursesView.openExerciseInWorkspace(coursesView.row(exerciseName))
+      await sidebar.openExercise(exerciseName)
     })
 
     await vsCodeTest.step(
@@ -118,16 +116,15 @@ vsCodeTest(
 )
 
 vsCodeTest("submitting an exercise gone from the server says so", async ({ page, webview }) => {
-  const coursesView = new CoursesViewPage(page, webview)
+  const sidebar = new SidebarPage(page, webview)
   const sidePanel = new TmcPage(page, webview).getSidePanel()
   const explorerPage = new ExplorerPage(page)
 
   await vsCodeTest.step("open the exercise in its workspace", async () => {
-    await coursesView.goto()
-    await coursesView.addNewMoocCourse("MOOC Python Course")
-    await coursesView.expand(coursesView.row("MOOC Python Course"))
-    const row = coursesView.row("passing_exercise")
-    await coursesView.openExerciseInWorkspace(row)
+    await sidebar.goto()
+    await sidebar.addNewMoocCourse("MOOC Python Course")
+    await sidebar.expandPart("MOOC Python Course")
+    await sidebar.openExercise("passing_exercise")
     await explorerPage.openPath(["src", "passing_exercise.py"])
     await expect(page.getByText("def hello()")).toBeVisible()
   })

@@ -81,13 +81,13 @@ import { openCourseId } from "./ui/courseHome"
 import { failedUpdates } from "./ui/failedUpdates"
 import { LanguageExtensionOffer } from "./ui/languageExtensionOffer"
 import { shownCourseHome } from "./ui/shownCourseHome"
-import { SIDEBAR_VIEW_ID, SidebarView } from "./ui/sidebar/sidebarView"
+import { SidebarView } from "./ui/sidebar/sidebarView"
+import { SIDEBAR_VIEW_ID } from "./ui/sidebar/viewId"
 import type { AccountStatusBarState } from "./ui/statusBarAccount"
 import { AccountStatusBarItem, accountLabel } from "./ui/statusBarAccount"
 import { BackgroundStatusBarItem } from "./ui/statusBarBackground"
 import { ExerciseStatusBarItem } from "./ui/statusBarExercise"
 import { submissionViews } from "./ui/submissionViews"
-import CoursesTree from "./ui/treeview/treeview"
 import { recordCli } from "./uninstall"
 import type { VersionChange } from "./utilities"
 import {
@@ -332,8 +332,6 @@ async function activateInner(
   // Gates the developer-only palette entries (e.g. "Show Debug View").
   await vscode.commands.executeCommand("setContext", "test-my-code:DebugMode", DEBUG_MODE)
 
-  const coursesTree = new CoursesTree()
-  context.subscriptions.push(coursesTree)
   init.registerServiceFreeCommands(commandTable)
   const initializationErrors = makeInitializationErrorReporter(dialog)
   const reportInitializationError = initializationErrors.record
@@ -368,8 +366,6 @@ async function activateInner(
 
   pendingGradings.attach(globalState)
   const authState = createAuthState(langs)
-  authState.subscribe(() => coursesTree.setAccount(authState))
-  coursesTree.setAccount(authState)
   context.subscriptions.push(trackWalkthroughActive())
   restoreWalkthroughMilestones(globalState)
   // Awaited only after the migration: it can refresh a token over the network, and nothing
@@ -595,7 +591,7 @@ async function activateInner(
   if (startup.kind === "degraded") {
     Logger.warn(`Activation degraded, failed: ${Object.keys(startup.failures).join(", ")}`)
   }
-  const actionContext: ActionContext = { authState, coursesTree, dialog, settings, startup }
+  const actionContext: ActionContext = { authState, dialog, settings, startup }
   const readyContext = isReady(actionContext) ? actionContext : undefined
 
   if (readyContext) {
@@ -606,7 +602,6 @@ async function activateInner(
     const { startup: ready } = readyContext
     const { activeCourse, activeCourseBackend } = ready.workspaceManager
     const isRestrictedCourseWorkspace = !vscode.workspace.isTrusted && activeCourse !== undefined
-    coursesTree.setRestricted(isRestrictedCourseWorkspace)
     if (isRestrictedCourseWorkspace && activeCourseBackend !== undefined) {
       const course = ready.userData.getCourseBySlug(activeCourseBackend, activeCourse)
       void promptForCourseWorkspaceTrust(
@@ -616,18 +611,10 @@ async function activateInner(
       )
     }
     context.subscriptions.push(
-      vscode.workspace.onDidGrantWorkspaceTrust(() => coursesTree.setRestricted(false)),
       ready.workspaceManager.onDidOpenOutsideCourseWorkspace(
         createCourseWorkspaceOffer(readyContext),
       ),
     )
-    // A failed activation leaves the view empty, and its `viewsWelcome` offers the way out.
-    coursesTree.setSource({
-      getCourses: () => ready.userData.getCourses(),
-      onDidChangeCourses: ready.userData.onDidChangeCourses,
-      showBrowserExercises: () => readyContext.settings.getShowBrowserExercises(),
-      workspaceManager: ready.workspaceManager,
-    })
   }
 
   const testController = readyContext && init.registerTesting(context, readyContext)
@@ -690,7 +677,7 @@ async function activateInner(
           vscode.Disposable.from(
             shownCourseHome.onDidChange(listener),
             submissionViews.onDidChangeShown(listener),
-            coursesTree.onDidChangeVisibility(listener),
+            sidebar.onDidChangeVisibility(listener),
           ),
       }),
       keepExerciseFilesInFirstGroup(
@@ -711,8 +698,8 @@ async function activateInner(
         readyContext.startup.userData,
       ),
       trackHasDownloadedExercises(readyContext.startup.workspaceManager),
-      // Point totals come from the backend, so without this the Courses view and Course
-      // Details totals stay stale until the user refreshes by hand.
+      // Point totals come from the backend, so without this the sidebar's totals stay stale
+      // until the user refreshes by hand.
       onDidFinishSubmission((courseId) => {
         reachWalkthroughMilestone("test-my-code:HasSubmitted")
         void refreshEverything(readyContext, {
@@ -937,15 +924,15 @@ async function activateInner(
   }
 
   if (readyContext && openingSwitch) {
-    const courseId = openCourseId(readyContext)
     // Outside a window reload, a released VS Code opens the Explorer in place of the extension
     // view a workspace last showed in its sidebar. Activation can end after the student has
     // started typing in the new window, so the view must not take the keyboard.
-    void sidebar.reveal().catch((e) => Logger.warn("Could not show the sidebar", e))
-    // The course home lists what to do next in the course just opened, so it goes in front of
-    // the walkthrough, which still moves on to its next step behind it. Code the student opens
-    // meanwhile goes in front instead: the walkthrough, once open, is the active editor, so
-    // whether the student has one must be watched for rather than read afterwards.
+    void Promise.resolve(
+      vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`, { preserveFocus: true }),
+    ).catch((e) => Logger.warn("Could not show the sidebar", e))
+    // Code the student opens meanwhile goes in front of the walkthrough: once open, the
+    // walkthrough is the active editor, so whether the student has one must be watched for
+    // rather than read afterwards.
     let studentEditor = vscode.window.activeTextEditor
     const studentEditorWatch = vscode.window.onDidChangeActiveTextEditor((editor) => {
       studentEditor = editor ?? studentEditor
@@ -955,15 +942,11 @@ async function activateInner(
     })
       .catch((e) => Logger.warn("Could not show the next walkthrough step", e))
       .then(async () => {
-        if (!studentEditor && courseId) {
-          await vscode.commands.executeCommand("tmc.courseDetails", courseId)
-        }
-        // Also one opened while the course home was being shown, which covered it.
         if (studentEditor) {
           await vscode.window.showTextDocument(studentEditor.document, studentEditor.viewColumn)
         }
       })
-      .then(undefined, (e) => Logger.warn("Could not show the course home", e))
+      .then(undefined, (e) => Logger.warn("Could not show the student's editor", e))
       .finally(() => studentEditorWatch.dispose())
   }
 

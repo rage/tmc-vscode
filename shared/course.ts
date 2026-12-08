@@ -362,10 +362,7 @@ export function submitRefusalLabel(
   return lockLabel ? lockLabel.label : SUBMIT_REFUSAL_LABELS[refusal]
 }
 
-/**
- * The codicon of each refusal. The course home, the Courses view and the status bar all draw a
- * refused exercise with it, so one icon means one reason everywhere.
- */
+/** The codicon of each refusal, so one icon means one reason wherever a refusal is drawn. */
 export const SUBMIT_REFUSAL_ICONS: Record<SubmitRefusal, string> = {
   browserOnly: "globe",
   chapterNotUnlockedYet: "list-ordered",
@@ -764,7 +761,7 @@ export function moocCourseUrlOf(pageUrl: string): string | undefined {
 }
 
 /**
- * An exercise's state as the Courses view shows it: on disk (`opened`, `closed`), on its way
+ * An exercise's state as the sidebar shows it: on disk (`opened`, `closed`), on its way
  * (`downloading`, `downloadFailed`), not downloaded (`missing`, `new` when the course
  * announced it, `expired` past its hard deadline), or on disk but gone from the course
  * (`removed`).

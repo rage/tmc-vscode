@@ -56,6 +56,10 @@ export async function expectVisibleInWebview(target: Locator, timeout = 30_000):
   }).toPass({ timeout })
 }
 
+/** The sidebar's frame among the webviews: a view's, not a panel's, and this extension's. */
+export const SIDEBAR_WEBVIEW_SELECTOR =
+  'iframe.webview.ready[src*="purpose=webviewView"][src*="extensionId=moocfi.test-my-code"]'
+
 export class TmcPage {
   public constructor(
     public readonly page: Page,
@@ -77,28 +81,23 @@ export class TmcPage {
     const activityBarTab = this.page
       .locator('[id="workbench\\.parts\\.activitybar"]')
       .getByRole("tab", { name: "TestMyCode" })
-    const heading = this.page.getByRole("heading", { name: "TestMyCode: Courses" })
+    const view = this.page.locator(SIDEBAR_WEBVIEW_SELECTOR)
     // A click on the entry of the container already shown hides the side bar, and after a
-    // reload the extension shows the Courses view itself, so click only while it is not shown.
+    // reload the extension shows the sidebar itself, so click only while it is not shown.
     await expect
       .poll(
         async () => {
           if (
-            !(await isVisibleNow(heading)) &&
+            !(await isVisibleNow(view)) &&
             (await activityBarTab.getAttribute("aria-selected")) !== "true"
           ) {
             await activityBarTab.locator("a").click()
           }
-          return isVisibleNow(heading)
+          return isVisibleNow(view)
         },
-        { timeout: ACTIVATION_TIMEOUT_MS, message: "the TestMyCode Courses view did not open" },
+        { timeout: ACTIVATION_TIMEOUT_MS, message: "the TestMyCode sidebar did not open" },
       )
       .toBe(true)
-  }
-
-  /** A button in the Courses view's welcome content, shown while the view has no courses. */
-  public coursesViewWelcomeButton(name: string): Locator {
-    return this.page.locator(".welcome-view-content").getByRole("button", { name, exact: true })
   }
 
   /**
@@ -166,14 +165,14 @@ export class TmcPage {
 
   public getSidePanel(): FrameLocator {
     return this.page
-      .frameLocator(`.webview.ready:visible`)
+      .frameLocator(`.webview.ready:not([src*="purpose=webviewView"]):visible`)
       .last()
       .frameLocator("iframe#active-frame")
   }
 
   /** The webview whose screen is headed `heading`, whichever editor group it is in. */
   public async panelHeaded(heading: string): Promise<FrameLocator> {
-    const webviews = this.page.locator("iframe.webview.ready")
+    const webviews = this.page.locator('iframe.webview.ready:not([src*="purpose=webviewView"])')
     let found: FrameLocator | undefined
     await expect(async () => {
       for (let index = (await webviews.count()) - 1; index >= 0; index--) {

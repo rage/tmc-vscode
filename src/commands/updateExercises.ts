@@ -113,7 +113,7 @@ export async function updateExercises(
       ])
     }
   }
-  // Offline is what the Courses view and the course home already say; a toast would repeat it.
+  // Offline is what the sidebar already says; a toast would repeat it.
   // A certificate or proxy failure needs its own advice, which they do not give.
   const [firstFailure] = failures.filter(
     ({ error }) =>
@@ -168,8 +168,7 @@ export async function updateExercises(
     }
     return
   }
-  // A background check offers each update once: the course home and the Courses view's badge
-  // keep showing it.
+  // A background check offers each update once: the sidebar keeps showing it.
   offerUpdates(
     actionContext,
     silent

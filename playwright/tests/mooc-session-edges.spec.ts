@@ -7,8 +7,8 @@ import type { FrameLocator, Page } from "@playwright/test"
 import { CLIENT_CONFIG_DIR_NAME, MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { vsCodeTest } from "../fixtures"
 import { AddCoursePage } from "../pages/add-course"
-import { CoursesViewPage } from "../pages/courses-view"
 import { MoocLoginPage } from "../pages/mooc-login"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -26,10 +26,10 @@ async function setConnectionsDropped(dropped: boolean): Promise<void> {
   expect(res.status).toBe(204)
 }
 
-/** Logs in with the device flow from the Courses view of a profile with no credentials. */
+/** Logs in with the device flow from the sidebar of a profile with no credentials. */
 async function logIn(page: Page, webview: FrameLocator): Promise<void> {
   const login = new MoocLoginPage(page, webview)
-  await login.gotoFromCoursesView()
+  await login.gotoFromSidebar()
   await expect(login.statusBarMessage("Logged in.")).toBeVisible()
 }
 
@@ -39,13 +39,13 @@ vsCodeTest.describe(() => {
   vsCodeTest(
     "logging out with the backend unreachable still logs out here",
     async ({ page, webview }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       await logIn(page, webview)
 
       await setConnectionsDropped(true)
       try {
-        await coursesView.runPaletteCommand("TestMyCode: Log Out")
-        await expect(coursesView.statusBarMessage("Logged out.")).toBeVisible()
+        await sidebar.runPaletteCommand("TestMyCode: Log Out")
+        await expect(sidebar.statusBarMessage("Logged out.")).toBeVisible()
       } finally {
         await setConnectionsDropped(false)
       }
@@ -55,18 +55,18 @@ vsCodeTest.describe(() => {
   vsCodeTest(
     "a window that starts with the backend unreachable keeps the stored course and login",
     async ({ page, webview }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       const tmc = new TmcPage(page, webview)
       await logIn(page, webview)
       await new AddCoursePage(page, webview).addMoocCourse(COURSE)
-      await coursesView.goto()
-      await expect(coursesView.row(COURSE)).toBeVisible()
+      await sidebar.goto()
+      await sidebar.expectCourse(COURSE)
 
       await setConnectionsDropped(true)
       try {
         await tmc.reloadingWindow(() => tmc.runPaletteCommand("Developer: Reload Window"))
-        await coursesView.goto()
-        await expect(coursesView.row(COURSE)).toBeVisible({ timeout: 60_000 })
+        await sidebar.goto()
+        await sidebar.expectCourse(COURSE)
       } finally {
         await setConnectionsDropped(false)
       }
@@ -82,10 +82,10 @@ vsCodeTest.describe(() => {
     async ({ configDir, page, webview }) => {
       const stored = join(configDir, CLIENT_CONFIG_DIR_NAME, "credentials.json")
       expect(fs.existsSync(stored)).toBe(true)
-      const coursesView = new CoursesViewPage(page, webview)
-      await coursesView.goto()
+      const sidebar = new SidebarPage(page, webview)
+      await sidebar.goto()
 
-      const addCourse = await coursesView.openAddCourse()
+      const addCourse = await sidebar.openAddCourse()
       await expect(addCourse.section("tmc.mooc.fi").getByRole("list")).toBeHidden()
       await addCourse.expandTmc()
 

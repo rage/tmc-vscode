@@ -10,7 +10,7 @@ import type { ReadyActionContext } from "./types"
 import { fetchStoredCourse } from "./updateCourse"
 
 /**
- * Adds a new course to user's courses and shows it in the Courses view.
+ * Adds a new course to user's courses and shows it in the sidebar.
  *
  * @param organizationSlug The tmc organization the course was picked from;
  *   ignored for a mooc course, which carries its own.

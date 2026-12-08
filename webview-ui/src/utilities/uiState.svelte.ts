@@ -1,5 +1,4 @@
 import type { Panel, RestorableRoute } from "../../../shared/lib"
-import { CourseIdentifier } from "../../../shared/lib"
 import { snapshot } from "./snapshot.svelte"
 import { vscode } from "./vscode"
 
@@ -23,8 +22,6 @@ let isScrollTracked = false
 /** The key of `panel`'s saved UI state; panels sharing a key take up each other's state. */
 function screenOf(panel: Panel): string {
   switch (panel.type) {
-    case "CourseDetails":
-      return `CourseDetails:${CourseIdentifier.key(panel.courseId)}`
     // A new submission of the same exercise starts with an empty feedback form.
     case "ExerciseSubmission":
       return `ExerciseSubmission:${panel.id}`
@@ -45,8 +42,6 @@ function screenOf(panel: Panel): string {
 // A submission's view lives only in the host's memory, which a window reload clears.
 function restorableRouteOf(panel: Panel): RestorableRoute | undefined {
   switch (panel.type) {
-    case "CourseDetails":
-      return { type: panel.type, courseId: panel.courseId }
     case "ErrorHelp":
       return panel.topic.kind === "operation"
         ? { type: panel.type, kind: panel.topic.kind, detailsId: panel.topic.detailsId }

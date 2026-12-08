@@ -21,25 +21,24 @@ import {
 import { CorruptStoredDataError, StoredDataMigrationError, TimeoutError } from "../../errors"
 import { activate } from "../../extension"
 import { manifestCommandsOf } from "../../init/commandTable"
+import { SIDEBAR_VIEW_ID } from "../../ui/sidebar/viewId"
 import { Logger, LogLevel } from "../../utilities"
 import { WALKTHROUGH } from "../../window/walkthrough"
 import { createMockMemento } from "../mocks/vscode"
 import { manifest } from "../support/commandTable"
 
 const recorded = vi.hoisted(() => ({
-  /** Whether activation handed the Courses view its courses. */
-  isCourseViewFilled: false,
+  /** Whether activation handed the sidebar a ready context. */
+  isSidebarReady: false,
   /** The last value activation gave each context key it set. */
   contextKeys: new Map<string, unknown>(),
   registeredCommandIds: [] as string[],
   /** The handler each command id was last registered with. */
   commandHandlers: new Map<string, (...args: unknown[]) => unknown>(),
-  /** The data providers of the tree views created with `createTreeView`. */
-  treeDataProviders: [] as vscode.TreeDataProvider<unknown>[],
-  webviewViewProviders: [] as vscode.WebviewViewProvider[],
+  /** What the light activation runs once the sidebar is shown. */
+  onSidebarShown: [] as (() => void)[],
   /** A snapshot of `registeredCommandIds`, taken when the CLI download step starts. */
   commandsRegisteredBeforeCliDownload: undefined as string[] | undefined,
-  treeLoggedIn: [] as boolean[],
   panelTypes: [] as string[],
   /** How many times activation registered the panel serializer. */
   serializerRegistrations: 0,
@@ -113,10 +112,7 @@ vi.mock("vscode", async (importOriginal) => {
   return {
     ...original,
     env: { appName: "Visual Studio Code" },
-    extensions: {
-      getExtension: () => ({ packageJSON: { version: "3.0.0" } }),
-      onDidChange: () => registration,
-    },
+    extensions: { getExtension: () => ({ packageJSON: { version: "3.0.0" } }) },
     commands: {
       ...(original["commands"] as Record<string, unknown>),
       executeCommand: async (command: string, ...args: unknown[]) => {
@@ -134,17 +130,7 @@ vi.mock("vscode", async (importOriginal) => {
     window: {
       ...(original["window"] as Record<string, unknown>),
       registerFileDecorationProvider: () => registration,
-      createTreeView: (
-        _id: string,
-        options: { treeDataProvider: vscode.TreeDataProvider<unknown> },
-      ) => {
-        recorded.treeDataProviders.push(options.treeDataProvider)
-        return registration
-      },
-      registerWebviewViewProvider: (_id: string, provider: vscode.WebviewViewProvider) => {
-        recorded.webviewViewProviders.push(provider)
-        return registration
-      },
+      createTreeView: () => registration,
       onDidChangeWindowState: (listener: (state: { focused: boolean }) => void) => {
         recorded.windowStateListeners.push(listener)
         return registration
@@ -162,25 +148,26 @@ vi.mock("vscode", async (importOriginal) => {
   }
 })
 
-vi.mock("../../ui/treeview/treeview", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  default: class {
-    public setSource = (): void => {
-      recorded.isCourseViewFilled = true
+vi.mock("../../ui/sidebar/sidebarView", () => {
+  class FakeSidebarView {
+    public static register(): FakeSidebarView {
+      return new FakeSidebarView()
     }
-    public setAccount = ({ loggedIn }: { loggedIn: boolean }): void => {
-      recorded.treeLoggedIn.push(loggedIn)
-    }
-    public setRestricted = (): void => {}
-    public refresh = (): void => {}
     public isVisible = false
     public onDidChangeVisibility = (): { dispose: () => void } => ({ dispose: () => {} })
-    public onDidRender = (): { dispose: () => void } => ({ dispose: () => {} })
-    public dispose = (): void => {
+    public setActionContext({ startup }: { startup: { kind: string } }): void {
+      recorded.isSidebarReady = startup.kind === "ready"
+    }
+    public whenShown(callback: () => void): void {
+      recorded.onSidebarShown.push(callback)
+    }
+    public refresh(): void {}
+    public dispose(): void {
       recorded.uiDisposals += 1
     }
-  },
-}))
+  }
+  return { SidebarView: FakeSidebarView }
+})
 
 vi.mock("../../panels/TmcPanel", () => ({
   TmcPanel: {
@@ -198,8 +185,6 @@ vi.mock("../../panels/TmcPanel", () => ({
       return { dispose: () => {} }
     },
   },
-  webviewOptions: () => ({}),
-  webviewContent: () => "",
 }))
 
 // Captures the writer activation constructs the manager with; nothing else reaches that closure.
@@ -378,15 +363,13 @@ function createContextWithBlockedStorage(): vscode.ExtensionContext {
 
 function resetActivationRecording(): void {
   Logger.configure(LogLevel.None)
-  recorded.isCourseViewFilled = false
+  recorded.isSidebarReady = false
   recorded.contextKeys.clear()
   recorded.registeredCommandIds.length = 0
   recorded.commandHandlers.clear()
-  recorded.treeDataProviders.length = 0
-  recorded.webviewViewProviders.length = 0
+  recorded.onSidebarShown.length = 0
   deferral.isAllowed = false
   recorded.commandsRegisteredBeforeCliDownload = undefined
-  recorded.treeLoggedIn.length = 0
   recorded.panelTypes.length = 0
   recorded.uiDisposals = 0
   recorded.serializerRegistrations = 0
@@ -462,7 +445,7 @@ suite("activation with unusable storage", function () {
     await activate(createContextWithBlockedStorage())
 
     expect(recorded.contextKeys.get("test-my-code:Degraded")).toBe(true)
-    expect(recorded.isCourseViewFilled).toBe(false)
+    expect(recorded.isSidebarReady).toBe(false)
   })
 
   // The notification and the view's welcome content lead to the help page; opening it
@@ -500,7 +483,7 @@ suite("activation that throws", function () {
     vi.restoreAllMocks()
   })
 
-  test("leaves the Courses view on the recovery content, not on starting up", async function () {
+  test("leaves the sidebar on the recovery content, not on starting up", async function () {
     vi.spyOn(Logger, "banner").mockImplementation(() => {
       throw new Error("boom")
     })
@@ -619,7 +602,7 @@ suite("activation whose migration fails", function () {
     await activate(createContext())
 
     expect(recorded.contextKeys.get("test-my-code:Degraded")).toBe(true)
-    expect(recorded.isCourseViewFilled).toBe(false)
+    expect(recorded.isSidebarReady).toBe(false)
     expect(vi.mocked(vscode.window.showErrorMessage)).toHaveBeenCalledExactlyOnceWith(
       "TestMyCode could not start. Migrating stored data failed.",
       expect.objectContaining({ title: "Show Details" }),
@@ -636,7 +619,7 @@ suite("activation whose migration fails", function () {
     await activate(createContext())
 
     expect(recorded.contextKeys.get("test-my-code:Degraded")).toBe(false)
-    expect(recorded.isCourseViewFilled).toBe(true)
+    expect(recorded.isSidebarReady).toBe(true)
   })
 })
 
@@ -648,12 +631,12 @@ suite("activation with usable storage", function () {
     vi.restoreAllMocks()
   })
 
-  test("fills the Courses view and offers no recovery", async function () {
+  test("fills the sidebar and offers no recovery", async function () {
     await activate(createContext())
 
     expect(recorded.contextKeys.get("test-my-code:Degraded")).toBe(false)
     expect(recorded.contextKeys.get("test-my-code:Initialized")).toBe(true)
-    expect(recorded.isCourseViewFilled).toBe(true)
+    expect(recorded.isSidebarReady).toBe(true)
     expect(recorded.panelTypes).toEqual([])
     expect(recorded.serializerRegistrations).toBe(1)
     expect(vscode.window.showErrorMessage).not.toHaveBeenCalled()
@@ -989,7 +972,7 @@ suite("the startup course refresh", function () {
   })
 })
 
-suite("the Courses view on startup", function () {
+suite("the sidebar on startup", function () {
   beforeEach(resetActivationRecording)
 
   afterEach(function () {
@@ -1018,7 +1001,7 @@ suite("the Courses view on startup", function () {
       })
     }
 
-    expect(executeCommand).toHaveBeenCalledWith("workbench.view.extension.tmc")
+    expect(executeCommand).toHaveBeenCalledWith(`${SIDEBAR_VIEW_ID}.focus`, { preserveFocus: true })
   })
 
   test("reopens the walkthrough the switching window showed", async function () {
@@ -1100,7 +1083,9 @@ suite("the Courses view on startup", function () {
 
     await activate(createContext())
 
-    expect(executeCommand).not.toHaveBeenCalledWith("workbench.view.extension.tmc")
+    expect(executeCommand.mock.calls.map(([command]) => command)).not.toContain(
+      `${SIDEBAR_VIEW_ID}.focus`,
+    )
   })
 })
 
@@ -1156,7 +1141,7 @@ suite("shutdown", function () {
 
   // `wipe` disposes the context by hand and VS Code does it on deactivation, so
   // everything activation starts has to hang off `context.subscriptions`.
-  test("disposing the context kills the CLI processes and the tree view", async function () {
+  test("disposing the context kills the CLI processes and the sidebar", async function () {
     await activate(createContext())
 
     disposeActivatedContexts()
@@ -1230,12 +1215,12 @@ suite("activation in a workspace the migration cannot use in place", function ()
     )
   })
 
-  // The Courses view's source is set after this return. The service-free commands do register,
+  // The sidebar's context is set after this return. The service-free commands do register,
   // but `vscode.openFolder` reloads into a fresh host, so nothing collides.
   test("fills no view before the reload", async function () {
     await activate(createContext())
 
-    expect(recorded.isCourseViewFilled).toBe(false)
+    expect(recorded.isSidebarReady).toBe(false)
     expect(recorded.registeredCommandIds).toContain("tmc.logs")
   })
 
@@ -1252,7 +1237,7 @@ suite("activation in a workspace the migration cannot use in place", function ()
       await activate(createContextWithUnwritableWorkspaceFile())
 
       expect(recorded.contextKeys.get("test-my-code:Degraded")).toBe(true)
-      expect(recorded.isCourseViewFilled).toBe(false)
+      expect(recorded.isSidebarReady).toBe(false)
     })
 
     test("starts with the courses an earlier start migrated", async function () {
@@ -1265,7 +1250,7 @@ suite("activation in a workspace the migration cannot use in place", function ()
       await activate(createContextWithUnwritableWorkspaceFile())
 
       expect(recorded.contextKeys.get("test-my-code:Degraded")).toBe(false)
-      expect(recorded.isCourseViewFilled).toBe(true)
+      expect(recorded.isSidebarReady).toBe(true)
     })
   })
 })
@@ -1587,31 +1572,11 @@ suite("activation in a window TestMyCode has no part in yet", function () {
 
   test("showing the sidebar activates fully, once", async function () {
     await activate(createContext())
-    const [provider] = recorded.webviewViewProviders
 
-    for (let shown = 0; shown < 2; shown += 1) {
-      void provider?.resolveWebviewView(fakeWebviewView(), {} as never, {} as never)
-    }
+    recorded.onSidebarShown.forEach((onShown) => onShown())
+    recorded.onSidebarShown.forEach((onShown) => onShown())
 
     await vi.waitFor(() => expect(recorded.contextKeys.get("test-my-code:Initialized")).toBe(true))
     expect(recorded.serializerRegistrations).toBe(1)
   })
 })
-
-/** A visible webview view whose document never answers. */
-function fakeWebviewView(): vscode.WebviewView {
-  return {
-    visible: true,
-    webview: {
-      options: {},
-      html: "",
-      cspSource: "",
-      asWebviewUri: (uri: vscode.Uri) => uri,
-      onDidReceiveMessage: () => registration,
-      postMessage: () => Promise.resolve(true),
-    },
-    onDidChangeVisibility: () => registration,
-    onDidDispose: () => registration,
-    show: () => {},
-  } as unknown as vscode.WebviewView
-}

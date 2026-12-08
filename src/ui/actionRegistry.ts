@@ -152,7 +152,7 @@ interface Started<T> {
  *
  * Every user action and background job runs through here, which marks it running before any of
  * its work, applies its {@link WhenRunning} against what already runs, and feeds every renderer of
- * running work: the status bar spinner, native progress, the Courses view rows and the webviews.
+ * running work: the status bar spinner, native progress, the sidebar and the other webviews.
  */
 export class ActionRegistry {
   private readonly _running: Entry[] = []

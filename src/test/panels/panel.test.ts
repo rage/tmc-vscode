@@ -2,7 +2,6 @@ import type { Webview } from "vscode"
 
 import type { ExtensionToWebview } from "../../../shared/lib"
 import { postMessageToWebview } from "../../panels/panel"
-import { idOfTmcCourse } from "../fixtures/identifiers"
 
 function fakeWebview(): { webview: Webview; postMessage: ReturnType<typeof vi.fn> } {
   const postMessage = vi.fn(() => Promise.resolve(true))
@@ -14,7 +13,7 @@ suite("postMessageToWebview", () => {
     const { webview, postMessage } = fakeWebview()
     const message: ExtensionToWebview = {
       type: "setPanel",
-      panel: { id: 1, type: "CourseDetails", courseId: idOfTmcCourse(42) },
+      panel: { id: 1, type: "AddCourse" },
     }
 
     expect(await postMessageToWebview(webview, message)).toBe(true)
@@ -27,7 +26,7 @@ suite("postMessageToWebview", () => {
     const { webview, postMessage } = fakeWebview()
     const message = {
       type: "setPanel",
-      panel: { id: 1, type: "CourseDetails" },
+      panel: { id: 1, type: "ExerciseSubmission" },
     } as unknown as ExtensionToWebview
 
     expect(await postMessageToWebview(webview, message)).toBe(false)

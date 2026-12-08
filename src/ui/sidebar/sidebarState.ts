@@ -34,11 +34,16 @@ import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { MOOC_BACKEND_URL } from "../../config/constants"
 import { countOf, formatDeadlineBriefly, PROSE_LOCALE } from "../../utilities"
 import { buildCourseHomeView, openCourseId, partLock } from "../courseHome"
+import type { ExerciseView, PartView } from "../courseViewModel"
+import {
+  buildCourseView,
+  downloadStatusOf,
+  onDiskByCourse,
+  partLabel,
+  shownDeadline,
+} from "../courseViewModel"
 import { nextExerciseOf } from "../exerciseStanding"
 import { submissionViews } from "../submissionViews"
-import type { ExerciseView, PartView } from "../treeview/courseViewModel"
-import { buildCourseView, onDiskByCourse, shownDeadline } from "../treeview/courseViewModel"
-import { downloadStatusOf, partLabel } from "../treeview/treeview"
 import { updateablesRegistry } from "../updateablesRegistry"
 
 const LINKS = {
