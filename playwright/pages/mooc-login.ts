@@ -17,10 +17,15 @@ export class MoocLoginPage extends TmcPage {
       .contentFrame()
       .frameLocator("iframe#active-frame")
       .getByRole("button", { name: FIRST_RUN_LOG_IN })
-    // A fast mock approves the login before the screen's heading is ever seen.
+    // A fast mock approves the login before the screen's heading is ever seen, and the login goes
+    // on to Add Course.
     await clickUntilVisible(
       logIn,
-      [this.heading(), this.statusBarMessage("Logged in.")],
+      [
+        this.heading(),
+        this.statusBarMessage("Logged in."),
+        this.webview.getByRole("heading", { level: 1, name: "Add Course" }),
+      ],
       "the login screen did not open",
     )
   }
