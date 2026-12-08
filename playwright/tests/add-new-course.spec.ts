@@ -27,6 +27,7 @@ vsCodeTest("can add new course", async ({ page, webview }) => {
       const course = coursesView.row("Python Course")
       await expect(course).toBeHidden()
       const addCourse = await coursesView.openAddCourse()
+      await addCourse.expandTmc()
       const organization = addCourse.card("Test Organization")
       await expect(organization).toBeVisible()
       await addCourse.addTmcCourse("Test Organization", "Python Course")
@@ -54,6 +55,7 @@ vsCodeTest("can add new course", async ({ page, webview }) => {
 
   await vsCodeTest.step("the screen shows the course as added, and opens it", async () => {
     const addCourse = await coursesView.openAddCourse()
+    await addCourse.expandTmc()
     await addCourse
       .section("tmc.mooc.fi")
       .getByRole("button", { name: "Show courses of Test Organization" })
@@ -71,6 +73,7 @@ vsCodeTest("search narrows the organizations as it is typed", async ({ page, web
   await coursesView.goto()
 
   const addCourse = await coursesView.openAddCourse()
+  await addCourse.expandTmc()
   await expect(addCourse.card("Test Organization")).toBeVisible()
   await addCourse.search("no such organization")
 

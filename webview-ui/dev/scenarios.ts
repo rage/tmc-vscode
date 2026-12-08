@@ -300,18 +300,10 @@ const moocCourseWithRules = courseHomeView({
       name: "Conditionals and loops",
       isDefaultOpen: true,
       locked: {
-        reason: "Complete earlier chapters first.",
+        reason: "Opens when you have 9.75 points in chapter 1 (Getting started). You have 3.",
         icon: SUBMIT_REFUSAL_ICONS.chapterNotUnlockedYet,
       },
-      exercises: [
-        moocExercise(4, "Is it even?", {
-          submitRefusal: rowRefusal(
-            "chapterNotUnlockedYet",
-            "Is it even?",
-            "Conditionals and loops",
-          ),
-        }),
-      ],
+      exercises: [],
     },
   ],
 })

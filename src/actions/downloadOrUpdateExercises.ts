@@ -10,6 +10,7 @@ import {
   backendName,
   CourseIdentifier,
   ExerciseIdentifier,
+  isExerciseAwaitingUnlock,
   LocalCourseData,
   makeMoocKind,
   makeTmcKind,
@@ -26,6 +27,7 @@ import type {
 import { langsError } from "../api/langsErrors"
 import type { OperationWarning, Warned } from "../api/withOperation"
 import {
+  ChapterLockedError,
   ChapterNotOpenError,
   CourseAccessLostError,
   ExerciseUpdateError,
@@ -93,11 +95,19 @@ export async function downloadOrUpdateExercises(
   options: DownloadOptions = {},
 ): Promise<Result<DownloadResults & Warned, Error>> {
   Logger.info("Downloading exercises", exerciseIds)
-  const refusal = courseAccessRefusal(actionContext, exerciseIds)
-  const refused = new Set(refusal?.exerciseIds.map((id) => ExerciseIdentifier.key(id)))
+  const accessRefusal = courseAccessRefusal(actionContext, exerciseIds)
+  const accessRefused = new Set(accessRefusal?.exerciseIds.map((id) => ExerciseIdentifier.key(id)))
+  const lockRefusal = lockedChapterRefusal(
+    actionContext,
+    exerciseIds.filter((id) => !accessRefused.has(ExerciseIdentifier.key(id))),
+  )
+  const refusals = [accessRefusal, lockRefusal].filter((refusal) => refusal !== undefined)
+  const refused = new Set(
+    refusals.flatMap((refusal) => refusal.exerciseIds.map((id) => ExerciseIdentifier.key(id))),
+  )
   const requested = exerciseIds.filter((id) => !refused.has(ExerciseIdentifier.key(id)))
   if (requested.length === 0) {
-    return Ok(withRefusal({ successful: [], failed: [], warnings: [] }, refusal, options))
+    return Ok(withRefusals({ successful: [], failed: [], warnings: [] }, refusals, options))
   }
   const downloaded = await actionRegistry.start(
     downloadSpec(actionContext, requested, courseId, options),
@@ -109,7 +119,7 @@ export async function downloadOrUpdateExercises(
       }
     },
   )
-  return downloaded.map((results) => withRefusal(results, refusal, options))
+  return downloaded.map((results) => withRefusals(results, refusals, options))
 }
 
 /** Whether `key` is a download's or an update's, which holds until its copies are recorded. */
@@ -119,16 +129,41 @@ export function isDownloadKey(key: string): boolean {
 
 const DOWNLOAD_KEY_PREFIX = "download/"
 
-/** Exercises whose course's backend last refused the course, and why, in a sentence. */
-interface CourseAccessRefusal {
+/** Exercises that are not downloaded, and why, in a sentence. */
+interface DownloadRefusal {
   exerciseIds: ExerciseIdentifier[]
-  error: CourseAccessLostError
+  error: BaseError
+}
+
+/**
+ * Exercises of chapters the student has not unlocked yet, which stay off the computer until the
+ * chapter opens; see `isChapterAwaitingUnlock`.
+ */
+function lockedChapterRefusal(
+  { startup }: ReadyActionContext,
+  exerciseIds: ExerciseIdentifier[],
+): DownloadRefusal | undefined {
+  const locked = exerciseIds.flatMap((id) => {
+    const stored = startup.userData.getExercise(id)
+    return stored.ok && isExerciseAwaitingUnlock(stored.val.exercise)
+      ? [{ id, exercise: stored.val.exercise }]
+      : []
+  })
+  const [first] = locked
+  if (first === undefined) {
+    return undefined
+  }
+  const chapter = first.exercise.kind === "mooc" ? first.exercise.data.chapter : undefined
+  const sentence = chapter
+    ? `The chapter "${chapter.name}" has not unlocked yet, so its exercises cannot be downloaded.`
+    : "Their chapter has not unlocked yet, so these exercises cannot be downloaded."
+  return { exerciseIds: locked.map(({ id }) => id), error: new ChapterLockedError(sentence) }
 }
 
 function courseAccessRefusal(
   { startup }: ReadyActionContext,
   exerciseIds: ExerciseIdentifier[],
-): CourseAccessRefusal | undefined {
+): DownloadRefusal | undefined {
   let firstCourse: LocalCourseData | undefined
   const refused = exerciseIds.filter((id) => {
     const stored = startup.userData.getExercise(id)
@@ -149,21 +184,22 @@ function courseAccessRefusal(
   return { exerciseIds: refused, error: new CourseAccessLostError(sentence) }
 }
 
-function withRefusal(
+function withRefusals(
   results: DownloadResults & Warned,
-  refusal: CourseAccessRefusal | undefined,
+  refusals: DownloadRefusal[],
   options: DownloadOptions,
 ): DownloadResults & Warned {
-  if (!refusal) {
+  const [first] = refusals
+  if (!first) {
     return results
   }
   return {
     successful: results.successful,
-    failed: [...results.failed, ...refusal.exerciseIds],
-    failureCause: results.failureCause ?? refusal.error,
+    failed: [...results.failed, ...refusals.flatMap((refusal) => refusal.exerciseIds)],
+    failureCause: results.failureCause ?? first.error,
     warnings: options.isUnrequested
       ? results.warnings
-      : [...results.warnings, { headline: refusal.error.message, error: refusal.error }],
+      : [...results.warnings, ...refusals.map(({ error }) => ({ headline: error.message, error }))],
   }
 }
 

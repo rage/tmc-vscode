@@ -598,11 +598,7 @@
     <div class="summary">
       {#if view.availablePoints > 0}
         <div class="summary-points">
-          <Meter
-            label={view.backend === "mooc" ? "Programming points" : "Points"}
-            value={view.awardedPoints}
-            max={view.availablePoints}
-          />
+          <Meter label="Points" value={view.awardedPoints} max={view.availablePoints} />
         </div>
       {/if}
       {#if view.nextDeadline}
@@ -612,7 +608,7 @@
             {view.nextDeadline.relative ?? view.nextDeadline.absolute}
           </time>
           {#if view.nextDeadline.relative}
-            <span class="muted">· {view.nextDeadline.absolute}</span>
+            <span class="muted absolute">{view.nextDeadline.absolute}</span>
           {/if}
         </p>
       {/if}
@@ -701,6 +697,9 @@
   }
   .summary-deadline {
     margin: 0;
+  }
+  .summary-deadline .absolute {
+    display: block;
   }
   .description {
     margin: 0 0 var(--tmc-space-3);

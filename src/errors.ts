@@ -106,7 +106,7 @@ export class ChapterNotOpenError extends BaseError {
 
 /**
  * Chapter locking refuses submissions to the exercise's chapter: it is not unlocked yet, or the
- * student has completed and locked it.
+ * student has completed and locked it. Also refuses downloads while it is not unlocked yet.
  */
 export class ChapterLockedError extends BaseError {
   public override readonly name = "Chapter Locked Error"

@@ -434,7 +434,12 @@ export class UserData {
       return courseResult
     }
     const courseData = courseResult.val
-    const newExercises = LocalCourseData.getNewExercises(courseData)
+    // Not `getNewExercises`, which leaves out the ones waiting for their chapter to unlock.
+    const newExercises: ExerciseIdentifier[] = match(
+      courseData,
+      (tmc) => tmc.newExercises.map((id) => makeTmcKind({ tmcExerciseId: id })),
+      (mooc) => mooc.newExercises.map((id) => makeMoocKind({ moocExerciseId: id })),
+    )
     Logger.info(`Clearing new exercises`)
     if (exercisesToClear !== undefined) {
       // A plain `difference` compares the id objects by reference and subtracts nothing.

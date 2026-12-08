@@ -13,6 +13,7 @@ import {
   SOFT_DEADLINE_PENALTY,
   SUBMIT_REFUSAL_ICONS,
   chapterLockText,
+  isChapterAwaitingUnlock,
   hiddenBrowserExercisesSentence,
   submitRefusalIcon,
   submitRefusalLabel,
@@ -191,8 +192,6 @@ export class CourseTreeItem extends vscode.TreeItem {
     const site = backendName(course.kind)
     const languageCode = course.kind === "mooc" ? course.data.languageCode : undefined
     const origin = [site, languageCode].filter(Boolean).join(", ")
-    // A mooc course's quizzes and other exercises are not served here, so its points are not all.
-    const pointKind = course.kind === "mooc" ? "programming points" : "points"
     this._tooltipLines = showFacts(this, title, [
       context.sharedTitles?.has(title) && {
         description: origin,
@@ -202,7 +201,7 @@ export class CourseTreeItem extends vscode.TreeItem {
       points && {
         description: points.short,
         spoken: points.spoken,
-        tooltip: `${points.short} ${pointKind}`,
+        tooltip: `${points.short} points`,
       },
       accessLoss === "forbidden" && {
         description: "no access",
@@ -507,7 +506,9 @@ function chapterLockFact(part: PartView): RowFact | undefined {
     return {
       description: text.label,
       spoken: text.label,
-      tooltip: `${text.sentence} Its exercises can be downloaded and tested, but not submitted.`,
+      tooltip: isChapterAwaitingUnlock(part)
+        ? `${text.sentence} Its exercises show here once it opens.`
+        : `${text.sentence} Its exercises can be downloaded and tested, but not submitted.`,
     }
   }
   switch (part.lockingStatus) {
@@ -515,7 +516,7 @@ function chapterLockFact(part: PartView): RowFact | undefined {
       return {
         description: "complete earlier chapters first",
         spoken: "complete earlier chapters first",
-        tooltip: "Complete the earlier chapters first to submit its exercises.",
+        tooltip: "Complete the earlier chapters first. Its exercises show here once it opens.",
       }
     case "CompletedAndLocked":
       return {
@@ -539,7 +540,7 @@ function showFacts(
   facts: readonly (RowFact | false | undefined | null | "")[],
 ): string[] {
   const shown = facts.filter((fact) => typeof fact === "object" && fact !== null)
-  item.description = shown.flatMap((fact) => fact.description ?? []).join(" · ")
+  item.description = shown.flatMap((fact) => fact.description ?? []).join(", ")
   item.accessibilityInformation = {
     label: [label, ...shown.flatMap((fact) => fact.spoken ?? [])].join(", "),
   }

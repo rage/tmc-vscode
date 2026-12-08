@@ -46,7 +46,7 @@
 
   const sourcePanel = $derived({ id: panel.id, type: panel.type })
   const subtitle = $derived(
-    panel.organization ? `${panel.courseTitle} · ${panel.organization}` : panel.courseTitle,
+    panel.organization ? [panel.courseTitle, panel.organization] : [panel.courseTitle],
   )
   const request = createRequester()
 

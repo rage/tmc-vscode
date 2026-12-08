@@ -51,7 +51,7 @@ function tmcCourse(id: number): LocalCourseData {
 
 const moocCourse = {
   kind: "mooc",
-  data: { id: "mooc-course", newExercises: [] },
+  data: { id: "mooc-course", newExercises: [], exercises: [] },
 } as unknown as LocalCourseData
 
 /** A check that reached every backend. */

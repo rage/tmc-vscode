@@ -211,6 +211,15 @@
     organizations.state === "loaded" && organizations.value.kind === "loggedOut",
   )
   const isMoocListed = $derived(!(mooc.state === "loaded" && mooc.value.kind === "disabled"))
+  // courses.mooc.fi is what students come for; tmc.mooc.fi opens by itself when it is all there
+  // is, or when the student searches or browses it.
+  let tmcToggled = $state<boolean | undefined>(undefined)
+  const isTmcExpanded = $derived(
+    query.current !== "" || browsedOrganization !== undefined || (tmcToggled ?? !isMoocListed),
+  )
+  function toggleTmc() {
+    tmcToggled = !isTmcExpanded
+  }
   const shownMoocCourses = $derived(
     mooc.state === "loaded" && mooc.value.kind === "listed"
       ? mooc.value.items.filter((course) =>
@@ -284,9 +293,7 @@
           course.organization,
           course.languageCode && `in ${languageName(course.languageCode)}`,
           course.isStaff && "you teach it",
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        ].filter((line): line is string => Boolean(line))}
         description={course.description}
         failure={addFailure?.key === course.key
           ? {
@@ -399,7 +406,7 @@
       </Section>
     {/if}
 
-    <Section title={TMC}>
+    <Section title={TMC} isExpanded={isTmcExpanded} ontoggle={toggleTmc}>
       {#if browsedOrganization}
         <div class="organization-header">
           <ToolbarButton

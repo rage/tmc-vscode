@@ -8,8 +8,8 @@
     title: string
     /** BCP 47 tag of the title's language, when it is not the interface's: a course's name. */
     lang?: string | undefined
-    /** Muted context under the title, e.g. "Python Programming · University of Helsinki". */
-    subtitle?: string | undefined
+    /** Muted context under the title, one line each, e.g. a course's organization. */
+    subtitle?: string | readonly string[] | undefined
     /**
      * Moves focus to the heading when the panel mounts, so keyboard and screen-reader users land
      * on the new content instead of `<body>`. Turn off for panels the user did not navigate to.
@@ -22,6 +22,8 @@
   /** A panel's one level-1 heading, with its context line and toolbar. */
   let { title, lang, subtitle, shouldFocusOnMount = true, toolbar }: Props = $props()
 
+  const subtitleLines = $derived(typeof subtitle === "string" ? [subtitle] : (subtitle ?? []))
+
   function focusHeading(heading: HTMLElement) {
     if (shouldFocusOnMount) {
       focusOnMount(heading)
@@ -32,7 +34,9 @@
 <header class="panel-header">
   <div class="titles">
     <h1 tabindex="-1" {lang} {@attach focusHeading}>{title}</h1>
-    {#if subtitle}<p class="subtitle muted">{subtitle}</p>{/if}
+    {#each subtitleLines as line, index (index)}
+      <p class="subtitle muted">{line}</p>
+    {/each}
   </div>
   {#if toolbar}<div class="toolbar">{@render toolbar()}</div>{/if}
 </header>

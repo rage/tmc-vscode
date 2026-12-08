@@ -54,6 +54,7 @@ export function createWorkspaceMangerMock(): [WorkspaceManager, WorkspaceManager
         ? values.closeExercises
         : NOT_MOCKED_ERROR,
     ),
+    openCourseExercises: vi.fn(() => Promise.resolve(NOT_MOCKED_ERROR)),
     getExerciseByPath: vi.fn((uri: vscode.Uri) =>
       values.getExerciseByPath?.uri.fsPath === uri.fsPath ? values.getExerciseByPath : undefined,
     ),

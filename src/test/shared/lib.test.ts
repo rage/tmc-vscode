@@ -4,6 +4,7 @@ import type { LocalCourseData, LocalCourseExercise } from "../../../shared/lib"
 import {
   CourseIdentifier,
   EnumSchema,
+  exerciseMaterialUrl,
   ExerciseIdentifier,
   LocalCourseData as LCD,
   LocalCourseExercise as LCE,
@@ -30,6 +31,22 @@ suite("EnumSchema", function () {
     expect(schema.safeParse(samples.tmc).success).toBe(true)
     expect(schema.safeParse(samples.mooc).success).toBe(true)
     expect(schema.safeParse({ kind: "other", data: {} }).success).toBe(false)
+  })
+})
+
+suite("exerciseMaterialUrl", function () {
+  test("points at the exercise's block on its page, replacing any anchor", function () {
+    expect(exerciseMaterialUrl({ id: "ex-1", pageUrl: "https://c.fi/org/o/courses/c/page" })).toBe(
+      "https://c.fi/org/o/courses/c/page#ex-1",
+    )
+    expect(exerciseMaterialUrl({ id: "ex-1", pageUrl: "https://c.fi/page#old" })).toBe(
+      "https://c.fi/page#ex-1",
+    )
+  })
+
+  test("is nothing without a page, and the page itself when it is not a URL", function () {
+    expect(exerciseMaterialUrl({ id: "ex-1" })).toBeUndefined()
+    expect(exerciseMaterialUrl({ id: "ex-1", pageUrl: "not a url" })).toBe("not a url")
   })
 })
 
@@ -164,8 +181,23 @@ suite("LocalCourseExercise / LocalCourseData namespaces", function () {
 
   test("LocalCourseData.getNewExercises maps ids to identifiers", function () {
     const tmcCourse = makeTmcKind({ newExercises: [1, 2] }) as unknown as LocalCourseData
-    const moocCourse = makeMoocKind({ newExercises: ["a", "b"] }) as unknown as LocalCourseData
+    const moocCourse = makeMoocKind({
+      newExercises: ["a", "b"],
+      exercises: [],
+    }) as unknown as LocalCourseData
     expect(LCD.getNewExercises(tmcCourse)).toEqual([idOfTmcExercise(1), idOfTmcExercise(2)])
     expect(LCD.getNewExercises(moocCourse)).toEqual([idOfMoocExercise("a"), idOfMoocExercise("b")])
+  })
+
+  test("LocalCourseData.getNewExercises leaves out the ones in a chapter not unlocked yet", function () {
+    const locked = {
+      id: "b",
+      chapter: { name: "Later", number: 2, lockingStatus: "NotUnlockedYet" },
+    }
+    const course = makeMoocKind({
+      newExercises: ["a", "b"],
+      exercises: [{ id: "a" }, locked],
+    }) as unknown as LocalCourseData
+    expect(LCD.getNewExercises(course)).toEqual([idOfMoocExercise("a")])
   })
 })

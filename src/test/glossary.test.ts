@@ -28,6 +28,7 @@ const BANNED_TERMS: (string | RegExp)[] = [
   "Reveal in Courses View",
   "Open in Course Material",
   "The teacher has not chosen",
+  "·",
   // A Retry label, not `RetryOffer` and the like.
   /(>\s*|["'`])retry(\s*<|["'`])/,
 ]

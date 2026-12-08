@@ -134,6 +134,28 @@ suite("checkForExerciseUpdates action", function () {
     expect(result.removed).toEqual([idOfMoocExercise("mooc-ex-3")])
   })
 
+  test("offers no update for an exercise of a chapter not unlocked yet", async function () {
+    const locked = moocCourseData({
+      ...moocCourse,
+      exercises: [
+        moocCourseExercise({
+          id: "mooc-ex-1",
+          name: "mooc_hello",
+          chapter: { name: "Later", number: 2, lockingStatus: "NotUnlockedYet" },
+        }),
+      ],
+    })
+    userDataMockValues.getCourses = [makeMoocKind(locked) as LocalCourseData]
+    tmcMockValues.moocExerciseUpdates = Ok({
+      updated: [idOfMoocExercise("mooc-ex-1")],
+      removed: [],
+    })
+
+    const result = await checkForExerciseUpdates(actionContext())
+
+    expect(result.outdated).toEqual([])
+  })
+
   test("should NOT discard mooc results when the tmc check fails", async function () {
     userDataMockValues.getCourses = [
       ...userDataMockValues.getCourses,

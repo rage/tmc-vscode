@@ -25,10 +25,21 @@ suite("PanelHeader component", () => {
 
   test("shows the subtitle outside the heading", () => {
     render(PanelHeader, {
-      props: { title: "Sum of numbers", subtitle: "Python Programming · University of Helsinki" },
+      props: { title: "Sum of numbers", subtitle: "Python Programming" },
     })
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName("Sum of numbers")
-    expect(screen.getByText("Python Programming · University of Helsinki")).toBeInTheDocument()
+    expect(screen.getByText("Python Programming")).toBeInTheDocument()
+  })
+
+  test("puts each line of a subtitle on its own line", () => {
+    render(PanelHeader, {
+      props: {
+        title: "Sum of numbers",
+        subtitle: ["Python Programming", "University of Helsinki"],
+      },
+    })
+    expect(screen.getByText("Python Programming")).toBeInTheDocument()
+    expect(screen.getByText("University of Helsinki")).toBeInTheDocument()
   })
 
   test("renders its toolbar", () => {

@@ -98,7 +98,7 @@ export class ExerciseStatusBarItem implements vscode.Disposable {
           : shownStanding.text),
     ]
       .filter(Boolean)
-      .join(" · ")
+      .join(", ")
     this._item.accessibilityInformation = {
       label:
         `TestMyCode exercise ${slug}` +
@@ -109,7 +109,7 @@ export class ExerciseStatusBarItem implements vscode.Disposable {
     this._item.tooltip = tooltipOf([
       slug,
       exercise.courseSlug,
-      ...(points ? [`${points.short} points${standing ? ` · ${standing.text}` : ""}`] : []),
+      ...(points ? [`${points.short} points${standing ? `, ${standing.text}` : ""}`] : []),
       "Click for exercise actions.",
     ])
     this._item.show()

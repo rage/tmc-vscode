@@ -137,7 +137,7 @@
   .title {
     font-weight: 600;
   }
-  .detail::before {
-    content: " · ";
+  .detail {
+    display: block;
   }
 </style>

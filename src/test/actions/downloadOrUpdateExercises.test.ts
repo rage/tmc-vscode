@@ -20,11 +20,21 @@ import type {
 import type { Warned } from "../../api/withOperation"
 import type Settings from "../../config/settings"
 import * as errors from "../../errors"
-import { BottleneckError, CourseAccessLostError, InvalidTokenError } from "../../errors"
+import {
+  BottleneckError,
+  ChapterLockedError,
+  CourseAccessLostError,
+  InvalidTokenError,
+} from "../../errors"
 import type { RunningAction } from "../../ui/actionRegistry"
 import { actionRegistry } from "../../ui/actionRegistry"
 import { downloadFailures } from "../../ui/downloadFailures"
-import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
+import {
+  moocCourseExercise,
+  moocLocalCourse,
+  tmcCourseExercise,
+  tmcLocalCourse,
+} from "../fixtures/courses"
 import { idOfMoocExercise, idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext, createMockAuthState } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
@@ -174,6 +184,42 @@ suite("downloadOrUpdateExercises action", function () {
     expect(result.failureCause).toBeInstanceOf(CourseAccessLostError)
     expect(result.warnings.map((w) => w.headline)).toEqual([
       "Lost Course no longer exists, so its exercises cannot be downloaded.",
+    ])
+  })
+
+  test("refuses the exercises of a chapter the student has not unlocked, downloading the rest", async function () {
+    const lockedCourse = moocLocalCourse({
+      exercises: [
+        moocCourseExercise({
+          id: "locked-one",
+          name: "locked_one",
+          chapter: { name: "Loops", number: 2, lockingStatus: "NotUnlockedYet" },
+        }),
+      ],
+    })
+    tmcMockValues.downloadTmcExercises = createDownloadResult([helloWorld], [])
+    const context: ReadyActionContext = {
+      ...actionContext(),
+      startup: {
+        ...actionContext().startup,
+        userData: {
+          getCourses: () => [storedCourse, lockedCourse],
+          getCourse: () => Ok(storedCourse),
+          getExercise: exerciseLookupOver([storedCourse, lockedCourse]),
+        } as never,
+      },
+    }
+
+    const result = (
+      await downloadOrUpdateExercises(context, [idOfTmcExercise(1), idOfMoocExercise("locked-one")])
+    ).unwrap()
+
+    expect(vi.mocked(tmcMock.downloadMoocExercises)).not.toHaveBeenCalled()
+    expect(result.successful).toEqual([idOfTmcExercise(1)])
+    expect(result.failed).toEqual([idOfMoocExercise("locked-one")])
+    expect(result.failureCause).toBeInstanceOf(ChapterLockedError)
+    expect(result.warnings.map((w) => w.headline)).toEqual([
+      'The chapter "Loops" has not unlocked yet, so its exercises cannot be downloaded.',
     ])
   })
 

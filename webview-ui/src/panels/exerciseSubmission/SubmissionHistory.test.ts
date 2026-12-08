@@ -81,8 +81,8 @@ suite("SubmissionHistory component", () => {
 
     await screen.findByText("Latest submission")
     expect(rowTexts()).toEqual([
-      "Sep 30, 2026, 2:00:00 PM Latest submission Submission · 2 / 2 points · Passed Restore",
-      "Sep 30, 2026, 1:00:00 PM Submission · 1 / 2 points · Some tests failed Restore",
+      "Sep 30, 2026, 2:00:00 PM Latest submission Submission 2 / 2 points Passed Restore",
+      "Sep 30, 2026, 1:00:00 PM Submission 1 / 2 points Some tests failed Restore",
     ])
     expect(screen.getAllByRole("listitem")[0]?.querySelector("time")).toHaveAttribute(
       "datetime",
@@ -102,8 +102,8 @@ suite("SubmissionHistory component", () => {
         .getAllByRole("listitem")
         .map((item) => (item.textContent ?? "").replaceAll(/\s+/g, " ").trim()),
     ).toEqual([
-      "Sep 30, 2026, 4:00:00 PM Help request · Not graded · Shared Restore",
-      "Sep 30, 2026, 3:00:00 PM Backup · Not graded Restore",
+      "Sep 30, 2026, 4:00:00 PM Help request Not graded Shared Restore",
+      "Sep 30, 2026, 3:00:00 PM Backup Not graded Restore",
     ])
   })
 

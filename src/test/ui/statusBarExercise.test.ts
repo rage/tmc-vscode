@@ -119,7 +119,7 @@ suite("ExerciseStatusBarItem", function () {
       arguments: [onDiskExercise.uri],
     })
     expect(item.isShown).toBe(true)
-    expect(item.text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug} · 1/2`)
+    expect(item.text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug}, 1/2`)
     expect(item.accessibilityInformation?.label).toContain("1 of 2 points")
     expect(tooltipText(item)).toContain("1/2 points")
   })
@@ -229,7 +229,7 @@ suite("ExerciseStatusBarItem", function () {
     )
     track(new ExerciseStatusBarItem(h.sources))
 
-    expect(tooltipText(itemOf())).toContain("1/2 points · no tries left")
+    expect(tooltipText(itemOf())).toContain("1/2 points, no tries left")
   })
 
   test.each([
@@ -255,7 +255,7 @@ suite("ExerciseStatusBarItem", function () {
     )
     track(new ExerciseStatusBarItem(h.sources))
 
-    expect(itemOf().text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug} · 1/2 · ${shown}`)
+    expect(itemOf().text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug}, 1/2, ${shown}`)
     expect(itemOf().accessibilityInformation?.label).toContain(standing)
     expect(itemOf().accessibilityInformation?.label).not.toContain("$(")
   })

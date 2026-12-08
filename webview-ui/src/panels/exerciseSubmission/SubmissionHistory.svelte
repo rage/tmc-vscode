@@ -156,10 +156,10 @@
             <time datetime={entry.createdAt}>{entry.dateLabel}</time>
             {#if entry.isNewestGraded}<span class="badge">Latest submission</span>{/if}
           </span>
-          <span class="muted">
-            {[KIND_LABELS[entry.kind], score, entry.status, entry.isShared ? "Shared" : undefined]
-              .filter(Boolean)
-              .join(" · ")}
+          <span class="muted facts">
+            {#each [KIND_LABELS[entry.kind], score, entry.status, entry.isShared ? "Shared" : undefined].filter(Boolean) as fact, index (index)}
+              <span>{fact}</span>{" "}
+            {/each}
           </span>
         </span>
         {#if restoreRefusal === undefined}
@@ -251,6 +251,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--tmc-space-2);
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--tmc-space-2);
   }
   .badge {
     padding: 0 6px;

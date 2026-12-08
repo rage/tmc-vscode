@@ -376,7 +376,7 @@ suite("CoursesTree", function () {
   test("a disabled course says so", function () {
     const item = first(show(tmcCourse({ disabled: true })))
 
-    expect(item.description).toBe("12/40 · disabled")
+    expect(item.description).toBe("12/40, disabled")
     expect(tooltipOf(item)).toContain("disabled")
   })
 
@@ -404,7 +404,7 @@ suite("CoursesTree", function () {
     expect(forbidden.description).toBe("no access")
     expect(tooltipOf(forbidden)).toContain("You no longer have access to this course")
     expect(forbidden.contextValue).toBe("course.mooc")
-    expect(removed.description).toBe("12/40 · removed")
+    expect(removed.description).toBe("12/40, removed")
     expect(tooltipOf(removed)).toContain("This course no longer exists.")
   })
 
@@ -524,7 +524,7 @@ suite("CoursesTree", function () {
       ],
     })
     const [part] = tree.getChildren(show(course)[0])
-    expect(part?.description).toMatch(/^0\/1 passed · next deadline /)
+    expect(part?.description).toMatch(/^0\/1 passed, next deadline /)
 
     tree.setBackendReachable("tmc", false)
     const [offlinePart] = tree.getChildren(tree.getChildren()[0])
@@ -565,7 +565,7 @@ suite("CoursesTree", function () {
         command: "tmc.openExerciseMaterial",
         arguments: [hint],
       })
-      expect((hint as BrowserExercisesTreeItem).materialUrl).toBe("https://courses.mooc.fi/loops")
+      expect((hint as BrowserExercisesTreeItem).materialUrl).toBe("https://courses.mooc.fi/loops#b")
       expect(tree.getChildren(hint)).toEqual([])
     })
 
@@ -575,8 +575,8 @@ suite("CoursesTree", function () {
       const rows = tree.getChildren(part)
 
       expect(rows.slice(1).map((row) => [row.label, row.description])).toEqual([
-        ["quiz", "on the course page · 0/1 points"],
-        ["quiz_2", "on the course page · 0/1 points"],
+        ["quiz", "on the course page, 0/1 points"],
+        ["quiz_2", "on the course page, 0/1 points"],
       ])
       expect(part?.description).toBe("1/3 passed")
     })
@@ -619,7 +619,7 @@ suite("CoursesTree", function () {
 
       expect(icon(item)).toEqual(["cloud-download", "testing.iconUnset"])
       expect(item.contextValue).toBe("exercise.missing")
-      expect(item.description).toBe("not downloaded · 0/1 points")
+      expect(item.description).toBe("not downloaded, 0/1 points")
       expect(item.exerciseUri).toBeUndefined()
     })
 
@@ -658,7 +658,7 @@ suite("CoursesTree", function () {
 
       expect(icon(item)).toEqual(["pass-filled", "charts.green"])
       expect(item.contextValue).toBe("exercise.closed.passed.hasModelSolution")
-      expect(item.description).toBe("closed · 1/1 points")
+      expect(item.description).toBe("closed, 1/1 points")
     })
 
     test("a mooc exercise with a material page says so, for its Open Course Material", function () {
@@ -669,7 +669,9 @@ suite("CoursesTree", function () {
       )
 
       expect(exercisesOf(course)[0]?.contextValue).toBe("exercise.missing.hasMaterial")
-      expect(exercisesOf(course)[0]?.materialUrl).toBe("https://courses.example/p")
+      expect(exercisesOf(course)[0]?.materialUrl).toBe(
+        "https://courses.example/p#cccccccc-cccc-4ccc-accc-cccccccccccc",
+      )
     })
 
     test("a removed exercise on disk says whether it is open, for the commands that run locally", function () {
@@ -707,7 +709,7 @@ suite("CoursesTree", function () {
 
       expect(icon(item)).toEqual(["circle-slash", "disabledForeground"])
       expect(item.contextValue).toBe("exercise.missing")
-      expect(item.description).toBe("not downloaded · 2/3 points · no tries left")
+      expect(item.description).toBe("not downloaded, 2/3 points, no tries left")
       expect(item.accessibilityInformation?.label).toBe(
         "loops, not passed, not downloaded, 2 of 3 points, no tries left",
       )
@@ -719,7 +721,7 @@ suite("CoursesTree", function () {
       const item = onlyExercise({ deadline: "2000-01-01T00:00:00Z" })
 
       expect(item.contextValue).toBe("exercise.opened.submitRefused")
-      expect(item.description).toBe("0/1 points · deadline passed")
+      expect(item.description).toBe("0/1 points, deadline passed")
       expect(tooltipOf(item)).toContain(
         "The deadline of part01-01_hello has passed, so it can no longer be submitted.",
       )
@@ -742,11 +744,11 @@ suite("CoursesTree", function () {
       const loops = exercisesOf(course).find((item) => item.label === "loops")
       const recursion = exercisesOf(course).find((item) => item.label === "recursion")
 
-      expect(loops?.description).toBe("not downloaded · waiting for the chapter to be locked")
+      expect(loops?.description).toBe("not downloaded, waiting for the chapter to be locked")
       expect(tooltipOf(loops!)).toContain(
         "The points wait for a teacher's review, which starts once you complete and lock the chapter.",
       )
-      expect(recursion?.description).toBe("not downloaded · waiting for teacher review")
+      expect(recursion?.description).toBe("not downloaded, waiting for teacher review")
       expect(tooltipOf(recursion!)).toContain(
         "The teacher has locked recursion, so it can no longer be submitted.",
       )
@@ -757,11 +759,6 @@ suite("CoursesTree", function () {
     test.each([
       [{ exerciseLocked: true }, {}, "lock"],
       [{ chapter: { name: "Two", number: 2, lockingStatus: "CompletedAndLocked" } }, {}, "lock"],
-      [
-        { chapter: { name: "Two", number: 2, lockingStatus: "NotUnlockedYet" } },
-        {},
-        "list-ordered",
-      ],
       [{}, { notEnrolled: true }, "person"],
     ] as const)(
       "a mooc exercise refused for %o shows the reason's icon",
@@ -787,7 +784,7 @@ suite("CoursesTree", function () {
       )
       const [loops] = exercisesOf(course)
 
-      expect(loops?.description).toBe("not downloaded · 1/1 points · waiting for teacher review")
+      expect(loops?.description).toBe("not downloaded, 1/1 points, waiting for teacher review")
       expect(tooltipOf(loops!)).toContain(
         "A teacher reviews this answer, which can change the points.",
       )
@@ -801,7 +798,7 @@ suite("CoursesTree", function () {
             moocCourseExercise({
               id: "locked-one",
               name: "recursion",
-              chapter: { name: "Recursion", number: 2, lockingStatus: "NotUnlockedYet" },
+              chapter: { name: "Recursion", number: 2, lockingStatus: "CompletedAndLocked" },
             }),
           ],
         }),
@@ -809,21 +806,42 @@ suite("CoursesTree", function () {
       const loops = exercisesOf(course).find((item) => item.label === "loops")
       const recursion = exercisesOf(course).find((item) => item.label === "recursion")
 
-      expect(loops?.description).toBe("not downloaded · 0/1 points · 2 tries left")
-      expect(recursion?.description).toBe(
-        "not downloaded · 0/1 points · complete earlier chapters first",
-      )
+      expect(loops?.description).toBe("not downloaded, 0/1 points, 2 tries left")
+      expect(recursion?.description).toBe("not downloaded, 0/1 points, chapter locked")
       expect(tooltipOf(recursion!)).toContain(
-        'Complete the chapters before the chapter "Recursion" to submit recursion.',
+        'The chapter "Recursion" is locked, so recursion can no longer be submitted.',
       )
-      expect(icon(recursion!)).toEqual(["list-ordered", "disabledForeground"])
+      expect(icon(recursion!)).toEqual(["lock", "disabledForeground"])
       const part = tree
         .getChildren(course)
         .find(
           (child): child is PartTreeItem =>
             child instanceof PartTreeItem && child.label === "Recursion",
         )
-      expect(part?.description).toContain("complete earlier chapters first")
+      expect(part?.description).toContain("locked")
+    })
+
+    test("a chapter not unlocked yet shows its reason once, with no exercise rows", function () {
+      const chapter = { name: "Recursion", number: 2, lockingStatus: "NotUnlockedYet" } as const
+      const [course] = show(
+        moocCourse({
+          exercises: [
+            moocCourseExercise({ id: "open-one", name: "loops" }),
+            moocCourseExercise({ id: "locked-one", name: "recursion", chapter }),
+            moocCourseExercise({ id: "locked-two", name: "stack", chapter }),
+          ],
+        }),
+      )
+      const part = tree
+        .getChildren(course)
+        .find(
+          (child): child is PartTreeItem =>
+            child instanceof PartTreeItem && child.label === "Recursion",
+        )
+
+      expect(part?.description).toBe("complete earlier chapters first")
+      expect(part?.children).toEqual([])
+      expect(exercisesOf(course).map((item) => item.label)).toEqual(["loops"])
     })
 
     test("a locked chapter says why, by the backend's reason", function () {
@@ -851,15 +869,11 @@ suite("CoursesTree", function () {
       const part = tree
         .getChildren(course)
         .find((child): child is PartTreeItem => child instanceof PartTreeItem)
-      const recursion = exercisesOf(course).find((item) => item.label === "recursion")
 
-      expect(part?.description).toContain("needs 10 points in chapter 1")
-      expect(recursion?.description).toContain("needs 10 points in chapter 1")
+      expect(part?.description).toBe("needs 10 points in chapter 1")
+      expect(part?.children).toEqual([])
       expect(tooltipOf(part!)).toContain(
         "Opens when you have 10 points in chapter 1 (Basics). You have 3.",
-      )
-      expect(tooltipOf(recursion!)).toContain(
-        "Get 10 points in chapter 1 (Basics) to submit recursion. You have 3.",
       )
     })
 
@@ -893,7 +907,7 @@ suite("CoursesTree", function () {
 
     test("re-renders once its deadline passes, so the row stops saying it is due", function () {
       const item = onlyExercise({ deadline: new Date(NOW.getTime() + 90_000).toISOString() })
-      expect(item.description).toMatch(/· due in /)
+      expect(item.description).toMatch(/, due in /)
 
       vi.advanceTimersByTime(91_000)
       settle()
@@ -916,7 +930,7 @@ suite("CoursesTree", function () {
         deadline: "2026-07-01T00:00:00Z",
       })
 
-      expect(item.description).toMatch(/^not downloaded · 0\/1 points · due /)
+      expect(item.description).toMatch(/^not downloaded, 0\/1 points, due /)
       expect(item.tooltip).toBeUndefined()
       const tooltip = tooltipOf(item)
       expect(tooltip).toContain("Soft deadline: ")
@@ -938,7 +952,7 @@ suite("CoursesTree", function () {
       const item = onlyExercise()
 
       expect(item.contextValue).toBe("exercise.opened.updateable")
-      expect(item.description).toBe("update available · 0/1 points")
+      expect(item.description).toBe("update available, 0/1 points")
       expect(tree.getChildren()[0]?.contextValue).toBe("course.tmc.hasUpdates")
       settle()
       expect(view.badge).toEqual({ value: 1, tooltip: "1 exercise update" })

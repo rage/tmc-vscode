@@ -398,7 +398,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 16px minmax(8ch, 1fr) 9em 12em 3em 48px;
+    grid-template-columns: 16px minmax(16ch, 1fr) 8em 10em 3em 48px;
     align-items: center;
     column-gap: var(--tmc-space-3);
     min-height: var(--tmc-list-row-height, 22px);
@@ -453,11 +453,10 @@
     gap: var(--tmc-space-2);
     min-width: 0;
   }
+  /* Wraps rather than cuts: names that differ only at the end must stay tellable apart. */
   .name-text {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .name-button {
     padding: 0;
@@ -528,9 +527,9 @@
     opacity: 0;
   }
   /* The state goes first: the icons and the muted names of exercises not on disk tell most of it. */
-  @media (max-width: 640px) {
+  @media (max-width: 760px) {
     .row {
-      grid-template-columns: 16px minmax(8ch, 1fr) 10em 3em 48px;
+      grid-template-columns: 16px minmax(16ch, 1fr) 10em 3em 48px;
     }
     .state {
       display: none;
@@ -546,18 +545,10 @@
       grid-column: 2 / -1;
       flex-direction: row;
       flex-wrap: wrap;
-      column-gap: var(--tmc-space-1);
+      column-gap: var(--tmc-space-2);
     }
     .detail {
       grid-row: 3;
-    }
-    .deadline > * + *::before {
-      content: "· ";
-    }
-    /* Names that differ only at the end must not be cut to the same prefix. */
-    .name-button {
-      white-space: normal;
-      overflow-wrap: anywhere;
     }
   }
   @media (max-width: 300px) {

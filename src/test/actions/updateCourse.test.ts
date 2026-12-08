@@ -1,4 +1,5 @@
 import { Err, Ok } from "ts-results"
+import * as vscode from "vscode"
 
 import type {
   CombinedCourseData,
@@ -13,6 +14,8 @@ import { updateCourse } from "../../actions/updateCourse"
 import type { AuthState } from "../../api/authState"
 import type Langs from "../../api/langs"
 import type WorkspaceManager from "../../api/workspaceManager"
+import type { WorkspaceExercise } from "../../api/workspaceManager"
+import { ExerciseStatus } from "../../api/workspaceManager"
 import { UserData } from "../../config/userdata"
 import {
   ConnectionError,
@@ -35,6 +38,7 @@ import { idOfMoocCourse, idOfTmcCourse } from "../fixtures/identifiers"
 import {
   MOOC_COURSE_UUID,
   MOOC_EXERCISE_UUID,
+  MOOC_TASK_UUID,
   moocCourse,
   moocCourseProgress,
   moocExerciseSlides,
@@ -59,6 +63,27 @@ const storedMoocCourse: MoocLocalCourseData = {
   notifyAfter: 0,
 }
 
+const chapter = (lockingStatus: "NotUnlockedYet" | "Unlocked") => ({
+  id: "00000000-0000-4000-8000-0000000000c1",
+  chapter_number: 2,
+  name: "Loops",
+  locking_status: lockingStatus,
+  lock: null,
+})
+const storedAs = (lockingStatus: "NotUnlockedYet" | "Unlocked"): MoocLocalCourseData => ({
+  ...storedMoocCourse,
+  exercises: [
+    {
+      id: MOOC_EXERCISE_UUID,
+      name: "mooc_hello",
+      deadline: null,
+      passed: false,
+      availablePoints: 1,
+      awardedPoints: 0,
+      chapter: { name: "Loops", number: 2, lockingStatus },
+    },
+  ],
+})
 suite("updateCourse action (mooc)", function () {
   const courseId = idOfMoocCourse(MOOC_COURSE_UUID)
 
@@ -83,6 +108,13 @@ suite("updateCourse action (mooc)", function () {
     userData = new UserData(storage)
   }
 
+  const serveChapter = (lockingStatus: "NotUnlockedYet" | "Unlocked"): void => {
+    const [slide] = moocExerciseSlides
+    tmcMockValues.getMoocCourseData = Ok({
+      ...tmcMockValues.getMoocCourseData.unwrap(),
+      slides: slide ? [{ ...slide, chapter: chapter(lockingStatus) }] : [],
+    })
+  }
   beforeEach(async function () {
     ;[tmcMock, tmcMockValues] = createTMCMock()
     ;[workspaceManagerMock] = createWorkspaceMangerMock()
@@ -143,6 +175,112 @@ suite("updateCourse action (mooc)", function () {
     await updateCourse(actionContext(), courseId)
 
     expect(downloadFailures.has(closedId)).toBe(false)
+  })
+
+  suite("exercises of a chapter the student has not unlocked", function () {
+    const exerciseId = makeMoocKind({ moocExerciseId: MOOC_EXERCISE_UUID })
+    const folder = (status: ExerciseStatus): WorkspaceExercise => ({
+      id: exerciseId,
+      courseId,
+      backend: "mooc",
+      courseSlug: "mooc-python-course",
+      exerciseSlug: "mooc_hello",
+      status,
+      uri: vscode.Uri.file("/exercises/mooc_hello"),
+    })
+    let onDisk: WorkspaceExercise | undefined
+
+    beforeEach(function () {
+      onDisk = undefined
+      vi.mocked(workspaceManagerMock.getExercise).mockImplementation(() => onDisk)
+      vi.mocked(workspaceManagerMock.closeCourseExercises).mockImplementation(() =>
+        Promise.resolve(Ok(onDisk ? [onDisk] : [])),
+      )
+      vi.mocked(workspaceManagerMock.openCourseExercises).mockImplementation(() =>
+        Promise.resolve(Ok(onDisk ? [onDisk] : [])),
+      )
+    })
+
+    test("closes the ones open in the workspace", async function () {
+      onDisk = folder(ExerciseStatus.Open)
+      await storeCourse(storedAs("NotUnlockedYet"))
+      serveChapter("NotUnlockedYet")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.closeCourseExercises).toHaveBeenCalledWith(
+        "mooc",
+        "mooc-python-course",
+        [exerciseId],
+      )
+      expect(workspaceManagerMock.openCourseExercises).not.toHaveBeenCalled()
+    })
+
+    test("leaves the ones already closed alone", async function () {
+      onDisk = folder(ExerciseStatus.Closed)
+      await storeCourse(storedAs("NotUnlockedYet"))
+      serveChapter("NotUnlockedYet")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.closeCourseExercises).not.toHaveBeenCalled()
+      expect(workspaceManagerMock.openCourseExercises).not.toHaveBeenCalled()
+    })
+
+    test("reopens the closed ones when the chapter unlocks", async function () {
+      onDisk = folder(ExerciseStatus.Closed)
+      await storeCourse(storedAs("NotUnlockedYet"))
+      serveChapter("Unlocked")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.openCourseExercises).toHaveBeenCalledWith(
+        "mooc",
+        "mooc-python-course",
+        [exerciseId],
+      )
+    })
+
+    test("does not reopen a closed exercise of a chapter that was never locked", async function () {
+      onDisk = folder(ExerciseStatus.Closed)
+      await storeCourse(storedAs("Unlocked"))
+      serveChapter("Unlocked")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.openCourseExercises).not.toHaveBeenCalled()
+    })
+
+    test("totals the course's points over every exercise the backend lists", async function () {
+      tmcMockValues.getMoocCourseData = Ok({
+        ...tmcMockValues.getMoocCourseData.unwrap(),
+        progress: {
+          ...moocCourseProgress,
+          exercises: [
+            ...moocCourseProgress.exercises,
+            {
+              exercise_id: MOOC_TASK_UUID,
+              score_given: 5,
+              score_maximum: 40,
+              completed: false,
+              attempted: true,
+              standing: null,
+              max_tries: null,
+              tries_left: null,
+              pending_teacher_review: null,
+              exercise_locked: false,
+              reviewing_stage: null,
+              teacher_review: null,
+            },
+          ],
+        },
+      })
+
+      await updateCourse(actionContext(), courseId)
+
+      const stored = userData.getMoocCourses()[0]
+      expect([stored?.awardedPoints, stored?.availablePoints]).toEqual([6, 41])
+    })
   })
 
   test("refreshes the course metadata that the backend can change", async function () {

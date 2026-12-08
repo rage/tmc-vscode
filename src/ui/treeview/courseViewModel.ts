@@ -8,6 +8,8 @@ import type {
 import {
   CourseIdentifier,
   ExerciseIdentifier,
+  exerciseMaterialUrl,
+  isExerciseAwaitingUnlock,
   isSoftDeadlineBinding,
   LocalCourseData,
   LocalCourseExercise,
@@ -121,7 +123,8 @@ const REMOVED_PART: PartPlace = {
  * any chapter come last, under a part named after the course. Exercises on disk that the
  * backend no longer has, or that the course no longer lists, come after everything else.
  * Exercises in a chapter that has not opened yet are left out unless they are on disk, and so
- * are browser exercises, unless `state.showBrowserExercises`.
+ * are browser exercises, unless `state.showBrowserExercises`. A chapter the student has not
+ * unlocked yet stays as a part with no exercises, even for those on disk.
  */
 export function buildCourseView(course: LocalCourseData, state: CourseViewState): PartView[] {
   const courseTitle = LocalCourseData.getCourseTitle(course)
@@ -161,6 +164,10 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
     const onDisk = onDiskById.get(key)
     onDiskById.delete(key)
     const isRemoved = state.isRemoved(id)
+    if (!isRemoved && isExerciseAwaitingUnlock(ex)) {
+      parts.set(part.key, parts.get(part.key) ?? { ...part, exercises: [], hidden: [] })
+      continue
+    }
     const softDeadlineText = LocalCourseExercise.getSoftDeadline(ex)
     const softDeadline = softDeadlineText ? parseDate(softDeadlineText) : null
     const hardDeadline = ex.data.deadline ? parseDate(ex.data.deadline) : null
@@ -190,7 +197,7 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
       isHard: !isSoftDeadlineBinding(ex.data),
       isUpdateable: !isRemoved && updateableKeys.has(key),
       onDisk,
-      materialUrl: ex.kind === "mooc" ? ex.data.pageUrl : undefined,
+      materialUrl: ex.kind === "mooc" ? exerciseMaterialUrl(ex.data) : undefined,
       solutionUrl: isRemoved ? undefined : modelSolutionUrl({ exercise: ex, course }),
       mooc: ex.kind === "mooc" ? ex.data : undefined,
     }

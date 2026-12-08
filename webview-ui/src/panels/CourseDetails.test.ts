@@ -280,7 +280,7 @@ suite("the course home", () => {
       "3 / 8 points",
     )
     expect(screen.getByText("in 3 days")).toHaveAttribute("datetime", "2026-10-23T20:59:00Z")
-    expect(screen.getByText("· Oct 23, 2026, 11:59 PM")).toBeInTheDocument()
+    expect(screen.getByText("Oct 23, 2026, 11:59 PM")).toBeInTheDocument()
   })
 
   test("names a next deadline more than a week off by its date, once", async () => {

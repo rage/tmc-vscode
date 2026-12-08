@@ -3,6 +3,7 @@ import {
   backendName,
   CourseIdentifier,
   ExerciseIdentifier,
+  isExerciseAwaitingUnlock,
   LocalCourseData,
   LocalCourseExercise,
 } from "../../shared/lib"
@@ -98,6 +99,7 @@ export async function checkForExerciseUpdates(
     const courseId = LocalCourseData.getCourseId(course)
     return LocalCourseData.getExercises(course)
       .filter((x) => updateable.has(ExerciseIdentifier.key(LocalCourseExercise.getId(x))))
+      .filter((x) => !isExerciseAwaitingUnlock(x))
       .map((x) => ({
         courseId,
         exerciseId: LocalCourseExercise.getId(x),

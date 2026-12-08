@@ -317,6 +317,24 @@ export function submitRefusalOf(
   return SUBMIT_REFUSAL_PRIORITY.find((refusal) => applies.has(refusal))
 }
 
+/** Whether the student has not unlocked the chapter yet; its exercises stay off disk until then. */
+export function isChapterAwaitingUnlock(
+  chapter: Pick<MoocExerciseChapter, "lockingStatus" | "lock"> | undefined,
+): boolean {
+  if (chapter?.lockingStatus !== undefined) {
+    return chapter.lockingStatus === "NotUnlockedYet"
+  }
+  return (
+    chapter?.lock?.reason === "requires_points" ||
+    chapter?.lock?.reason === "requires_previous_completed"
+  )
+}
+
+/** Whether `exercise` is in a chapter the student has not unlocked yet. */
+export function isExerciseAwaitingUnlock(exercise: LocalCourseExercise): boolean {
+  return exercise.kind === "mooc" && isChapterAwaitingUnlock(exercise.data.chapter)
+}
+
 /** A few words for a row that cannot be submitted, e.g. "deadline passed". */
 export const SUBMIT_REFUSAL_LABELS: Record<SubmitRefusal, string> = {
   browserOnly: "done on the course page",
@@ -661,11 +679,24 @@ export namespace LocalCourseData {
     return closesAt <= now
   }
 
+  /**
+   * The course's new exercises that can be downloaded: those in a chapter the student has not
+   * unlocked yet wait, stored as new, until it opens.
+   */
   export function getNewExercises(lcd: LocalCourseData): ExerciseIdentifier[] {
     return match(
       lcd,
       (tmc) => tmc.newExercises.map((neid) => makeTmcKind({ tmcExerciseId: neid })),
-      (mooc) => mooc.newExercises.map((neid) => makeMoocKind({ moocExerciseId: neid })),
+      (mooc) => {
+        const awaiting = new Set(
+          mooc.exercises
+            .filter((exercise) => isChapterAwaitingUnlock(exercise.chapter))
+            .map((exercise) => exercise.id),
+        )
+        return mooc.newExercises
+          .filter((neid) => !awaiting.has(neid))
+          .map((neid) => makeMoocKind({ moocExerciseId: neid }))
+      },
     )
   }
 
@@ -692,6 +723,27 @@ export namespace LocalCourseData {
       (tmc) => tmc.exercises.map(makeTmcKind),
       (mooc) => mooc.exercises.map(makeMoocKind),
     )
+  }
+}
+
+/**
+ * The course material page a mooc exercise is on, scrolled to the exercise's own block; `undefined`
+ * when the backend sent no page. Coupled to the course material, which gives each exercise block
+ * its exercise id as its element id.
+ */
+export function exerciseMaterialUrl(
+  exercise: Pick<SharedMoocCourseExercise, "id" | "pageUrl">,
+): string | undefined {
+  const { id, pageUrl } = exercise
+  if (pageUrl === undefined) {
+    return undefined
+  }
+  try {
+    const url = new URL(pageUrl)
+    url.hash = id
+    return url.toString()
+  } catch {
+    return pageUrl
   }
 }
 

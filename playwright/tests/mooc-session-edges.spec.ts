@@ -86,6 +86,8 @@ vsCodeTest.describe(() => {
       await coursesView.goto()
 
       const addCourse = await coursesView.openAddCourse()
+      await expect(addCourse.section("tmc.mooc.fi").getByRole("list")).toBeHidden()
+      await addCourse.expandTmc()
 
       await expect(addCourse.card("Test Organization")).toBeVisible()
       await expect(

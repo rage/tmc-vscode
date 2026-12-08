@@ -140,9 +140,8 @@ suite("ExerciseSubmission panel (in progress)", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Sum of three numbers" }),
     ).toBeInTheDocument()
-    expect(
-      screen.getByText("Introduction to Programming · University of Helsinki"),
-    ).toBeInTheDocument()
+    expect(screen.getByText("Introduction to Programming")).toBeInTheDocument()
+    expect(screen.getByText("University of Helsinki")).toBeInTheDocument()
   })
 
   test("lists the progress steps, marking the earlier ones done", async () => {

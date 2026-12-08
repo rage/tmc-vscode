@@ -19,6 +19,7 @@ import { downloadFailures } from "../ui/downloadFailures"
 import { Logger } from "../utilities"
 import { toStoredMoocCourse, toStoredMoocExam, toStoredTmcCourse } from "../utilities/apiData"
 import { recordCourseAccessLoss } from "./courseAccess"
+import { syncLockedChapterExercises } from "./lockedChapterExercises"
 import type { ReadyActionContext } from "./types"
 
 /**
@@ -208,6 +209,7 @@ export async function updateCourse(
           .map((exercise) => makeMoocKind({ moocExerciseId: exercise.id }))
       : [],
   )
+  await syncLockedChapterExercises(actionContext, courseData, course)
   const isAiPolicyChanged =
     course.kind === "mooc" &&
     courseData.kind === "mooc" &&

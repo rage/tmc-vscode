@@ -7,8 +7,8 @@
   interface Props {
     /** The course or organization, in the card's level-3 heading. */
     name: string
-    /** Muted context under the name, e.g. the course's organization. */
-    context?: string | undefined
+    /** Muted context under the name, one line each, e.g. the course's organization. */
+    context?: readonly string[] | undefined
     description?: string | undefined
     /** The card's one control, at its right end or, narrow, under its text. */
     action: Snippet
@@ -23,7 +23,9 @@
 <li class="card">
   <div class="text">
     <h3 class="name">{name}</h3>
-    {#if context}<p class="muted context">{context}</p>{/if}
+    {#each context ?? [] as line (line)}
+      <p class="muted context">{line}</p>
+    {/each}
     {#if description}<p class="description">{description}</p>{/if}
   </div>
   <div class="action">{@render action()}</div>
