@@ -3,6 +3,7 @@
   import { assertUnreachable } from "../../shared/lib"
   import Button from "./components/Button.svelte"
   import CodeBlock from "./components/CodeBlock.svelte"
+  import Disclosure from "./components/Disclosure.svelte"
   import Notice from "./components/Notice.svelte"
   import PanelHeader from "./components/PanelHeader.svelte"
   import Spinner from "./components/Spinner.svelte"
@@ -80,12 +81,15 @@
 </script>
 
 {#snippet crashView({ title, message, stack }: Crash, retry: () => void)}
-  <PanelHeader title="TestMyCode ran into a problem" />
-  <Notice kind="error" title="{title}: {message}">
-    <p>This is a bug in the extension.</p>
-    {#if stack}
-      <CodeBlock label="Stack trace" code={stack} />
-    {/if}
+  <PanelHeader title="Something went wrong" />
+  <Notice kind="error" title="This screen stopped working">
+    <p>Reload it, or restart VS Code. If it keeps happening, report the problem.</p>
+    <Disclosure title="Show Details" headingLevel={2} persistAs="crashDetails">
+      <CodeBlock
+        label="Error details"
+        code={[`${title}: ${message}`, stack].filter(Boolean).join("\n")}
+      />
+    </Disclosure>
     {#snippet actions()}
       <Button onclick={retry}>Reload</Button>
       <Button

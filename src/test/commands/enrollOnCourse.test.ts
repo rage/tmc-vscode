@@ -4,6 +4,7 @@ import * as vscode from "vscode"
 
 import type { CourseIdentifier, LocalCourseData } from "../../../shared/lib"
 import { LocalCourseData as LocalCourseDataNs } from "../../../shared/lib"
+import { refreshCourseFor } from "../../actions/refreshCourse"
 import type { ReadyActionContext } from "../../actions/types"
 import { enrollOnCourse } from "../../commands/enrollOnCourse"
 import { MOOC_BACKEND_URL } from "../../config/constants"
@@ -11,6 +12,10 @@ import type { UserData } from "../../config/userdata"
 import { moocCourseExercise, moocLocalCourse } from "../fixtures/courses"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
+
+vi.mock("../../actions/refreshCourse", () => ({
+  refreshCourseFor: vi.fn(async () => Ok({ isUpdated: true, warnings: [] })),
+}))
 
 const PAGE = "https://courses.mooc.fi/org/uh-cs/courses/python/chapter-1/loops"
 
@@ -46,6 +51,33 @@ function contextWith(courses: LocalCourseData[]): ReadyActionContext {
 suite("enrollOnCourse", function () {
   afterEach(function () {
     vi.restoreAllMocks()
+  })
+
+  test("refreshes the course once the student comes back to VS Code from the page", async function () {
+    const vscodeModule: object = vscode
+    Object.defineProperty(vscodeModule, "env", {
+      value: { openExternal: vi.fn(async () => true) },
+      configurable: true,
+    })
+    let onFocus: ((state: { focused: boolean }) => void) | undefined
+    vi.spyOn(vscode.window, "onDidChangeWindowState").mockImplementation((listener) => {
+      onFocus = listener as typeof onFocus
+      return { dispose: () => (onFocus = undefined) }
+    })
+    const refused = courseWithPage("refused", true)
+    const context = contextWith([refused])
+
+    await enrollOnCourse(context)
+    onFocus?.({ focused: true })
+    onFocus?.({ focused: false })
+    expect(refreshCourseFor).not.toHaveBeenCalled()
+    onFocus?.({ focused: true })
+    onFocus?.({ focused: true })
+
+    expect(refreshCourseFor).toHaveBeenCalledExactlyOnceWith(
+      context,
+      LocalCourseDataNs.getCourseId(refused),
+    )
   })
 
   test("opens the page of the one course courses.mooc.fi refused the student on", async function () {

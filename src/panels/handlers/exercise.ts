@@ -41,7 +41,7 @@ export const exerciseHandlers = {
       // Silent: the panel that asked shows the failure, remedies included.
       return withOperation(
         actionContext.dialog,
-        { failure: "Failed to get a link to the exercise.", silent: true },
+        { failure: "Could not get a link to the exercise.", silent: true },
         () => actions.pasteExercise(actionContext, shown.exerciseId),
       )
     },
@@ -58,7 +58,7 @@ export const exerciseHandlers = {
       }
       const listed = await withOperation(
         actionContext.dialog,
-        { failure: "Failed to fetch old submissions.", silent: true },
+        { failure: "Could not fetch old submissions.", silent: true },
         () => actions.listOldSubmissions(actionContext, shown.exerciseId),
       )
       if (listed.err) {
@@ -88,7 +88,7 @@ export const exerciseHandlers = {
       }
       return withOperation(
         actionContext.dialog,
-        { failure: "Failed to restore the submission.", silent: true },
+        { failure: "Could not restore the submission.", silent: true },
         () =>
           restoreSubmission(actionContext, exercise, submission, () =>
             host.post({

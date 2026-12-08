@@ -227,10 +227,9 @@ suite("Submit exercise command", function () {
     expect(result.val).toBeInstanceOf(WorkspaceUntrustedError)
     expect(actions.submitExercise).not.toHaveBeenCalled()
     expect(vi.mocked(trustGate.refusal).mock.lastCall?.[1]).toEqual({
-      message: "The course workspace is trusted now. Submit ex-1?",
+      message: "Submit ex-1 now?",
       action: "Submit",
-      expiredMessage:
-        "That offer to submit ex-1 has expired, so nothing was sent. Submit it again to send your code as it is now.",
+      expiredMessage: "Nothing was sent. Submit ex-1 again to send your current code.",
     })
     retries.at(-1)?.()
     expect(executeCommand).toHaveBeenCalledWith("tmc.submitExercise", uri)

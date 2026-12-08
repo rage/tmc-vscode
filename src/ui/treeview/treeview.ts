@@ -4,7 +4,7 @@ import type { BackendKind } from "../../../shared/lib"
 import {
   CourseIdentifier,
   ExerciseIdentifier,
-  backendName,
+  backendLabel,
   LocalCourseData,
   CHECKING_LOGIN_MESSAGE,
   LOGIN_CHECK_RETRYING_MESSAGE,
@@ -189,7 +189,7 @@ export class CourseTreeItem extends vscode.TreeItem {
     ].join(".")
     const newExercises = countOf(newCount, "new exercise")
     const updates = countOf(updateCount, "exercise update")
-    const site = backendName(course.kind)
+    const site = backendLabel(course.kind)
     const languageCode = course.kind === "mooc" ? course.data.languageCode : undefined
     const origin = [site, languageCode].filter(Boolean).join(", ")
     this._tooltipLines = showFacts(this, title, [
@@ -207,13 +207,13 @@ export class CourseTreeItem extends vscode.TreeItem {
         description: "no access",
         spoken: "no access",
         tooltip:
-          "You no longer have access to this course. Its exercises on this computer still run their tests.",
+          "You no longer have access to this course. You can still run tests on the downloaded exercises.",
       },
       accessLoss === "notFound" && {
         description: "removed",
         spoken: "removed",
         tooltip:
-          "This course no longer exists. Its exercises on this computer still run their tests.",
+          "This course no longer exists. You can still run tests on the downloaded exercises.",
       },
       disabled &&
         !accessLoss && {
@@ -713,7 +713,7 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
     this._view.badge =
       counts.length > 0 ? { value: newCount + updateCount, tooltip: counts.join(", ") } : undefined
     const restricted = this._isRestricted
-      ? "This course workspace is in Restricted Mode. Trust it to run tests, submit and get help."
+      ? "Trust this course workspace to run tests, submit and get help."
       : undefined
     let status: string | undefined
     if (views.length === 0) {
@@ -725,8 +725,7 @@ export default class CoursesTree implements vscode.TreeDataProvider<CoursesViewR
     } else if (!this._isLoggedIn) {
       status = NOT_LOGGED_IN_MESSAGE
     } else if (this._unreachableBackends.size > 0) {
-      status =
-        "Could not reach the server. Showing the exercises on this computer; deadlines may be out of date."
+      status = "Could not connect. Showing saved exercises; deadlines may be out of date."
     }
     // An empty message hides it; the typings do not admit `undefined`.
     this._view.message = [restricted, status].filter((x) => x !== undefined).join(" ")

@@ -55,7 +55,9 @@ vsCodeTest(
 
       await courseHome.refresh()
 
-      await expect(courseHome.notices().getByText("AI policy changed")).toBeVisible({
+      await expect(
+        courseHome.notices().getByText("The AI policy of this course changed"),
+      ).toBeVisible({
         timeout: 30_000,
       })
       expect((await toasts()).filter((text) => /AI policy/.test(text))).toStrictEqual([])
@@ -66,7 +68,9 @@ vsCodeTest(
 
       await courseHome.refresh()
 
-      await expect(courseHome.notices().getByText("AI policy changed")).toBeHidden({
+      await expect(
+        courseHome.notices().getByText("The AI policy of this course changed"),
+      ).toBeHidden({
         timeout: 30_000,
       })
       expect((await toasts()).filter((text) => /AI policy/.test(text))).toStrictEqual([])

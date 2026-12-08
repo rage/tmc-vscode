@@ -8,7 +8,7 @@ export async function openExercisesFolder(actionContext: ReadyActionContext): Pr
   const { projectsDirectory } = actionContext.startup.resources
   if (!projectsDirectory) {
     void dialog.errorNotification(
-      "Opening the exercises folder is unavailable: the TestMyCode tools did not report where the exercises folder is.",
+      "Could not find the exercises folder. Restart VS Code and try again.",
       new Error("tmc-langs did not report an exercise directory"),
     )
     return

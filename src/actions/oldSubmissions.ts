@@ -53,7 +53,7 @@ function moocStatus(submission: ExerciseSlideSubmissionListItem, maxPoints: numb
     case "Pending":
       return "Pending"
     case "Unrecognized":
-      return "Unknown status"
+      return "Not graded"
   }
   return assertUnreachable(submission.grading_progress)
 }

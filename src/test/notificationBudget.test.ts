@@ -96,7 +96,7 @@ const BUDGET: Budget = {
   "src/panels/handlers/courseDetails.ts": { runAction: 3 },
   "src/panels/router.ts": { reportError: 1 },
   "src/storage/migration/exerciseData.ts": { progressNotification: 1, warningNotification: 1 },
-  "src/testing/exerciseTestController.ts": { notification: 4, warningNotification: 1 },
+  "src/testing/exerciseTestController.ts": { notification: 5, warningNotification: 1 },
   // Every action's native progress, the notification while its screen is out of sight included.
   "src/ui/actionProgress.ts": { progressNotification: 1 },
   // Once per language: the editor lacking Run and Debug is not a screen that could say so.

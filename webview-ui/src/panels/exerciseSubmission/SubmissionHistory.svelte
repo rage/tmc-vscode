@@ -210,7 +210,7 @@
 {:else}
   <h3>Submissions</h3>
   {@render rows(graded)}
-  <h3>Help requests and backups</h3>
+  <h3>Help links and backups</h3>
   {@render rows(ungraded)}
 {/if}
 

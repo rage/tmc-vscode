@@ -145,7 +145,7 @@ suite("Wipe command", function () {
     expect(stepsRun).toEqual([])
     expect(context.dialog.confirm).not.toHaveBeenCalled()
     expect(context.dialog.errorNotification).toHaveBeenCalledWith(
-      "Wiping the extension data is unavailable: the TestMyCode tools did not report where the exercises folder is.",
+      "Could not find the exercises folder. Restart VS Code and try again.",
       expect.any(Error),
     )
   })

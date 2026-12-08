@@ -8,6 +8,7 @@
     WebviewError,
   } from "../../../shared/lib"
   import {
+    countOf,
     findSubmissionSizeEntry,
     formatBytes,
     largestFiles,
@@ -72,15 +73,15 @@
     if (!report || !folder) {
       return []
     }
-    const root = report.root
-    const names = folder.path === "" ? [] : folder.path.split("/")
-    return [
-      root,
-      ...names.flatMap((_, index) => {
-        const entry = findSubmissionSizeEntry(root, names.slice(0, index + 1).join("/"))
-        return entry ? [entry] : []
-      }),
-    ]
+    const trail = [report.root]
+    for (const name of folder.path === "" ? [] : folder.path.split("/")) {
+      const next = trail.at(-1)?.children.find((child) => child.name === name)
+      if (!next) {
+        break
+      }
+      trail.push(next)
+    }
+    return trail
   })
   const largest = $derived(report ? largestFiles(report.root, LARGEST_FILE_COUNT) : [])
 
@@ -128,10 +129,6 @@
 
   function submit() {
     vscode.postMessage({ type: "runCommand", command: "tmc.submitExercise" })
-  }
-
-  function fileCountText(count: number): string {
-    return count === 1 ? "1 file" : `${count} files`
   }
 </script>
 
@@ -285,7 +282,7 @@
                     <vscode-icon name="folder" aria-hidden="true"></vscode-icon>
                     {entry.name}
                   </button>
-                  <span class="muted">{fileCountText(entry.fileCount)}</span>
+                  <span class="muted">{countOf(entry.fileCount, "file")}</span>
                 {:else}
                   <vscode-icon name="file" aria-hidden="true"></vscode-icon>
                   {entry.name}

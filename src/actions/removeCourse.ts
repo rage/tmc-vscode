@@ -36,14 +36,14 @@ export async function removeCourse(
   // First, so a failure leaves the course with its closed exercises and workspace intact.
   const deleteResult = await userData.deleteCourse(id)
   if (deleteResult.err) {
-    return failure(`Failed to remove "${courseName}" from your courses.`, deleteResult.val)
+    return failure(`Could not remove "${courseName}" from your courses.`, deleteResult.val)
   }
 
   const warnings: OperationWarning[] = []
   const unsetResult = await langs.unsetSetting(closedExercisesSettingKey(course.kind, courseName))
   if (unsetResult.err) {
     warnings.push({
-      headline: `Failed to clear the record of closed exercises for "${courseName}".`,
+      headline: `Could not clear the record of closed exercises for "${courseName}".`,
       error: unsetResult.val,
     })
   }
@@ -53,7 +53,7 @@ export async function removeCourse(
   const workspaceFileResult = await workspaceManager.deleteWorkspaceFile(courseName, course.kind)
   if (workspaceFileResult.err) {
     warnings.push({
-      headline: `Failed to remove the workspace file for "${courseName}".`,
+      headline: `Could not remove the workspace file for "${courseName}".`,
       error: workspaceFileResult.val,
     })
   }

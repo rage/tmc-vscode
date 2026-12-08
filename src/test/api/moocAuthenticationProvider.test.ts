@@ -34,7 +34,7 @@ suite("MoocAuthenticationProvider", function () {
     const sessions = await provider.getSessions(undefined)
 
     expect(sessions).toHaveLength(1)
-    expect(sessions[0]?.account.label).toBe("courses.mooc.fi")
+    expect(sessions[0]?.account.label).toBe("MOOC.fi")
     expect(sessions[0]?.accessToken).toBe("")
   })
 
@@ -49,7 +49,7 @@ suite("MoocAuthenticationProvider", function () {
     const session = await provider.createSession([])
 
     expect(account.login).toHaveBeenCalledOnce()
-    expect(session.account.label).toBe("courses.mooc.fi")
+    expect(session.account.label).toBe("MOOC.fi")
   })
 
   test("a login that does not succeed creates no session", async function () {
@@ -100,12 +100,12 @@ suite("MoocAuthenticationProvider", function () {
 
     const sessions = await provider.getSessions(undefined)
     expect(sessions.map((session) => session.account.label)).toEqual([
-      "Ada (ada@example.com) (courses.mooc.fi)",
+      "Ada (ada@example.com) (MOOC.fi)",
     ])
     expect(events).toHaveLength(1)
-    expect(events[0]?.removed?.map((session) => session.account.label)).toEqual(["courses.mooc.fi"])
+    expect(events[0]?.removed?.map((session) => session.account.label)).toEqual(["MOOC.fi"])
     expect(events[0]?.added?.map((session) => session.account.label)).toEqual([
-      "Ada (ada@example.com) (courses.mooc.fi)",
+      "Ada (ada@example.com) (MOOC.fi)",
     ])
   })
 })

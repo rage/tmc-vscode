@@ -331,7 +331,7 @@ export function registerCommands(
 
   register(SHOW_AI_USE_PROBLEM_COMMAND, instant("view"), async () => {
     if (!(await readyContext.startup.aiUseGate.showProblem())) {
-      void readyContext.dialog.notification("Nothing keeps AI assistance on any more.")
+      void readyContext.dialog.notification("Nothing is blocking this exercise anymore.")
     }
   })
 

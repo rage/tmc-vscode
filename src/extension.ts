@@ -132,9 +132,7 @@ function makeInitializationErrorReporter(dialog: Dialog): InitializationErrorRep
       if (!first) {
         return
       }
-      const notification =
-        `TestMyCode ${isDegraded ? "could not start" : "started with a problem"}. ` +
-        `${first.step} failed.`
+      const notification = `TestMyCode ${isDegraded ? "could not start" : "started with a problem"}.`
       // The startup help lists every failure, where Show Details of one would show only it.
       const startupHelp: NotificationButton = [
         "Show Details",
@@ -345,7 +343,7 @@ async function activateInner(
   let langs: Result<Langs, Error>
   if (cliPathResult.err) {
     langs = cliPathResult
-    reportInitializationError("Setting up the TestMyCode tools", cliPathResult.val)
+    reportInitializationError("Setting up TestMyCode", cliPathResult.val)
   } else {
     // fire-and-forget: verify the CLI's output contract matches this build's schema
     void init.verifyCliSchema(cliPathResult.val, context.extensionPath, globalState)
@@ -974,9 +972,8 @@ async function activateInner(
   } else if (readyContext && versionChange === "updated") {
     if ((semVerCompare(previousVersion ?? "", REDESIGN_VERSION, "patch") ?? 0) < 0) {
       void dialog.notification(
-        `TestMyCode ${EXTENSION_VERSION} looks different: your courses are in the TestMyCode view, ` +
-          "Run Tests and Submit are buttons in the editor title, and the old Ctrl+Shift+T, C and A " +
-          "shortcuts are gone.",
+        "TestMyCode looks different now. Courses are in the TestMyCode sidebar; Run Tests and " +
+          "Submit are in the editor's title bar.",
         [
           "What's New",
           (): void =>
@@ -986,7 +983,7 @@ async function activateInner(
             ),
         ],
         [
-          "Show Courses",
+          "Open Courses View",
           (): void => void vscode.commands.executeCommand(`${COURSES_VIEW_ID}.focus`),
         ],
       )

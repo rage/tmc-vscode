@@ -12,7 +12,6 @@
   } from "../../../shared/lib"
   import {
     ActionKeys,
-    aiAssistanceSentence,
     aiPolicyRule,
     countOf,
     courseHomeActionKey,
@@ -329,7 +328,7 @@
       view.isRestricted && {
         key: "restricted",
         tone: "warning",
-        title: "Restricted Mode",
+        title: "Not trusted yet",
         detail: "Trust this course workspace to run tests, submit and get help.",
         actions: [commandNoticeAction("Trust", "tmc.trustCourseWorkspace")],
       },
@@ -352,8 +351,8 @@
         view.isOffline && {
           key: "offline",
           tone: "warning",
-          title: "Could not reach the server",
-          detail: "Showing the exercises on this computer; deadlines may be out of date.",
+          title: "Could not connect",
+          detail: "Showing saved exercises; deadlines may be out of date.",
         },
       view.successor !== undefined && {
         key: "successor",
@@ -489,7 +488,7 @@
       view.aiPolicyChange !== null && {
         key: "aiPolicyChange",
         tone: "info",
-        title: "AI policy changed",
+        title: "The AI policy of this course changed",
         detail: view.aiPolicyChange,
         ondismiss: () => runCourseAction("dismissAiPolicyChange"),
         dismissLabel: "Dismiss the AI policy notice",
@@ -618,7 +617,6 @@
       <p class="ai-policy">
         <span class="muted">AI use:</span>
         {aiPolicyRule(view.aiPolicy.policy)}
-        <span class="muted">{aiAssistanceSentence(view.aiPolicy.isAiAllowed)}</span>
       </p>
     {/if}
 

@@ -89,7 +89,7 @@ export async function checkForExerciseUpdates(
 
   if (await recordUncheckedCourses(actionContext, unchecked)) {
     const error = new InsufficientScopeError(
-      `${backendName("mooc")} refused to serve your courses.`,
+      "Your MOOC.fi courses could not be checked for updates.",
     )
     Logger.warn(error.message)
     failures.push({ backend: "mooc", error })

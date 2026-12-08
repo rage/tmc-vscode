@@ -342,7 +342,7 @@ suite("updateCourse action (mooc)", function () {
     tmcMockValues.getEnrolledMoocCourses = Err(new InsufficientScopeError("no scope"))
 
     expect((await updateCourse(actionContext(), courseId)).unwrap().warnings).toEqual([
-      { headline: "Failed to update course data.", error: expect.any(InsufficientScopeError) },
+      { headline: "Could not update the course.", error: expect.any(InsufficientScopeError) },
     ])
 
     // updateCourse runs once per course and from a background poll, so a second

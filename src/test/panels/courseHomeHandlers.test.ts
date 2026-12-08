@@ -195,8 +195,8 @@ suite("the course home's exercise actions", function () {
       failure: {
         serial: expect.any(Number),
         tone: "error",
-        title: "Failed to download the exercise.",
-        operation: "Failed to download the exercise.",
+        title: "Could not download the exercise.",
+        operation: "Could not download the exercise.",
         error: { message: "The CLI exited with 1.", detailsId: expect.any(String) },
       },
     })
@@ -294,11 +294,11 @@ suite("the course home's course actions", function () {
         updated: [],
         warnings: [
           {
-            headline: "Failed to update hello.",
+            headline: "Could not update hello.",
             error: new Error("not a package"),
             failedExercises: [idOfTmcExercise(1)],
           },
-          { headline: "Failed to refresh local exercises.", error: new Error("disk") },
+          { headline: "Could not refresh local exercises.", error: new Error("disk") },
         ],
       }),
     )
@@ -310,10 +310,10 @@ suite("the course home's course actions", function () {
     )
 
     expect(vi.mocked(shownHost.post).mock.calls.map(([message]) => message)).toEqual([
-      { type: "failuresCleared", target: SOURCE, operation: "Failed to update exercises." },
+      { type: "failuresCleared", target: SOURCE, operation: "Could not update exercises." },
       expect.objectContaining({
         type: "operationFailed",
-        failure: expect.objectContaining({ title: "Failed to refresh local exercises." }),
+        failure: expect.objectContaining({ title: "Could not refresh local exercises." }),
       }),
     ])
   })
@@ -371,7 +371,7 @@ suite("the course home's course actions", function () {
       type: "operationFailed",
       target: SOURCE,
       failure: expect.objectContaining({
-        title: "Failed to install the Python extension.",
+        title: "Could not install the Python extension.",
         error: expect.objectContaining({ message: "Offline." }),
       }),
     })

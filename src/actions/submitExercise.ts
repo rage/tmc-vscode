@@ -173,10 +173,10 @@ interface UnfinishedGrading extends Submission {
 const unfinishedGradings = new Map<number, UnfinishedGrading>()
 
 const CANCELLED_VIEW: SubmissionView = {
-  ...submitFailedView({ message: "The submission was cancelled." }),
-  headline: "Submission cancelled",
+  ...submitFailedView({ message: "The submission was canceled." }),
+  headline: "Submission canceled",
   tone: "info",
-  explanation: "If it reached the server before you cancelled, it is graded and shows in History.",
+  explanation: "If it reached the server before you canceled, it is graded and shows in History.",
 }
 
 /** Drops what earlier submissions of `panel`'s exercise left pending. */
@@ -407,7 +407,7 @@ async function showOutcome(
             recorded.awardedPoints,
           )
     if (written.err) {
-      warnings.push({ headline: "Failed to record the grading.", error: written.val })
+      warnings.push({ headline: "Could not record the grading.", error: written.val })
     } else {
       exerciseDecorationProvider.updateDecorationsForExercises(exercise)
     }
@@ -457,7 +457,9 @@ export async function checkCanSubmit(
   const submit = submitterFor(actionContext.startup.langs, exercise.backend, exercise.id)
   if (!submit) {
     return Err(
-      new Error(`${exercise.exerciseSlug} is not a ${backendName(exercise.backend)} exercise.`),
+      new Error(
+        `${exercise.exerciseSlug} does not match its course. Refresh the courses and try again.`,
+      ),
     )
   }
   const stored = await storedExerciseInEditor(
@@ -588,7 +590,10 @@ async function submitChecked(
   if (saved.err) {
     return saved
   }
-  const size = await measureSubmission(actionContext, exercise)
+  const [size, fingerprint] = await Promise.all([
+    measureSubmission(actionContext, exercise),
+    fingerprintStudentFiles(actionContext, exercise),
+  ])
   if (size.err) {
     // The CLI checks the size again as it packs the submission.
     Logger.warn("Failed to measure the submission before sending it", size.val)
@@ -597,7 +602,6 @@ async function submitChecked(
     showSubmissionSize(actionContext, exercise, true)
     return Ok({ warnings: [] })
   }
-  const fingerprint = await fingerprintStudentFiles(actionContext, exercise)
   const submission: Submission = {
     panel: exerciseSubmissionPanel(exercise, { course, exercise: courseExercise }),
     exercise,

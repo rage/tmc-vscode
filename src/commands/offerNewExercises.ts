@@ -85,7 +85,7 @@ async function downloadInTurn(
     const downloaded = await withOperation(
       actionContext.dialog,
       {
-        failure: `Failed to download the new exercises of ${title}.`,
+        failure: `Could not download the new exercises of ${title}.`,
         shownIn: shownCourseHome.failureSink(courseId),
         isBackground: true,
       },

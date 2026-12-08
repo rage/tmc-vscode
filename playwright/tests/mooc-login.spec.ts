@@ -177,6 +177,6 @@ vsCodeTest.describe(() => {
     await expect(loginScreen.statusBarMessage("Logged in.")).toBeVisible()
 
     await page.getByRole("button", { name: "Accounts" }).click()
-    await expect(page.getByRole("menuitem", { name: /courses\.mooc\.fi/ })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: /MOOC\.fi/ })).toBeVisible()
   })
 })

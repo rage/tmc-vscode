@@ -180,7 +180,7 @@ suite("AccountStatusBarItem", function () {
       session: { kind: "tmc" },
     })
 
-    expect(item.text).toBe("$(account) tmc.mooc.fi")
+    expect(item.text).toBe("$(account) Old login")
     expect(item.command).toBe("tmc.showMoocLogin")
   })
 
@@ -213,7 +213,7 @@ suite("showAccountMenu", function () {
     const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
     vi.spyOn(vscode.window, "showQuickPick").mockImplementation((async (
       items: readonly { label: string }[],
-    ) => items.find((x) => x.label === "$(book) Show Courses")) as never)
+    ) => items.find((x) => x.label === "$(book) Open Courses View")) as never)
 
     await showAccountMenu(new Dialog())
 

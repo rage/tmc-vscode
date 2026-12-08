@@ -95,7 +95,7 @@ suite("SubmissionHistory component", () => {
     listWith([passed, helpRequest, backup])
 
     expect(await screen.findByRole("heading", { name: "Submissions" })).toBeInTheDocument()
-    const ungraded = screen.getByRole("heading", { name: "Help requests and backups" })
+    const ungraded = screen.getByRole("heading", { name: "Help links and backups" })
     const list = ungraded.nextElementSibling as HTMLElement
     expect(
       within(list)

@@ -152,7 +152,7 @@ export const addCourseHandlers = {
       const { exam } = listed
       const added = await withOperation(
         actionContext.dialog,
-        { failure: "Failed to add course.", silent: true },
+        { failure: "Could not add the course.", silent: true },
         () =>
           exam
             ? actions.addMoocExam(actionContext, exam)

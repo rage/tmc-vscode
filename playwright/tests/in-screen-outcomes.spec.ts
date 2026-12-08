@@ -34,10 +34,10 @@ vsCodeTest(
     const coursesView = new CoursesViewPage(page, webview)
     const courseHome = new CourseHomePage(page, webview)
     const tmc = new TmcPage(page, webview)
-    const failure = courseHome.webview.getByRole("alert").filter({ hasText: /Failed to download/ })
+    const failure = courseHome.webview.getByRole("alert").filter({ hasText: /Could not download/ })
     const toast = page
       .locator(".notifications-toasts .notification-toast")
-      .filter({ hasText: /Failed to download/ })
+      .filter({ hasText: /Could not download/ })
 
     await vsCodeTest.step("a failure on screen shows in Course Details alone", async () => {
       await coursesView.goto()

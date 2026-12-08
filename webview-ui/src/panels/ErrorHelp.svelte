@@ -88,7 +88,7 @@
     if (topic.kind === "startup") {
       return {
         primary: {
-          label: "Restart Extension Host",
+          label: "Restart TestMyCode",
           onclick: () => runCommand("workbench.action.restartExtensionHost"),
         },
         secondary: [showLogs, reportIssue],
@@ -123,7 +123,7 @@
 </PanelHeader>
 
 {#if topic.kind === "startup"}
-  <StatusBanner tone="failed" title="Initializing the extension failed">
+  <StatusBanner tone="failed" title="TestMyCode could not start">
     <p>Courses and exercises are unavailable until TestMyCode starts.</p>
   </StatusBanner>
 {:else if topic.kind === "operation" && topic.details}
@@ -142,7 +142,7 @@
     </p>
   </StatusBanner>
 {:else}
-  <StatusBanner tone="info" title="If the TestMyCode tools fail">
+  <StatusBanner tone="info" title="If TestMyCode keeps failing">
     <p>{topic.hint}</p>
   </StatusBanner>
 {/if}
@@ -183,9 +183,8 @@
 
   <Section title="What you can try">
     <p>
-      Restarting the extension host initializes the extension again. For more detail in the logs,
-      set
-      <code>testMyCode.logLevel</code> to <code>verbose</code> first.
+      Restart TestMyCode starts it again. For more detail in the logs, first set the Log Level
+      setting to Verbose.
     </p>
   </Section>
 {:else if topic.kind === "operation" && topic.details}
@@ -195,9 +194,9 @@
 {/if}
 
 {#if panel.cliFolder}
-  <Section title="TestMyCode tools folder">
+  <Section title="TestMyCode folder">
     <p class="muted">An antivirus or security program may need to allow this folder.</p>
-    <CodeBlock label="TestMyCode tools folder" code={panel.cliFolder} oncopy={copy} />
+    <CodeBlock label="TestMyCode folder" code={panel.cliFolder} oncopy={copy} />
     <p>
       <Button secondary onclick={() => void copy(panel.cliFolder ?? "")}>Copy</Button>
       <Button secondary onclick={revealCliFolder}>Reveal in File Explorer</Button>

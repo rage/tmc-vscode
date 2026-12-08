@@ -73,11 +73,11 @@ const presentations: Record<AccountStatus, AccountPresentation> = {
     command: "tmc.showAccountMenu",
   },
   legacyLogin: {
-    text: "$(account) tmc.mooc.fi",
+    text: "$(account) Old login",
     tooltip:
-      "**TestMyCode**\n\nLogged in with an old tmc.mooc.fi login. Log in with your MOOC.fi " +
-      "account to use courses on courses.mooc.fi too.",
-    accessibilityLabel: "TestMyCode: logged in with an old tmc.mooc.fi login. Log in with MOOC.fi",
+      "**TestMyCode**\n\nYou are logged in with an old login. Log in with your MOOC.fi " +
+      "account to use all courses.",
+    accessibilityLabel: "TestMyCode: logged in with an old login. Log in with your MOOC.fi account",
     command: "tmc.showMoocLogin",
   },
   loggedOut: {
@@ -176,13 +176,13 @@ export async function showAccountMenu(
       placeHolder: label
         ? `Logged in as ${label}`
         : session?.kind === "tmc"
-          ? "Logged in with an old tmc.mooc.fi login"
+          ? "Logged in with an old login"
           : "Logged in with your MOOC.fi account",
     },
     ...(session?.kind === "tmc"
       ? [{ label: "$(sign-in) Log In with MOOC.fi", value: "tmc.showMoocLogin" }]
       : []),
-    { label: "$(book) Show Courses", value: "tmc.myCourses" },
+    { label: "$(book) Open Courses View", value: "tmc.myCourses" },
     { label: "$(gear) Open Settings", value: "tmc.settings" },
     { label: "$(sign-out) Log Out", value: "tmc.logout" },
   )

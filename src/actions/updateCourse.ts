@@ -74,7 +74,7 @@ function sessionRefusalWarnings(
     return []
   }
   authState.sessionRefusalsReported.add(backend)
-  return [{ headline: "Failed to update course data.", error }]
+  return [{ headline: "Could not update the course.", error }]
 }
 
 /** A course whose AI-use policy a refresh found changed. */

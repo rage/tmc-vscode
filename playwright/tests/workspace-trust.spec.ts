@@ -14,7 +14,7 @@ const FIRST_EXERCISE = "01_passing_exercise"
 const SECOND_EXERCISE = "02_failing_exercise"
 const MOOC_COURSE = "MOOC Python Course"
 const MOOC_EXERCISE = "passing_exercise"
-const RESTRICTED_MESSAGE = "This course workspace is in Restricted Mode"
+const RESTRICTED_MESSAGE = "Trust this course workspace to run tests, submit and get help."
 const WORKSPACE_QUESTION = "Do you trust the authors of the files in this workspace?"
 const FOLDER_QUESTION = "Do you trust the authors of the files in this folder?"
 
@@ -65,8 +65,8 @@ async function openCourseWorkspace(
   courseTitle: string,
   isTrusted: boolean,
 ): Promise<void> {
-  const offer = toast(page, `The exercises of ${courseTitle} open in its course workspace.`)
-  await offer.getByRole("button", { name: "Open Course Workspace" }).click()
+  const offer = toast(page, `Open ${courseTitle} in its course workspace to run tests and submit?`)
+  await offer.getByRole("button", { name: "Open Workspace" }).click()
   if (isAskedOnStartup) {
     await answer(
       page,
@@ -208,10 +208,7 @@ vsCodeTest(
       const refusal = toast(page, RESTRICTED_MESSAGE)
       await refusal.getByRole("button", { name: "Trust Course Workspace" }).click()
       await answer(page, WORKSPACE_QUESTION, "Trust Workspace & Continue")
-      const offer = toast(
-        page,
-        new RegExp(`The course workspace is trusted now\\. Submit \\S*${FIRST_EXERCISE}\\?`),
-      )
+      const offer = toast(page, new RegExp(`Submit \\S*${FIRST_EXERCISE} now\\?`))
       const result = new TmcPage(page, webview)
         .getSidePanel()
         .getByRole("heading", { name: "Passed", exact: true })

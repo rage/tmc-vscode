@@ -88,11 +88,11 @@ suite("Exercise command runner", function () {
     const cause = new Error("langs exited with 1")
 
     await runForExercise(actionContext(), uri, "Resetting the exercise", async () =>
-      failure("Failed to reset exercise.", cause),
+      failure("Could not reset the exercise.", cause),
     )
 
     expect(stubContext.dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to reset exercise.",
+      "Could not reset the exercise.",
       cause,
     )
   })

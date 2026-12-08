@@ -7,7 +7,7 @@ import { withinShadowRoot } from "../test/shadow"
 import ErrorHelp from "./ErrorHelp.svelte"
 
 const DETAILS: ErrorDetails = {
-  summary: "Failed to download the exercise. tmc.mooc.fi returned an error (500).",
+  summary: "Could not download the exercise. tmc.mooc.fi returned an error (500).",
   actions: [],
   causeChain: "Server Error: 500 from https://tmc.mooc.fi\n\nCaused by: Error: reset",
   occurredAt: "2026-10-01T09:00:00.000Z",
@@ -16,9 +16,7 @@ const DETAILS: ErrorDetails = {
 suite("ErrorHelp panel after a failed start", () => {
   test("renders the failure heading and asks the host only for the log", () => {
     render(ErrorHelp, { props: { panel: startupHelpPanel() } })
-    expect(
-      screen.getByRole("heading", { name: "Initializing the extension failed" }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "TestMyCode could not start" })).toBeInTheDocument()
     expect(postedMessages.mock.calls.map(([message]) => message)).toEqual([
       {
         type: "requestLogTail",
@@ -83,7 +81,7 @@ suite("ErrorHelp panel after a failed start", () => {
   })
 
   test.each([
-    ["Restart Extension Host", "workbench.action.restartExtensionHost"],
+    ["Restart TestMyCode", "workbench.action.restartExtensionHost"],
     ["Show Logs", "tmc.logs"],
     ["Report an Issue", "workbench.action.openIssueReporter"],
   ])("%s runs %s in the extension host", async (name, command) => {
@@ -193,7 +191,7 @@ suite("ErrorHelp panel with no failure", () => {
       },
     })
 
-    expect(screen.queryByText(/Initializing the extension failed/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/TestMyCode could not start/)).not.toBeInTheDocument()
     expect(screen.getByText("Try an exception for /tmp/cli.")).toBeInTheDocument()
   })
 })
@@ -207,7 +205,7 @@ suite("ErrorHelp panel CLI folder", () => {
   test("shows the real folder with Copy and Reveal", async () => {
     render(ErrorHelp, { props: { panel } })
 
-    expect(screen.getByRole("group", { name: "TestMyCode tools folder" })).toHaveTextContent(
+    expect(screen.getByRole("group", { name: "TestMyCode folder" })).toHaveTextContent(
       "C:\\Users\\s\\AppData\\Local\\cli",
     )
     postedMessages.mockClear()

@@ -161,7 +161,7 @@ suite("Open Next Exercise command", function () {
 
     expect(showExerciseSourceFile).not.toHaveBeenCalled()
     expect(executeCommand).toHaveBeenCalledExactlyOnceWith("tmc.courseDetails", idOfTmcCourse(42))
-    expect(failures).toEqual(["Failed to open the next exercise. offline"])
+    expect(failures).toEqual(["Could not open the next exercise. offline"])
     expect(context.dialog.reportError).not.toHaveBeenCalled()
   })
 

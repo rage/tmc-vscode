@@ -2,7 +2,7 @@ import type { Result } from "ts-results"
 import { Err, Ok } from "ts-results"
 
 import type { SubmissionSizePanel, SubmissionSizeReport } from "../../../shared/lib"
-import { formatBytes } from "../../../shared/lib"
+import { countOf, formatBytes } from "../../../shared/lib"
 import * as actions from "../../actions"
 import type { ReadyActionContext } from "../../actions/types"
 import { withOperation } from "../../api/withOperation"
@@ -21,7 +21,7 @@ export const submissionSizeHandlers = {
       // Silent: the panel that asked shows the failure.
       return withOperation(
         actionContext.dialog,
-        { failure: "Failed to measure the submission.", silent: true },
+        { failure: "Could not measure the submission.", silent: true },
         () => actions.measureSubmission(actionContext, exercise.val),
       )
     },
@@ -45,7 +45,7 @@ export const submissionSizeHandlers = {
       const isConfirmed = await actionContext.dialog.confirm(`Delete ${path}?`, {
         confirmLabel: "Delete",
         detail: isFolder
-          ? `The folder holds ${fileCount === 1 ? "1 submitted file" : `${fileCount} submitted files`} ` +
+          ? `The folder holds ${countOf(fileCount, "submitted file")} ` +
             `(${formatBytes(bytes)}). Everything in it is deleted from this computer, also files ` +
             "that are not submitted. This cannot be undone."
           : `The file (${formatBytes(bytes)}) is deleted from this computer. This cannot be undone.`,
@@ -55,7 +55,7 @@ export const submissionSizeHandlers = {
       }
       const deleted = await withOperation(
         actionContext.dialog,
-        { failure: `Failed to delete ${path}.`, silent: true },
+        { failure: `Could not delete ${path}.`, silent: true },
         () => actions.deleteSubmittedEntry(exercise.val, entry.val),
       )
       return deleted.err ? deleted : Ok("deleted")

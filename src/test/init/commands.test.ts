@@ -373,7 +373,7 @@ suite("registerCommands", function () {
     await expect(handlers.get("tmc.showMoocLogin")?.()).resolves.toBeUndefined()
 
     expect(vi.mocked(actionContext.dialog.reportError)).toHaveBeenCalledWith(
-      "Failed to run Log In.",
+      "Could not run Log In.",
       expect.objectContaining({ message: "the CLI could not start" }),
     )
   })
@@ -1110,7 +1110,7 @@ suite("registered command handlers", function () {
 
     expect(executeCommand).not.toHaveBeenCalled()
     expect(actionContext.dialog.errorNotification).toHaveBeenCalledWith(
-      "Opening the exercises folder is unavailable: the TestMyCode tools did not report where the exercises folder is.",
+      "Could not find the exercises folder. Restart VS Code and try again.",
       expect.any(Error),
     )
   })

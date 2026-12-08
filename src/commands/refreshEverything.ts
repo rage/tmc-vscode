@@ -16,7 +16,7 @@ import { offerNewExercises } from "./offerNewExercises"
 import { showCourseHomeButton } from "./showCourseHome"
 import { updateExercises } from "./updateExercises"
 
-const REFRESH_FAILED = "Failed to check for course updates."
+const REFRESH_FAILED = "Could not check for course updates."
 
 const REFRESH_BUSY = "A refresh is already in progress."
 
@@ -149,9 +149,8 @@ function reportRefreshWarnings(
 }
 
 /**
- * Notes in its course home each course whose AI policy changed, and what that does to AI
- * assistance: the workspace follows the policy silently, and a refused submit would otherwise be
- * the first sign. A course whose home is not on screen is notified too.
+ * Notes in its course home each course whose AI policy changed, with the new rule. A course whose
+ * home is not on screen is notified too.
  */
 function announceAiPolicyChanges(
   { dialog }: ReadyActionContext,

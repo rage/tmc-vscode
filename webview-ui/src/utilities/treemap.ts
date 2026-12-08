@@ -36,28 +36,36 @@ export function squarify<T>(
   const tiles: TreemapTile<T>[] = []
   const free: Rectangle = { x: 0, y: 0, width, height }
   let row: typeof areas = []
+  let rowSum = 0
   for (const next of areas) {
     const side = Math.min(free.width, free.height)
-    if (row.length === 0 || worstRatio([...row, next], side) <= worstRatio(row, side)) {
+    // Sorted largest first, so a row's first tile is its largest and its last its smallest.
+    const largest = row[0]?.area ?? next.area
+    const smallest = row.at(-1)?.area ?? next.area
+    if (
+      row.length === 0 ||
+      worstRatio(rowSum + next.area, largest, next.area, side) <=
+        worstRatio(rowSum, largest, smallest, side)
+    ) {
       row.push(next)
+      rowSum += next.area
     } else {
       tiles.push(...placeRow(row, free))
       row = [next]
+      rowSum = next.area
     }
   }
   tiles.push(...placeRow(row, free))
   return tiles
 }
 
-/** The most elongated aspect ratio among `row`'s tiles, laid along a side of length `side`. */
-function worstRatio(row: readonly { area: number }[], side: number): number {
-  const sum = row.reduce((total, { area }) => total + area, 0)
+/**
+ * The most elongated aspect ratio among a row's tiles of total area `sum`, laid along a side of
+ * length `side`; only its largest and smallest tiles can be the worst.
+ */
+function worstRatio(sum: number, largest: number, smallest: number, side: number): number {
   const sideSquared = side * side
-  return Math.max(
-    ...row.map(({ area }) =>
-      Math.max((sideSquared * area) / (sum * sum), (sum * sum) / (sideSquared * area)),
-    ),
-  )
+  return Math.max((sideSquared * largest) / (sum * sum), (sum * sum) / (sideSquared * smallest))
 }
 
 /** Lays `row` along the shorter side of `free` and takes the strip it fills out of `free`. */

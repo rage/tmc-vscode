@@ -114,7 +114,7 @@ export async function dispatch(
   try {
     if (handler.requiresReady && !isReady(actionContext)) {
       fail(
-        "This action is unavailable.",
+        "TestMyCode did not start properly. Restart VS Code and try again.",
         new InitializationError("The extension did not initialize properly"),
       )
       return
@@ -132,7 +132,7 @@ export async function dispatch(
     }
   } catch (error) {
     Logger.error(`Failed to handle "${message.type}" from the webview`, error)
-    fail("Something went wrong while handling that action.", toError(error))
+    fail("That did not work. Try again.", toError(error))
   } finally {
     // Ends the button's wait on the host; what the message started shows in `runningActions`.
     if (tracked) {

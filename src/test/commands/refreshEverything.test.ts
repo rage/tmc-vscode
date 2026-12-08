@@ -93,7 +93,7 @@ function contextWithCourses(
 
 /** Failed-refresh headlines logged rather than shown. */
 const headlineLogs = (): unknown[][] =>
-  vi.mocked(Logger.warn).mock.calls.filter(([m]) => m === "Failed to fetch updates for course-1.")
+  vi.mocked(Logger.warn).mock.calls.filter(([m]) => m === "Could not fetch updates for course-1.")
 
 suite("refreshEverything command", function () {
   beforeEach(function () {
@@ -242,7 +242,7 @@ suite("refreshEverything reporting", function () {
     await refreshEverything(actionContext, { silent: false })
 
     expect(dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to fetch updates for course-1.",
+      "Could not fetch updates for course-1.",
       expect.objectContaining({ message: "connection lost" }),
     )
     expect(headlineLogs()).toHaveLength(0)
@@ -250,7 +250,7 @@ suite("refreshEverything reporting", function () {
 
   test("a silent refresh still shows the warning an operation raised", async function () {
     vi.mocked(updateCourse).mockImplementation(async (context) => {
-      void context.dialog.reportError("Failed to update course data.", new Error("scope"))
+      void context.dialog.reportError("Could not update the course.", new Error("scope"))
       return Ok({ isUpdated: false, warnings: [] })
     })
     const [actionContext, dialog] = contextWithCourses([tmcCourse(1, 0, [])])
@@ -258,7 +258,7 @@ suite("refreshEverything reporting", function () {
     await refreshEverything(actionContext, { silent: true })
 
     expect(dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to update course data.",
+      "Could not update the course.",
       expect.objectContaining({ message: "scope" }),
     )
   })
@@ -291,7 +291,7 @@ suite("refreshEverything's new-exercises prompt", function () {
     expect(buttons(dialog).map(([label]) => label)).toEqual(["Download", "Later"])
   })
 
-  test("announces a changed AI policy, and what it does to AI assistance", async function () {
+  test("announces a changed AI policy with its rule", async function () {
     const course = moocLocalCourse({ title: "Mooc Course", aiPolicy: "full_use" })
     const [actionContext, dialog] = contextWithCourses([course])
     vi.mocked(updateCourse).mockResolvedValue(
@@ -301,13 +301,12 @@ suite("refreshEverything's new-exercises prompt", function () {
     await refreshEverything(actionContext, { silent: true })
 
     expect(dialog.notification).toHaveBeenCalledExactlyOnceWith(
-      "Mooc Course changed its AI policy: AI may be used freely, with disclosure." +
-        " AI assistance is on in this course.",
+      "Mooc Course changed its AI policy: AI may be used freely, with disclosure.",
       expect.anything(),
     )
   })
 
-  test("announces a changed AI policy that leaves AI assistance as it was in the same words", async function () {
+  test("announces a policy change that keeps AI as it was in the same words", async function () {
     const course = moocLocalCourse({ title: "Mooc Course", aiPolicy: "no_ai" })
     const [actionContext, dialog] = contextWithCourses([course])
     vi.mocked(updateCourse).mockResolvedValue(
@@ -317,8 +316,7 @@ suite("refreshEverything's new-exercises prompt", function () {
     await refreshEverything(actionContext, { silent: true })
 
     expect(dialog.notification).toHaveBeenCalledExactlyOnceWith(
-      "Mooc Course changed its AI policy: AI may not be used at any point." +
-        " AI assistance is off in this course.",
+      "Mooc Course changed its AI policy: AI may not be used at any point.",
       expect.anything(),
     )
   })
@@ -338,9 +336,7 @@ suite("refreshEverything's new-exercises prompt", function () {
 
     await refreshEverything(actionContext, { silent: true })
 
-    expect(recentPolicyChanges.get(course)).toBe(
-      "AI may not be used at any point. AI assistance is off in this course.",
-    )
+    expect(recentPolicyChanges.get(course)).toBe("AI may not be used at any point.")
     expect(dialog.notification).not.toHaveBeenCalled()
   })
 
@@ -350,7 +346,7 @@ suite("refreshEverything's new-exercises prompt", function () {
     vi.mocked(updateCourse).mockResolvedValue(
       Ok({
         isUpdated: true,
-        warnings: [{ headline: "Failed to update course data.", error: refusal }],
+        warnings: [{ headline: "Could not update the course.", error: refusal }],
       }),
     )
     shownCourseHome.set(idOfTmcCourse(1))
@@ -366,7 +362,7 @@ suite("refreshEverything's new-exercises prompt", function () {
     expect(shown).toEqual([
       {
         courseId: idOfTmcCourse(1),
-        headline: "Failed to update course data.",
+        headline: "Could not update the course.",
         error: refusal,
         tone: "error",
       },

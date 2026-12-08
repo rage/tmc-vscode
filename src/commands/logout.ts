@@ -17,7 +17,7 @@ export async function logout(actionContext: ReadyActionContext): Promise<void> {
       feedback: { kind: "notification" },
       whenRunning: "join",
       doneLabel: "Logged out",
-      failure: { failure: "Failed to log out." },
+      failure: { failure: "Could not log out." },
     },
     async () => {
       const result = await actions.logout(actionContext)

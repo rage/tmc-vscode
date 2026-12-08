@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { SubmissionSizeEntry } from "../../../../shared/lib"
-  import { formatBytes } from "../../../../shared/lib"
+  import { countOf, formatBytes } from "../../../../shared/lib"
   import type { NestedTreemapTile } from "../../utilities/treemap"
   import { nestedTreemap } from "../../utilities/treemap"
   import { shareText } from "./share"
@@ -136,10 +136,6 @@
       `height: calc(${(tile.height / height) * 100}% - ${TILE_GAP_PX}px)`,
     ].join("; ")
   }
-
-  function smallerText(fileCount: number): string {
-    return fileCount === 1 ? "1 smaller file" : `${fileCount} smaller files`
-  }
 </script>
 
 <div
@@ -180,7 +176,7 @@
   {/each}
   <!-- The table below lists these files one by one. -->
   {#each smallerTiles as tile (tile.smaller.key)}
-    {@const text = `${smallerText(tile.smaller.fileCount)}, ${formatBytes(tile.smaller.bytes)}`}
+    {@const text = `${countOf(tile.smaller.fileCount, "smaller file")}, ${formatBytes(tile.smaller.bytes)}`}
     <div class="tile smaller" style={placement(tile)} title={text} aria-hidden="true">
       {#if isLabeled(tile)}<span class="label">{text}</span>{/if}
     </div>

@@ -127,7 +127,7 @@ export class CommandTable {
     try {
       return await (definition.run as (...args: unknown[]) => unknown)(...args)
     } catch (e) {
-      void this._dialog.reportError(`Failed to run ${this._titleOf(id)}.`, toError(e))
+      void this._dialog.reportError(`Could not run ${this._titleOf(id)}.`, toError(e))
       return undefined
     }
   }

@@ -263,7 +263,7 @@ suite("openWorkspace command", function () {
     await openWorkspace(actionContext(), course)
 
     expect(dialogMock.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to open the course workspace.",
+      "Could not open the course workspace.",
       error,
     )
     expect(openedFolder()).toBeUndefined()

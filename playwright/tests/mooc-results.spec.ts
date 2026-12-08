@@ -64,7 +64,7 @@ vsCodeTest(
 
       await expect(coursesView.row("Removed from the course")).toBeVisible()
       await expect(exercise).toHaveAccessibleName(/removed from the course/)
-      await expect(coursesView.notificationToast("Failed to check")).toBeHidden()
+      await expect(coursesView.notificationToast("Could not check")).toBeHidden()
     })
   },
 )

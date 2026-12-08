@@ -104,7 +104,10 @@ suite("downloadExerciseUpdates action", function () {
 
     expect(refreshLocalExercises).toHaveBeenCalledOnce()
     expect(result.unwrap().warnings).toEqual([
-      { headline: "Failed to refresh local exercises.", error: expect.any(Error) },
+      {
+        headline: "Could not update the list of exercises on this computer.",
+        error: expect.any(Error),
+      },
     ])
   })
 
@@ -158,7 +161,7 @@ suite("downloadExerciseUpdates action", function () {
     const result = await downloadExerciseUpdates(contextNamingById(), [update(1, 10)], true)
 
     expect(result.unwrap().warnings).toEqual([
-      { headline: "Failed to update exercises.", error: lost },
+      { headline: "Could not update exercises.", error: lost },
     ])
   })
 })

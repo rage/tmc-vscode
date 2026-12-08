@@ -209,6 +209,7 @@ export class ExerciseTestController implements vscode.Disposable {
       source.onCancellationRequested(() => cancellation.cancel()),
     )
     let busy: Result<void, Error> = Ok.EMPTY
+    const failedSlugs: string[] = []
     try {
       for (const [item] of requested) {
         run.enqueued(item)
@@ -231,12 +232,16 @@ export class ExerciseTestController implements vscode.Disposable {
           const failure = this._reportError(run, item, outcome.val)
           if (requested.length === 1 && failure) {
             this._showFailure(exercise, failure)
+          } else if (failure) {
+            failedSlugs.push(exercise.exerciseSlug)
           }
         } else {
           reachWalkthroughMilestone("test-my-code:HasRunTests")
           const reported = await this._reportOutcome(run, item, exercise, outcome.val)
           if (requested.length === 1) {
             this._offerSubmit(exercise, outcome.val, reported)
+          } else if (typeof reported === "object") {
+            failedSlugs.push(exercise.exerciseSlug)
           }
         }
       }
@@ -244,6 +249,12 @@ export class ExerciseTestController implements vscode.Disposable {
       run.end()
       forwards.forEach((forward) => forward.dispose())
       cancellation.dispose()
+    }
+    if (failedSlugs.length > 0) {
+      void this._actionContext.dialog.notification(
+        `Not passed on your computer: ${failedSlugs.join(", ")}.`,
+        SHOW_TEST_OUTPUT_BUTTON,
+      )
     }
     return busy
   }
@@ -426,18 +437,15 @@ export class ExerciseTestController implements vscode.Disposable {
   }
 
   private _showFailure(exercise: WorkspaceExercise, failure: LocalRunFailure): void {
-    const isShown = showLocalRunInResults(this._actionContext, exercise, (shownAt) =>
+    const shown = showLocalRunInResults(this._actionContext, exercise, (shownAt) =>
       "problems" in failure
         ? failedLocallyView(failure.problems, shownAt)
         : localRunErrorView(failure.headline, failure, shownAt),
     )
-    if (!isShown) {
+    if (shown !== "shown") {
       void this._actionContext.dialog.notification(
         `${exercise.exerciseSlug}: ${"problems" in failure ? "the tests did not pass." : failure.headline}`,
-        [
-          "Show Test Output",
-          (): void => void vscode.commands.executeCommand("testing.showMostRecentOutput"),
-        ],
+        SHOW_TEST_OUTPUT_BUTTON,
       )
     }
   }
@@ -460,7 +468,7 @@ export class ExerciseTestController implements vscode.Disposable {
     }
     const message = `Tests pass on your computer for ${exercise.exerciseSlug}.`
     // The panel says so itself when the exercise cannot be submitted, or needs a login first.
-    if (showLocalPassInResults(this._actionContext, exercise)) {
+    if (showLocalRunInResults(this._actionContext, exercise, testedLocallyView) !== "noPanel") {
       return
     }
     const stored = this._actionContext.startup.userData.getExercise(exercise.id)
@@ -497,27 +505,32 @@ type LocalRunFailure =
   | { problems: LocalRunProblems }
   | { headline: string; explanation?: string; output?: string }
 
+const SHOW_TEST_OUTPUT_BUTTON: [string, () => void] = [
+  "Show Test Output",
+  (): void => void vscode.commands.executeCommand("testing.showMostRecentOutput"),
+]
+
 /**
- * Shows a local run in the exercise's results panel, opening it without taking the focus. A
- * panel still busy with a submission keeps showing that.
+ * Shows a local run in the exercise's results panel, opening it without taking the focus.
  *
- * @returns Whether the run was handled here; `false` when the exercise has no results panel.
+ * @returns `busy` when the panel still shows a submission, which it keeps showing; `noPanel`
+ * when the exercise has none.
  */
 function showLocalRunInResults(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
   viewOf: (shownAt: number) => SubmissionView,
-): boolean {
+): "shown" | "busy" | "noPanel" {
   const latest = submissionViews.latestFor(exercise.id)
   if (
     latest &&
     (latest.view.canKeepWaiting || ["uploading", "grading"].includes(latest.view.phase))
   ) {
-    return true
+    return "busy"
   }
   const panel = exerciseResultsPanel(actionContext, exercise)
   if (panel.err) {
-    return false
+    return "noPanel"
   }
   submissionViews.update({
     panel: panel.val,
@@ -525,14 +538,7 @@ function showLocalRunInResults(
     shouldReopen: false,
   })
   submissionViews.show(panel.val)
-  return true
-}
-
-function showLocalPassInResults(
-  actionContext: ReadyActionContext,
-  exercise: WorkspaceExercise,
-): boolean {
-  return showLocalRunInResults(actionContext, exercise, testedLocallyView)
+  return "shown"
 }
 
 /** The open course workspace's exercises that are open in it; none outside a course workspace. */

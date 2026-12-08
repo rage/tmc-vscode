@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 
 import type { CourseIdentifier } from "../../shared/lib"
-import { backendName, LocalCourseData, NOT_LOGGED_IN_MESSAGE } from "../../shared/lib"
+import { backendLabel, LocalCourseData, NOT_LOGGED_IN_MESSAGE } from "../../shared/lib"
 import type { ErrorAction } from "../errors"
 import { isSessionLost, presentationFor } from "../errors"
 import { Logger, openWebLink } from "../utilities"
@@ -79,7 +79,7 @@ export function courseSelectionItems(
     return {
       label: decorate?.(course, title) ?? title,
       value: LocalCourseData.getCourseId(course),
-      ...(isTitleShared ? { description: backendName(course.kind) } : {}),
+      ...(isTitleShared ? { description: backendLabel(course.kind) } : {}),
     }
   })
 }

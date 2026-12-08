@@ -477,7 +477,7 @@ suite("the course home", () => {
                 awardedPoints: 1,
                 submitRefusal: {
                   label: "complete earlier chapters first",
-                  sentence: "Complete the chapters before Tour to submit tour_first.",
+                  sentence: "Finish the chapters before Tour to submit tour_first.",
                   icon: "list-ordered",
                 },
               }),
@@ -857,7 +857,7 @@ suite("the course home", () => {
     )
 
     expect(screen.getByRole("list", { name: "Course notices" })).toHaveTextContent(
-      /AI policy changed\s*AI may not be used at any point\./,
+      /The AI policy of this course changed\s*AI may not be used at any point\./,
     )
     await clickIconButton("Dismiss the AI policy notice")
 
@@ -941,7 +941,7 @@ suite("the course home", () => {
     await renderHome(courseHomeView({ isOffline: true, isDisabled: true, isExamMode: true }))
 
     const notices = screen.getByRole("list", { name: "Course notices" })
-    expect(notices).toHaveTextContent("Could not reach the server")
+    expect(notices).toHaveTextContent("Could not connect")
     expect(notices).toHaveTextContent("This course is disabled")
     expect(notices).toHaveTextContent("This is an exam")
   })
@@ -994,7 +994,7 @@ suite("the course home", () => {
     expect(postedMessages).toHaveBeenCalledWith(runCommand(panel, "tmc.showMoocLogin"))
   })
 
-  test("states the course's AI policy and what it does to AI assistance", async () => {
+  test("states the course's AI policy", async () => {
     await renderHome(courseHomeView({ aiPolicy: { policy: "no_ai", isAiAllowed: false } }))
 
     expect(
@@ -1002,7 +1002,7 @@ suite("the course home", () => {
         (_, node) =>
           node?.classList.contains("ai-policy") === true &&
           node.textContent?.replaceAll(/\s+/g, " ").trim() ===
-            "AI use: AI may not be used at any point. AI assistance is off in this course.",
+            "AI use: AI may not be used at any point.",
       ),
     ).toBeInTheDocument()
   })
@@ -1299,15 +1299,15 @@ suite("CourseDetails action failures", () => {
       failure: {
         serial: 7,
         tone: "error",
-        title: "Failed to download the exercises.",
-        operation: "Failed to download the exercises.",
+        title: "Could not download the exercises.",
+        operation: "Could not download the exercises.",
         error: { message: "tmc.mooc.fi returned an error (500)." },
       },
     })
     sendView(panel, courseHomeView({ title: "Python Course" }))
 
     const alert = await screen.findByRole("alert")
-    expect(alert).toHaveTextContent("Failed to download the exercises.")
+    expect(alert).toHaveTextContent("Could not download the exercises.")
     expect(screen.getByRole("heading", { level: 1, name: "Python Course" })).toBeInTheDocument()
   })
 })
@@ -1344,13 +1344,13 @@ suite("CourseDetails after the session changes", () => {
       failure: {
         serial: 41,
         tone: "error",
-        title: "Failed to download the exercise.",
-        operation: "Failed to download the exercise.",
+        title: "Could not download the exercise.",
+        operation: "Could not download the exercise.",
         error: LOGGED_OUT_ERROR,
       },
     })
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to download the exercise.")
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not download the exercise.")
     expect(screen.getAllByRole("button", { name: "Log In" })).toHaveLength(1)
   })
 
@@ -1372,8 +1372,8 @@ suite("CourseDetails after the session changes", () => {
       failure: {
         serial: 42,
         tone: "error",
-        title: "Failed to download the exercises.",
-        operation: "Failed to download the exercises.",
+        title: "Could not download the exercises.",
+        operation: "Could not download the exercises.",
         error: { message: "The server did not answer." },
       },
     })

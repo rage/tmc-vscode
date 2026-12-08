@@ -9,7 +9,7 @@
     TmcOrganizations,
     WebviewError,
   } from "../../../shared/lib"
-  import { backendName, countOf } from "../../../shared/lib"
+  import { backendLabel, countOf } from "../../../shared/lib"
   import ActionMenu from "../components/ActionMenu.svelte"
   import Button from "../components/Button.svelte"
   import ErrorNotice from "../components/ErrorNotice.svelte"
@@ -36,8 +36,8 @@
     | { state: "failed"; error: WebviewError }
     | { state: "loaded"; value: T }
 
-  const MOOC = backendName("mooc")
-  const TMC = backendName("tmc")
+  const MOOC = backendLabel("mooc")
+  const TMC = backendLabel("tmc")
 
   let mooc = $state.raw<Loadable<MoocCatalog>>({ state: "loading" })
   let organizations = $state.raw<Loadable<TmcOrganizations>>({ state: "loading" })
@@ -214,9 +214,13 @@
   // courses.mooc.fi is what students come for; tmc.mooc.fi opens by itself when it is all there
   // is, or when the student searches or browses it.
   let tmcToggled = $state<boolean | undefined>(undefined)
-  const isTmcExpanded = $derived(
-    query.current !== "" || browsedOrganization !== undefined || (tmcToggled ?? !isMoocListed),
-  )
+  const isTmcExpanded = $derived(tmcToggled ?? !isMoocListed)
+  // Searching or browsing opens the section; closing it afterwards sticks.
+  $effect(() => {
+    if (query.current !== "" || browsedOrganization !== undefined) {
+      tmcToggled = true
+    }
+  })
   function toggleTmc() {
     tmcToggled = !isTmcExpanded
   }
@@ -359,11 +363,11 @@
     </div>
 
     {#if isMoocListed}
-      <Section title={MOOC}>
+      <Section title="Your Courses">
         {#if mooc.state === "loading"}
           <Spinner label="Loading your courses…" />
         {:else if mooc.state === "failed"}
-          <ErrorNotice error={mooc.error} title="Could not list your {MOOC} courses">
+          <ErrorNotice error={mooc.error} title="Could not list your courses">
             {#snippet actions()}
               <Button secondary onclick={() => void loadMooc()}>Try Again</Button>
             {/snippet}
@@ -376,20 +380,20 @@
             {/snippet}
           </Notice>
         {:else if mooc.value.kind === "listed" && mooc.value.items.length === 0}
-          <p>You are not enrolled on any {MOOC} course with programming exercises yet.</p>
+          <p>You are not enrolled on any course with programming exercises yet.</p>
           <div class="actions">
             <Button secondary onclick={findCourse}>Find a Course on {MOOC}</Button>
           </div>
         {:else if shownMoocCourses.length === 0}
           {@render noMatches()}
         {:else}
-          {@render courseList(shownMoocCourses, `${MOOC} courses`)}
+          {@render courseList(shownMoocCourses, "Your courses")}
         {/if}
         {#if moocReloadError}
           <ErrorNotice
             kind="warning"
             error={moocReloadError}
-            title="Could not check for new {MOOC} courses"
+            title="Could not check for new courses"
             ondismiss={() => (moocReloadError = undefined)}
             dismissLabel="Dismiss this warning"
           />
@@ -406,7 +410,7 @@
       </Section>
     {/if}
 
-    <Section title={TMC} isExpanded={isTmcExpanded} ontoggle={toggleTmc}>
+    <Section title="More Courses" isExpanded={isTmcExpanded} ontoggle={toggleTmc}>
       {#if browsedOrganization}
         <div class="organization-header">
           <ToolbarButton
@@ -446,7 +450,7 @@
         <!-- Most students have no course here, so its failure is news, not an error, and the
            cause is not theirs to fix. -->
         {@const detailsId = organizations.error.detailsId}
-        <Notice kind="info" title="The {TMC} course list is unavailable">
+        <Notice kind="info" title="The course list is unavailable">
           <p>Try again later.</p>
           {#snippet actions()}
             <Button secondary onclick={() => void loadOrganizations()}>Try Again</Button>
@@ -461,12 +465,12 @@
           {/snippet}
         </Notice>
       {:else if organizations.value.kind === "listed" && organizations.value.items.length === 0}
-        <p class="muted">{TMC} lists no organizations.</p>
+        <p class="muted">There are no organizations to list.</p>
       {:else if shownOrganizations.length === 0}
         {@render noMatches()}
       {:else}
         <p class="muted">Courses on {TMC} are listed under their organization.</p>
-        <ul class="cards" aria-label="{TMC} organizations">
+        <ul class="cards" aria-label="Organizations">
           {#each shownOrganizations as organization (organization.slug)}
             <CatalogCard name={organization.name} description={organization.description}>
               {#snippet action()}

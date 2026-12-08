@@ -158,7 +158,7 @@
       },
       {
         "command": "tmc.enrollOnCourse",
-        "title": "Enroll on Course...",
+        "title": "Enroll on a Course...",
         "category": "TestMyCode"
       },
       {
@@ -190,7 +190,7 @@
       },
       {
         "command": "tmc.myCourses",
-        "title": "Show Courses",
+        "title": "Show Courses View",
         "category": "TestMyCode"
       },
       {
@@ -269,7 +269,7 @@
       },
       {
         "command": "tmc.showAiUseProblem",
-        "title": "Show What Keeps AI Assistance On",
+        "title": "Show What Blocks This Exercise",
         "category": "TestMyCode"
       },
       {
@@ -351,7 +351,7 @@
       {
         "command": "tmc.wipe",
         "category": "TestMyCode",
-        "title": "Wipe All Extension Data..."
+        "title": "Delete All TestMyCode Data..."
       },
       {
         "command": "tmc.viewInitializationErrorHelp",
@@ -382,7 +382,7 @@
         "testMyCode.hideMetaFiles": {
           "type": "boolean",
           "default": true,
-          "description": "Hide exercise meta files that are not relevant for completing exercises.",
+          "description": "Hide files you do not need to edit.",
           "order": 2
         },
         "testMyCode.logLevel": {
@@ -412,7 +412,7 @@
           ],
           "enumDescriptions": [
             "Download new exercises when they are found, then say how many were downloaded.",
-            "Ask with a notification whether to download them now or later.",
+            "Ask whether to download them now or later.",
             "Only list them in the course home."
           ],
           "description": "What to do when a course gets new exercises.",
@@ -428,19 +428,19 @@
           "type": "string",
           "scope": "machine-overridable",
           "default": "",
-          "description": "Path to the JDK used for Java exercises, such as /usr/lib/jvm/java-21. Leave empty to use the Java found on your PATH.",
+          "description": "Folder of the Java (JDK) used for Java exercises, for example /usr/lib/jvm/java-21. Leave empty to use the Java installed on this computer.",
           "order": 3
         },
         "testMyCode.experimental.coursesMoocFi": {
           "type": "boolean",
           "default": false,
-          "description": "(Experimental) List the courses you are enrolled in on courses.mooc.fi in Add Course, so you can add them. Courses you have already added keep working when this is off.",
+          "description": "(Experimental) Show the courses you are enrolled on in Add Course.",
           "order": 5
         },
         "testMyCode.showBrowserExercises": {
           "type": "boolean",
           "default": false,
-          "description": "List the courses.mooc.fi exercises meant for the course page, and work on those VS Code can download and submit. When this is off, each chapter only says how many it has. Exercises already on this computer are always listed.",
+          "description": "Show exercises that are done on the course page. When off, a chapter only says how many there are.",
           "order": 6
         }
       }

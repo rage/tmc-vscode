@@ -9,8 +9,7 @@ import { BackgroundStatusBarItem } from "../../ui/statusBarBackground"
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { fakeStatusBarItems, tooltipText } from "../mocks/statusBar"
 
-const NOT_A_PACKAGE =
-  "The exercise on the server is not a valid exercise package; the course staff need to fix it."
+const NOT_A_PACKAGE = "This exercise is broken on the server. Tell the course staff."
 
 function failure(exerciseName: string): FailedUpdate {
   return {

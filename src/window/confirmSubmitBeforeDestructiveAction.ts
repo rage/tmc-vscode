@@ -56,9 +56,8 @@ function choose(
       message,
       {
         detail:
-          `Your current code will be replaced by ${replacement}. ` +
-          "Back it up first to keep a copy you can restore from History. " +
-          `A backup is not graded, and only your newest ${MOOC_BACKUPS_KEPT} backups of each exercise are kept.`,
+          `Your current code will be replaced by ${replacement}. Back it up first so you can ` +
+          `restore it from History? Backups are not graded; the newest ${MOOC_BACKUPS_KEPT} are kept.`,
       },
       [`Back Up and ${verb}`, true],
       [`${verb} Without Backup`, false],

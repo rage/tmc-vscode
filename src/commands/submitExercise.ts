@@ -151,11 +151,9 @@ export async function submitExercise(
           { kind: "screen", screen: resultsScreenOf(exercise) },
         ),
       retryOffer: (exercise) => ({
-        message: `The course workspace is trusted now. Submit ${exercise.exerciseSlug}?`,
+        message: `Submit ${exercise.exerciseSlug} now?`,
         action: "Submit",
-        expiredMessage:
-          `That offer to submit ${exercise.exerciseSlug} has expired, so nothing was sent. ` +
-          "Submit it again to send your code as it is now.",
+        expiredMessage: `Nothing was sent. Submit ${exercise.exerciseSlug} again to send your current code.`,
       }),
     },
   )

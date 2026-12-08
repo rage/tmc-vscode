@@ -31,7 +31,8 @@ interface ServeState {
 }
 
 /** A Dialog whose progress notification cancels itself after `afterMs`. */
-function cancellingDialog(afterMs: number): Dialog {
+/** A dialog whose progress task is canceled once `cancelWhen` settles. */
+function cancellingDialog(cancelWhen: Promise<unknown>): Dialog {
   return {
     progressNotification: async (
       _message: string,
@@ -45,12 +46,13 @@ function cancellingDialog(afterMs: number): Dialog {
           return { dispose: (): void => {} }
         },
       }
-      setTimeout(() => {
+      const cancel = (): void => {
         token.isCancellationRequested = true
         for (const listener of listeners) {
           listener()
         }
-      }, afterMs)
+      }
+      void cancelWhen.then(cancel)
       return await task({ report: (): void => {} }, token)
     },
   } as unknown as Dialog
@@ -452,7 +454,9 @@ suite("ensureLangsUpdated end-to-end", function () {
 
     expect(result.val).toBeInstanceOf(CliVerificationError)
     expect(result.val).toMatchObject({ cliPath })
-    expect((result.val as Error).message).toMatch(/^The TestMyCode tools on this computer failed/)
+    expect((result.val as Error).message).toBe(
+      "A file TestMyCode needs is damaged, and downloading it again failed.",
+    )
   })
 
   test("a valid cache with an uppercase checksum is accepted without any download", async function () {
@@ -582,6 +586,8 @@ suite("ensureLangsUpdated end-to-end", function () {
 
   test("a cancelled download is not retried", async function () {
     let cliAttempts = 0
+    // A fixed delay could cancel before the request arrives on a loaded machine.
+    const cliRequested = Promise.withResolvers<void>()
     server = await startServer((req, res) => {
       if ((req.url ?? "").endsWith(".sha256")) {
         res.writeHead(200, { "content-length": "0" })
@@ -591,10 +597,12 @@ suite("ensureLangsUpdated end-to-end", function () {
       cliAttempts++
       res.writeHead(200, { "content-length": String(64 * 1024 * 1024) })
       res.write(Buffer.alloc(1024))
+      cliRequested.resolve()
       // Never finishes, so only the cancellation can end the download.
     })
 
-    const result = await ensureLangsUpdated(path.join(tmpDir.name, "cli"), cancellingDialog(50), {
+    const cancelling = cancellingDialog(cliRequested.promise)
+    const result = await ensureLangsUpdated(path.join(tmpDir.name, "cli"), cancelling, {
       downloadUrl: serverUrl(server),
       version,
     })
@@ -880,7 +888,7 @@ suite("ensureLangsUpdated install hygiene", function () {
       })
 
       expect(dialog.warningNotification).toHaveBeenCalledWith(
-        expect.stringContaining("Java exercises cannot be run"),
+        "Java exercises cannot run on this Linux system.",
       )
     } finally {
       Object.defineProperty(process, "platform", platform as PropertyDescriptor)

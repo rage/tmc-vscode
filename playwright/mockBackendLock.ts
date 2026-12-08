@@ -2,7 +2,10 @@ import * as fs from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-const LOCK_FILE = join(tmpdir(), "tmc-vscode-playwright-mock-4001.lock")
+// Not tmpdir() on POSIX: each `nix develop` shell has its own TMPDIR, which hid one run's lock
+// from another and let two runs reset the same mock under each other.
+const LOCK_DIR = process.platform === "win32" ? tmpdir() : "/tmp"
+const LOCK_FILE = join(LOCK_DIR, "tmc-vscode-playwright-mock-4001.lock")
 
 function isRunning(pid: number): boolean {
   try {

@@ -276,8 +276,8 @@ suite("CoursesTree", function () {
     const descriptions = tree
       .getChildren()
       .map((item) => String((item as vscode.TreeItem).description ?? ""))
-    expect(descriptions[0]).toContain("tmc.mooc.fi")
-    expect(descriptions[1]).toContain("courses.mooc.fi")
+    expect(descriptions[0]).toContain("TMC")
+    expect(descriptions[1]).toContain("MOOC.fi")
   })
 
   test("the fresh-install welcome says what the logged-out view says", function () {
@@ -980,7 +980,7 @@ suite("CoursesTree", function () {
 
     tree.setBackendReachable("tmc", false)
     settle()
-    expect(view.message).toMatch(/^Could not reach the server\./)
+    expect(view.message).toMatch(/^Could not connect\./)
 
     tree.setBackendReachable("tmc", true)
     settle()
@@ -992,7 +992,7 @@ suite("CoursesTree", function () {
 
     tree.setRestricted(true)
     settle()
-    expect(view.message).toMatch(/Restricted Mode\. Trust it to run tests, submit and get help/)
+    expect(view.message).toMatch(/Trust this course workspace to run tests, submit and get help/)
 
     tree.setRestricted(false)
     settle()

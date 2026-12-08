@@ -70,7 +70,7 @@ export async function downloadExercises(
   for (const { courseId, ids } of byCourse(rows, (item) => isDownloadable(item.status))) {
     await withOperation(
       actionContext.dialog,
-      { failure: "Failed to download the exercises." },
+      { failure: "Could not download the exercises." },
       () => downloadCourseExercises(actionContext, courseId, ids),
     )
   }
@@ -91,9 +91,16 @@ export async function openExercises(
       ? item.onDiskStatus === ExerciseStatus.Closed
       : item.status !== "opened" && item.status !== "downloading",
   )
-  const target = rows.find((row): row is ExerciseTreeItem => row instanceof ExerciseTreeItem)
+  const exerciseRows = rows.filter(
+    (row): row is ExerciseTreeItem => row instanceof ExerciseTreeItem,
+  )
+  const [target] = exerciseRows
+  // A selection across courses has no one workspace to switch to.
+  const isOneCourse = exerciseRows.every((row) =>
+    CourseIdentifierNs.equals(row.courseId, target?.courseId ?? row.courseId),
+  )
   const isOutsideWorkspace =
-    target !== undefined && !isCourseWorkspaceOpen(actionContext, target.courseId)
+    target !== undefined && isOneCourse && !isCourseWorkspaceOpen(actionContext, target.courseId)
   // Before the folder joins the workspace, which can keep VS Code busy for seconds. Outside the
   // course workspace the exercise opens there instead.
   let isShown = isOutsideWorkspace
@@ -154,7 +161,7 @@ export async function openCourseExercises(
     dialog,
     {
       ...folderOperation(ids, "opening", folderLabel("Opening", ids), feedback),
-      failure: { failure: "Failed to open the exercises.", ...(shownIn ? { shownIn } : {}) },
+      failure: { failure: "Could not open the exercises.", ...(shownIn ? { shownIn } : {}) },
       retry: () =>
         void openCourseExercises(
           actionContext,
@@ -213,7 +220,7 @@ export async function closeExercises(
       actionContext.dialog,
       {
         ...folderOperation(ids, "closing", folderLabel("Closing", ids), COURSES_VIEW_FEEDBACK),
-        failure: { failure: "Failed to close the exercises." },
+        failure: { failure: "Could not close the exercises." },
       },
       () => closeExercisesAction(actionContext, ids, courseId),
     )
@@ -234,7 +241,7 @@ export async function closeCompletedExercises(
 ): Promise<void> {
   const { dialog } = actionContext
   const { userData, workspaceManager } = actionContext.startup
-  const failure = "Failed to close the completed exercises."
+  const failure = "Could not close the completed exercises."
   const course = userData.getCourse(courseId)
   if (course.err) {
     void dialog.reportError(failure, course.val)
@@ -308,7 +315,7 @@ export async function dismissNewExercises(
       label: "Dismissing the new exercises",
       feedback: { kind: "statusBar" },
       whenRunning: "join",
-      failure: { failure: "Failed to dismiss the new exercises." },
+      failure: { failure: "Could not dismiss the new exercises." },
     },
     () => actionContext.startup.userData.clearFromNewExercises(courseId),
   )

@@ -1419,7 +1419,7 @@ export default class Langs {
       if (this._nextSubmissionAllowedTimestamp[backend] === claimed) {
         this._nextSubmissionAllowedTimestamp[backend] = previous
       }
-      return Err(new SubmissionCancelledError("The submission was cancelled before it was sent."))
+      return Err(new SubmissionCancelledError("The submission was canceled before it was sent."))
     }
     const result = await submit()
     if (
@@ -1647,7 +1647,7 @@ export default class Langs {
         "Unexpected TMC-langs response.",
         `result: ${langsResponse.result}, output-data-kind: ${langsResponse.data?.["output-data-kind"]}`,
       )
-      return Err(new BaseError("Unexpected response from the TestMyCode tools.", stderr))
+      return Err(new BaseError("TestMyCode ran into a problem. Try again.", stderr))
     }
     if (langsResponse.result !== "error") {
       return Ok(langsResponse)
@@ -1783,11 +1783,7 @@ export default class Langs {
         timeoutMs !== null &&
         setTimeout(() => {
           killProcessTree(cprocess)
-          reject(
-            new TimeoutError(
-              `The TestMyCode tools did not finish within ${Math.round(timeoutMs / 1000)} s and were stopped.`,
-            ),
-          )
+          reject(new TimeoutError("TestMyCode took too long and was stopped. Try again."))
         }, timeoutMs)
 
       cprocess.on("error", (error) => {
@@ -1904,7 +1900,7 @@ ${error.message}`
       }
 
       if (interrupted) {
-        return Err(new RuntimeError("The TestMyCode tools were stopped.", stderr.text()))
+        return Err(new RuntimeError("TestMyCode was stopped.", stderr.text()))
       }
 
       if (stdoutBuffer !== "") {

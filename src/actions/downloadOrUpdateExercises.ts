@@ -373,7 +373,7 @@ async function download(
   if (!options.isUnrequested) {
     const names = results.failed.map((id) => exerciseName(actionContext, id))
     warnings.push({
-      headline: `Failed to ${options.isUpdate ? "update" : "download"} ${describeExercises(names)}.`,
+      headline: `Could not ${options.isUpdate ? "update" : "download"} ${describeExercises(names)}.`,
       error: cause,
       failedExercises: results.failed,
     })
@@ -547,8 +547,7 @@ const CAUSE_OF_FAILURE: Record<
   other: "other",
 }
 
-const BROKEN_PACKAGE_SENTENCE =
-  "The exercise on the server is not a valid exercise package; the course staff need to fix it."
+const BROKEN_PACKAGE_SENTENCE = "This exercise is broken on the server. Tell the course staff."
 
 /**
  * The one error a failed download is reported with.
@@ -564,7 +563,7 @@ function failureCause(failedLegs: Error[], failures: ExerciseFailure[]): Error {
   }
   const reasons = [...new Set(failures.flatMap((failure) => failure.reasons).filter(Boolean))]
   const details =
-    reasons.length > 0 ? reasons.join("; ") : "tmc-langs did not report them as downloaded"
+    reasons.length > 0 ? reasons.join("; ") : "The CLI did not report them as downloaded."
   const causes = new Set(failures.map(({ kind }) => CAUSE_OF_FAILURE[kind]))
   const [cause] = causes
   if (causes.size === 1 && cause !== undefined && cause !== "other") {
@@ -585,7 +584,7 @@ function failureCause(failedLegs: Error[], failures: ExerciseFailure[]): Error {
     }
     return langsError({ kind: cause }, details, details, backend)
   }
-  return new ExerciseUpdateError("The download did not complete.", details)
+  return new ExerciseUpdateError("Some exercises could not be downloaded. Try again.", details)
 }
 
 /** The error for exercises of a chapter not open yet, naming it and when it opens. */

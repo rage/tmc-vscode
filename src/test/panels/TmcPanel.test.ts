@@ -194,7 +194,7 @@ suite("TmcPanel initialization guards", () => {
     })
 
     expect(actionContext.dialog.reportError).toHaveBeenCalledWith(
-      "This action is unavailable.",
+      "TestMyCode did not start properly. Restart VS Code and try again.",
       expect.any(InitializationError),
     )
     const [, error] = vi.mocked(actionContext.dialog.reportError).mock.calls[0] as [string, Error]
@@ -218,13 +218,13 @@ suite("initializationErrorHelpPanel", () => {
 
     expect(topic.kind === "startup" && topic.failures).toEqual([
       {
-        service: "the TestMyCode tools",
+        service: "a program TestMyCode needs",
         error: "langs offline",
         stack: expect.any(String),
         hint: expect.stringContaining(`${path.sep}cli'`),
       },
-      { service: "extension files", error: "disk full", stack: expect.any(String) },
-      { service: "user data", error: "corrupt user data", stack: expect.any(String) },
+      { service: "TestMyCode's files", error: "disk full", stack: expect.any(String) },
+      { service: "your saved courses", error: "corrupt user data", stack: expect.any(String) },
     ])
   })
 
@@ -244,7 +244,7 @@ suite("initializationErrorHelpPanel", () => {
 
     expect(topic).toEqual({
       kind: "general",
-      hint: expect.stringMatching(/antivirus.*exception for the directory '.*cli'/s),
+      hint: expect.stringMatching(/Antivirus.*allowing the folder '.*cli'/s),
     })
   })
 
@@ -262,7 +262,7 @@ suite("initializationErrorHelpPanel", () => {
     const { topic } = initializationErrorHelpPanel(actionContext, createMockContext())
     const [failure] = topic.kind === "startup" ? topic.failures : []
 
-    expect(failure?.hint).toMatch(/^The file '\/storage\/cli\/tmc-langs-cli' may be damaged/)
+    expect(failure?.hint).toMatch(/^Restarting downloads the damaged file again/)
     expect(failure?.hint).toContain("proxy, firewall or antivirus")
   })
 
@@ -276,7 +276,7 @@ suite("initializationErrorHelpPanel", () => {
     const { topic } = initializationErrorHelpPanel(actionContext, createMockContext())
 
     expect(topic.kind === "startup" && topic.failures[0]).toMatchObject({
-      service: "user data",
+      service: "your saved courses",
       details: "3.5.5 -> 4.0.0: failed",
     })
   })
@@ -403,7 +403,7 @@ suite("TmcPanel handler dispatch", () => {
       expect.objectContaining({
         type: "operationFailed",
         failure: expect.objectContaining({
-          title: "Something went wrong while handling that action.",
+          title: "That did not work. Try again.",
           error: expect.objectContaining({ message: "Handler exploded." }),
         }),
       }),
@@ -2477,7 +2477,7 @@ suite("TmcPanel side panel placement", () => {
     const { panel, shown, setAuth } = await mountFailedSubmission(undefined)
     submissionViews
       .failureSink(shown.exerciseId)
-      .show("Failed to run the tests.", new Error("No tries left."), "error")
+      .show("Could not run the tests.", new Error("No tries left."), "error")
     setAuth(false)
     vi.mocked(panel.webview.postMessage).mockClear()
 
@@ -2492,13 +2492,13 @@ suite("TmcPanel side panel placement", () => {
   test("an operation that succeeds takes back its failure in the results screen", async () => {
     const { panel, shown } = await mountFailedSubmission(undefined)
     const sink = submissionViews.failureSink(shown.exerciseId)
-    sink.show("Failed to run the tests.", new Error("boom"), "error")
+    sink.show("Could not run the tests.", new Error("boom"), "error")
     vi.mocked(panel.webview.postMessage).mockClear()
 
-    sink.clear("Failed to run the tests.")
+    sink.clear("Could not run the tests.")
 
     expect(postedMessages(panel)).toEqual([
-      { type: "failuresCleared", target: targetOf(shown), operation: "Failed to run the tests." },
+      { type: "failuresCleared", target: targetOf(shown), operation: "Could not run the tests." },
     ])
   })
 

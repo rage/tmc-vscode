@@ -63,7 +63,7 @@ suite("presentationFor", function () {
       "The server ran into a problem. Try again later.",
     )
     expect(presentationFor(Object.assign(notFound, { backend: "mooc" })).message).toBe(
-      "The server refused the request. Try again later.",
+      "The request failed. Try again later.",
     )
   })
 
@@ -119,7 +119,7 @@ suite("presentationFor", function () {
   test("a courses.mooc.fi 403 is lost access to the course, not a logout", function () {
     const error = Object.assign(new ForbiddenError("no_access"), { backend: "mooc" as const })
 
-    expect(presentationFor(error).message).toContain("You do not have access")
+    expect(presentationFor(error).message).toContain("You no longer have access to this course")
     expect(isSessionLost(error)).toBe(false)
   })
 
@@ -162,9 +162,7 @@ suite("presentationFor", function () {
 
   test("a dropped enrollment offers to enroll again", function () {
     const presentation = presentationFor(new NotEnrolledError("422 from https://…"))
-    expect(presentation.message).toBe(
-      "You are no longer enrolled on this course. Enroll again, then refresh the course.",
-    )
+    expect(presentation.message).toBe("You are not enrolled on this course.")
     expect(presentation.actions).toEqual([{ label: "Enroll Again", command: "tmc.enrollOnCourse" }])
   })
 
@@ -209,7 +207,7 @@ suite("presentationFor", function () {
       Object.assign(new SpawnError("spawn ENOENT"), { code: "ENOENT" }),
     )
 
-    expect(presentation.message).toContain("download them again")
+    expect(presentation.message).toContain("downloads it again")
     expect(presentation.actions.map((action) => "command" in action && action.command)).toContain(
       "workbench.action.restartExtensionHost",
     )
@@ -235,21 +233,19 @@ suite("presentationFor", function () {
     expect(presentation.actions).toEqual([])
   })
 
-  test("a CLI that exits without a result reports the exit code and offers a bug report", function () {
-    const presentation = presentationFor(
+  test("a CLI that exits without a result offers a bug report, keeping the exit code out", function () {
+    const exited = presentationFor(
       Object.assign(new EmptyLangsResponseError("no result"), { exitCode: 3 }),
     )
-
-    expect(presentation.message).toContain("exited with code 3")
-    expect(presentation.actions.map((action) => action.label)).toEqual(["Report an Issue"])
-  })
-
-  test("a CLI killed by a signal says which", function () {
-    const presentation = presentationFor(
+    const killed = presentationFor(
       Object.assign(new EmptyLangsResponseError("no result"), { signal: "SIGKILL" }),
     )
 
-    expect(presentation.message).toContain("killed by SIGKILL")
+    expect(exited.message).toBe(
+      "TestMyCode stopped unexpectedly. Report the problem if it keeps happening.",
+    )
+    expect(killed.message).toBe(exited.message)
+    expect(exited.actions.map((action) => action.label)).toEqual(["Report an Issue"])
   })
 
   test("a CLI panic offers a bug report instead of the raw panic text", function () {
@@ -293,7 +289,7 @@ suite("presentationFor", function () {
     expect(locked).toBeInstanceOf(ChapterLockedError)
     expect(locked.message).toBe("403 from …")
     expect(presentationFor(locked).message).toContain("chapter is locked")
-    expect(presentationFor(unlocked).message).toContain("Complete the chapters before")
+    expect(presentationFor(unlocked).message).toContain("Finish the earlier chapters first")
   })
 
   test("a file a CLI error is about is named in its sentence", function () {
@@ -301,7 +297,7 @@ suite("presentationFor", function () {
 
     expect(error).toBeInstanceOf(FileAccessError)
     expect(presentationFor(error).message).toBe(
-      "The disk or your home folder quota is full (/home/x). Free some space and try again.",
+      "There is no space left on the disk (/home/x). Free some space and try again.",
     )
   })
 
@@ -345,7 +341,10 @@ suite("presentationFor", function () {
 
     expect(error).toBeInstanceOf(LegacyTmcLoginEndedError)
     expect(isSessionLost(error)).toBe(false)
-    expect(presentationFor(error).message).toContain("old tmc.mooc.fi login has ended")
+    expect(presentationFor(error)).toEqual({
+      message: "Your login has ended. Log in with your MOOC.fi account.",
+      actions: [{ label: "Log In", command: "tmc.showMoocLogin" }],
+    })
   })
 
   test("a failed folder move gives the cause's sentence and remedy, then where the exercises are", function () {

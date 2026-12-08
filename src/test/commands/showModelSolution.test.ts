@@ -64,8 +64,7 @@ suite("Show model solution command", function () {
 
     expect(openWebLink).not.toHaveBeenCalled()
     expect(context.dialog.notification).toHaveBeenCalledWith(
-      "The model solution of ex-1 is in its course material once you may see it. " +
-        "Use Open Course Material.",
+      "The model solution of ex-1 is on the course page once you are allowed to see it.",
     )
   })
 

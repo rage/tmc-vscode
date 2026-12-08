@@ -806,7 +806,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
       render(ExerciseSubmission, { props: { panel: moocPanel } })
       showMoocGrading(status)
 
-      expect(await screen.findByText(/VS Code stopped waiting/)).toBeInTheDocument()
+      expect(await screen.findByText(/received but is not graded yet/)).toBeInTheDocument()
       const keepWaiting = screen.getByRole("button", { name: "Keep Waiting" })
       expect(isSecondary(keepWaiting)).toBe(false)
       expect(screen.queryByText("Run in Background")).not.toBeInTheDocument()

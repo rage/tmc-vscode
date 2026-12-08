@@ -16,7 +16,7 @@ suite("App render-crash boundary", () => {
       type: "setPanel",
       panel: startupHelpPanel(),
     })
-    expect(await screen.findByText("Uncaught error: render boom")).toBeInTheDocument()
+    expect(await screen.findByText("This screen stopped working")).toBeInTheDocument()
     expect(postedMessages).toHaveBeenCalledWith({
       type: "webviewError",
       message: "Uncaught error: render boom",
@@ -30,7 +30,7 @@ suite("App render-crash boundary", () => {
     })
 
     await waitFor(() => {
-      expect(screen.queryByText("Uncaught error: render boom")).not.toBeInTheDocument()
+      expect(screen.queryByText("This screen stopped working")).not.toBeInTheDocument()
     })
     expect(postedMessages).toHaveBeenCalledWith(
       expect.objectContaining({ type: "requestCourseDetailsData" }),

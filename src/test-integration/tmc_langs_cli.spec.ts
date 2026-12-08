@@ -363,12 +363,18 @@ suite("tmc langs cli spec", function () {
         expect(size.totalBytes).to.be.equal(size.root.bytes)
       })
 
-      test("should measure files over the size limit as over it", async function () {
+      test("should refuse to submit files over the size limit, saying by how much", async function () {
         fs.writeFileSync(path.join(exercisePath, "big_data.py"), "#".repeat(1_500_000))
 
         const size = await unwrapResult(tmc.getSubmissionSize(exercisePath))
         expect(size.isOverLimit).to.be.equal(true)
         expect(size.root.children.map((entry) => entry.path)).to.include("big_data.py")
+
+        const submitted = await tmc.submitTmcExerciseAndWaitForResults(1, exercisePath)
+        expect(submitted.val).to.be.instanceOf(SubmissionTooLargeError)
+        const error = submitted.val as SubmissionTooLargeError
+        expect(error.limitBytes).to.be.equal(1_000_000)
+        expect(error.actualBytes).to.be.equal(size.totalBytes)
       })
 
       test("should be able to submit the exercise for evaluation", async function () {

@@ -93,6 +93,11 @@ export function backendName(kind: BackendKind): string {
   return kind === "tmc" ? "tmc.mooc.fi" : "courses.mooc.fi"
 }
 
+/** The backend as students know it, for text they read; {@link backendName} is for logs. */
+export function backendLabel(kind: BackendKind): string {
+  return kind === "tmc" ? "TMC" : "MOOC.fi"
+}
+
 export function makeTmcKind<T>(t: T): { kind: "tmc" } & { data: T } {
   return { kind: "tmc", data: t }
 }

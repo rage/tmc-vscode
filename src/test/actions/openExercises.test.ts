@@ -149,7 +149,7 @@ suite("downloadAndOpenExercises action", function () {
   })
 
   test("passes on the warnings of the download", async function () {
-    const warning = { headline: "Failed to refresh local exercises.", error: new Error("disk") }
+    const warning = { headline: "Could not refresh local exercises.", error: new Error("disk") }
     vi.mocked(downloadCourseExercises).mockResolvedValueOnce(Ok({ warnings: [warning] }))
 
     const result = await downloadAndOpenExercises(contextFor(), [MOOC_ID], COURSE_ID)

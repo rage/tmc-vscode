@@ -421,7 +421,7 @@ suite("submitExercise action, tmc", () => {
     })
 
     expect(result.err).toBe(true)
-    expect((result.val as Error).message).toContain("is not a tmc.mooc.fi exercise")
+    expect((result.val as Error).message).toContain("does not match its course")
     expect(submit).not.toHaveBeenCalled()
   })
 })
@@ -709,7 +709,7 @@ suite("submitExercise action, mooc", () => {
     await submitExercise(actionContext, moocExercise)
 
     expect(lastView()?.error?.message).toBe(
-      "Complete the chapters before this exercise's chapter to submit it.",
+      "Finish the earlier chapters first to submit this exercise.",
     )
     await vi.waitFor(() =>
       expect(lastView()?.error?.message).toBe(
@@ -878,7 +878,7 @@ suite("submitExercise action, mooc", () => {
     const result = await submitExercise(actionContext, moocExercise)
 
     expect((result.val as Error).message).toContain(
-      "while the testMyCode.showBrowserExercises setting is off.",
+      "Turn on the Show Browser Exercises setting to work on it here.",
     )
   })
 
@@ -1226,6 +1226,26 @@ suite("submitExercise action, through the real runForExercise boundary", () => {
     expect(errorNotification).not.toHaveBeenCalled()
   })
 
+  test("a tmc submission the CLI finds too large offers the size screen in the panel", async () => {
+    const tooLarge = langsError(
+      { kind: "submission-too-large", limitBytes: 1_000_000, actualBytes: 2_400_000 },
+      "Archive size limit exceeded",
+      "",
+      "tmc",
+    )
+    const { actionContext } = contextFor(makeTmcKind(tmcCourse), {
+      submitTmcExerciseAndWaitForResults: vi.fn().mockResolvedValue(Err(tooLarge)),
+    })
+
+    const result = await submitExercise(actionContext, tmcExercise)
+
+    expect(result.ok).toBe(true)
+    expect(lastView()?.error?.message).toContain("too large to send (2.4 MB of 1 MB)")
+    expect(lastView()?.error?.actions).toEqual([
+      { label: "Show Submission Size", command: "tmc.showSubmissionSize" },
+    ])
+  })
+
   test("an insufficient-scope failure offers its remedy in the panel, not a toast", async () => {
     const cause = new InsufficientScopeError("exercise-services")
     const actionContext = contextWithWorkspace(
@@ -1467,7 +1487,7 @@ suite("cancelling a mooc submission's upload", () => {
       await new Promise((resolve) => {
         signal.addEventListener("abort", resolve)
       })
-      return Err(new Error("The TestMyCode tools were stopped."))
+      return Err(new Error("TestMyCode was stopped."))
     })
 
     const submitting = submitExercise(actionContext, moocExercise)
@@ -1476,6 +1496,6 @@ suite("cancelling a mooc submission's upload", () => {
     actionRegistry.cancel(ActionKeys.exercise(moocExercise.id))
     await submitting
 
-    expect(lastView()).toMatchObject({ headline: "Submission cancelled", tone: "info" })
+    expect(lastView()).toMatchObject({ headline: "Submission canceled", tone: "info" })
   })
 })

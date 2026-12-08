@@ -1161,7 +1161,7 @@ suite("Langs error-kind mapping", function () {
     ["deadline-passed", "The deadline of this exercise has passed"],
     ["out-of-tries", "You have no tries left on this exercise"],
     ["chapter-not-open-yet", "This exercise's chapter has not opened yet"],
-    ["chapter-not-unlocked-yet", "Complete the chapters before this exercise's chapter"],
+    ["chapter-not-unlocked-yet", "Finish the earlier chapters first"],
     ["chapter-completed-and-locked", "This exercise's chapter is locked"],
     ["exercise-locked", "The teacher has locked this exercise"],
   ])("a %s refusal says so plainly, never as a lost login", async function (kind, message) {
@@ -1407,7 +1407,7 @@ suite("Langs error-kind mapping", function () {
     expect(courses.val).toBeInstanceOf(RateLimitedError)
     expect((courses.val as Error).message).toBe("boom")
     expect(presentationFor(courses.val as Error).message).toBe(
-      "The server is receiving too many requests from your network. Try again in 90 seconds.",
+      "Too many requests from your network. Try again in 90 seconds.",
     )
     expect((courses.val as RateLimitedError).details).toContain("request id: req-1")
 

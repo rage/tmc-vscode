@@ -57,7 +57,7 @@ export class WorkspaceTrustGate implements vscode.Disposable {
       this._pendingRetry = { retry, offer, refusedAt: this._now() }
     }
     return new WorkspaceUntrustedError(
-      "This course workspace is in Restricted Mode. Trust it to run tests, submit and get help.",
+      "Trust this course workspace to run tests, submit and get help.",
     )
   }
 

@@ -369,7 +369,7 @@ suite("reported once: exercise commands", function () {
     await run("tmc.testExercise")
 
     expect(shown).toEqual([])
-    expect(lastTestRunErrors()).toEqual(["The tests could not be run: compile failed"])
+    expect(lastTestRunErrors()).toEqual(["The tests could not be run.\n\nDetails:\ncompile failed"])
   })
 
   test("a test run that cannot start with no results panel is told in one notification", async function () {
@@ -379,11 +379,9 @@ suite("reported once: exercise commands", function () {
 
     await run("tmc.testExercise")
 
-    expect(shown).toEqual([
-      "info: loops: The tests could not be run: No stored mooc exercise mooc-ex-1.",
-    ])
+    expect(shown).toEqual(["info: loops: The tests could not be run."])
     expect(lastTestRunErrors()).toEqual([
-      "The tests could not be run: No stored mooc exercise mooc-ex-1.",
+      "The tests could not be run.\n\nDetails:\nNo stored mooc exercise mooc-ex-1.",
     ])
   })
 
@@ -550,8 +548,8 @@ suite("reported once: exercise commands", function () {
   })
 
   test.each([
-    ["tmc.cleanExercise", { clean: offline }, "Failed to clean exercise."],
-    ["tmc.resetExercise", { resetExercise: offline }, "Failed to reset exercise."],
+    ["tmc.cleanExercise", { clean: offline }, "Could not clean the exercise."],
+    ["tmc.resetExercise", { resetExercise: offline }, "Could not reset the exercise."],
   ])("a failed %s is one notification", async function (id, failing, headline) {
     const langs = Object.fromEntries(
       Object.entries(failing).map(([method, outcome]) => [
@@ -576,7 +574,7 @@ suite("reported once: exercise commands", function () {
 
     await run("tmc.closeExercise")
 
-    expect(shown).toEqual(["error: Error when closing exercise."])
+    expect(shown).toEqual(["error: Could not close the exercise."])
   })
 })
 
@@ -588,7 +586,7 @@ suite("reported once: course administration", function () {
 
     await run("tmc.logout")
 
-    expect(shown).toEqual(["error: Failed to log out."])
+    expect(shown).toEqual(["error: Could not log out."])
   })
 
   test("a data path that fails to move is one notification", async function () {
@@ -601,7 +599,7 @@ suite("reported once: course administration", function () {
     await run("tmc.changeTmcDataPath")
     fs.removeSync(target)
 
-    expect(shown).toEqual(["error: Failed to move the exercises folder."])
+    expect(shown).toEqual(["error: Could not move the exercises folder."])
   })
 
   test("a wipe that fails is one notification, and does not reload", async function () {
@@ -609,7 +607,7 @@ suite("reported once: course administration", function () {
 
     await run("tmc.wipe")
 
-    expect(shown).toEqual(["error: Failed to wipe extension data."])
+    expect(shown).toEqual(["error: Could not delete the TestMyCode data."])
     expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith("workbench.action.reloadWindow")
   })
 
@@ -619,7 +617,7 @@ suite("reported once: course administration", function () {
 
     await run("tmc.removeCourse", COURSE_ID)
 
-    expect(shown).toEqual([`error: Failed to remove "${COURSE}" from your courses.`])
+    expect(shown).toEqual([`error: Could not remove "${COURSE}" from your courses.`])
   })
 
   test("a removal whose cleanup fails warns once, and still announces it", async function () {
@@ -628,7 +626,7 @@ suite("reported once: course administration", function () {
     await run("tmc.removeCourse", COURSE_ID)
 
     expect(shown).toEqual([
-      `error: Failed to clear the record of closed exercises for "${COURSE}".`,
+      `error: Could not clear the record of closed exercises for "${COURSE}".`,
       "status: Removed Mooc Course.",
     ])
   })
@@ -649,7 +647,7 @@ suite("reported once: course administration", function () {
       action: "openCourseWorkspace",
     })
 
-    expect(shown).toEqual(["error: Failed to open the course workspace."])
+    expect(shown).toEqual(["error: Could not open the course workspace."])
   })
 })
 
@@ -661,7 +659,7 @@ suite("reported once: the Courses view and course details", function () {
 
     await run("tmc.openExercises", exerciseRow("closed"))
 
-    expect(shown).toEqual(["error: Failed to open the exercises."])
+    expect(shown).toEqual(["error: Could not open the exercises."])
   })
 
   test("exercises that fail to close are one notification", async function () {
@@ -671,7 +669,7 @@ suite("reported once: the Courses view and course details", function () {
 
     await run("tmc.closeExercises", exerciseRow("opened"))
 
-    expect(shown).toEqual(["error: Failed to close the exercises."])
+    expect(shown).toEqual(["error: Could not close the exercises."])
   })
 
   const moocDownloadFails = {
@@ -683,7 +681,7 @@ suite("reported once: the Courses view and course details", function () {
 
     await run("tmc.downloadExercises", exerciseRow("missing"))
 
-    expect(shown).toEqual(["error: Failed to download the exercise loops."])
+    expect(shown).toEqual(["error: Could not download the exercise loops."])
   })
 
   test("a failed update from the Courses view is the status bar's, not a notification", async function () {
@@ -704,7 +702,7 @@ suite("reported once: the Courses view and course details", function () {
 
     await run("tmc.downloadNewExercises")
 
-    expect(shown).toEqual(["error: Failed to download the exercise loops."])
+    expect(shown).toEqual(["error: Could not download the exercise loops."])
   })
 
   test("a failed update download from the palette is the status bar's, not a notification", async function () {
@@ -769,7 +767,7 @@ suite("reported once: the Courses view and course details", function () {
     await loud.run("tmc.updateExercises", "loud")
     await silent.run("tmc.updateExercises", "silent")
 
-    expect(loud.shown).toEqual(["error: Failed to check for exercise updates."])
+    expect(loud.shown).toEqual(["error: Could not check for exercise updates."])
     expect(silent.shown).toEqual([])
   })
 
@@ -784,7 +782,7 @@ suite("reported once: the Courses view and course details", function () {
     await loud.run("tmc.updateExercises", "loud")
     await silent.run("tmc.updateExercises", "silent")
 
-    expect(loud.shown).toEqual(["error: Failed to check for exercise updates."])
+    expect(loud.shown).toEqual(["error: Could not check for exercise updates."])
     expect(silent.shown).toEqual([])
   })
 
@@ -828,7 +826,7 @@ suite("reported once: the Courses view and course details", function () {
     const [[headline, error]] = vi.mocked(actionContext.dialog.reportError).mock.calls as [
       [string, Error],
     ]
-    expect(headline).toBe("Failed to check for exercise updates.")
+    expect(headline).toBe("Could not check for exercise updates.")
     expect(error).toBeInstanceOf(InsufficientScopeError)
     expect(actionContext.startup.userData.getMoocCourses()[0]?.accessLoss).toBeUndefined()
   })
@@ -876,7 +874,7 @@ suite("reported once: the Courses view and course details", function () {
     await post({ type: "refreshCourseDetails", requestId: 1, sourcePanel })
     await post({ type: "refreshCourseDetails", requestId: 2, sourcePanel })
 
-    expect(shown).toEqual(["error: Failed to update course data."])
+    expect(shown).toEqual(["error: Could not update the course."])
   })
 })
 
@@ -888,7 +886,7 @@ suite("reported once: the refresh", function () {
 
     await run("tmcTreeView.refreshCourses")
 
-    expect(shown).toEqual([expect.stringMatching(/^error: Failed to fetch updates for \S+\.$/)])
+    expect(shown).toEqual([expect.stringMatching(/^error: Could not fetch updates for \S+\.$/)])
   })
 
   test("a lost session scope is warned on a tree refresh too", async function () {
@@ -901,7 +899,7 @@ suite("reported once: the refresh", function () {
 
     await run("tmcTreeView.refreshCourses")
 
-    expect(shown).toContain("error: Failed to update course data.")
+    expect(shown).toContain("error: Could not update the course.")
   })
 
   test("a background refresh that fails shows nothing", async function () {
@@ -947,8 +945,7 @@ const refusingHarness = (langs: Record<string, unknown> = {}): Promise<Harness> 
 
 suite("refused while an AI extension runs: every entry point", function () {
   const reason =
-    "AI assistance must be off in this course. Disable Cline for this workspace" +
-    " (Extensions → Disable (Workspace)) and try again."
+    "Cline must be turned off for this course. Disable it for this workspace and try again."
   const vscodeModule = vscode as unknown as { extensions: typeof vscode.extensions }
 
   function withEnabledExtensions(ids: string[]): void {

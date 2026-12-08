@@ -57,9 +57,7 @@ vsCodeTest(
     )
 
     await vsCodeTest.step("Run Tests is refused with what to fix", async () => {
-      const reason =
-        "AI settings in the course workspace couldn't be applied: save or revert the changes" +
-        ` to ${fileName} and try again.`
+      const reason = `TestMyCode could not update ${fileName}: save or revert your changes to it and try again.`
       // VS Code picks the on-disk change up asynchronously; a run that beat it would go ahead.
       await expect(async () => {
         await page.getByRole("tab", { name: "passing_exercise.py" }).click()

@@ -1,7 +1,7 @@
 {
   "//": "Provenance stamp for the vendored tmc-langs-cli output contract schema. Written by bin/updateLangsSchema.sh; do not hand-edit. CI asserts the vendored schema's sha256 matches the value below via 'bin/updateLangsSchema.sh --check-stamp', catching a hand-edit that never went through re-vendoring.",
   "source_repo": "tmc-langs-rust",
-  "source_release": "0.45.0",
-  "source_url": "https://github.com/rage/tmc-langs-rust/releases/download/0.45.0/bindings.schema-0.45.0.json",
+  "source_release": "0.45.1",
+  "source_url": "https://github.com/rage/tmc-langs-rust/releases/download/0.45.1/bindings.schema-0.45.1.json",
   "sha256": "1a6b3f525a4ce9c34942b64124da0c58be60c9ff7b7fe563902b1496f06c16b3"
 }

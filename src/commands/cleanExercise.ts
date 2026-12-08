@@ -21,7 +21,7 @@ export async function cleanExercise(
     async (exercise) => {
       const result = await cleanExerciseAction(actionContext, exercise)
       if (result.err) {
-        return failure("Failed to clean exercise.", result.val)
+        return failure("Could not clean the exercise.", result.val)
       }
       actionContext.dialog.statusMessage(`Cleaned ${exercise.exerciseSlug}.`)
       return result
