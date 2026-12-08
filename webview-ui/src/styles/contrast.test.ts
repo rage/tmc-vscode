@@ -124,6 +124,42 @@ const PAIRINGS: Pairing[] = [
   },
   { name: "focus ring", foreground: "var(--tmc-focus-border)", minimum: NON_TEXT },
   {
+    name: "sidebar text",
+    foreground: BODY_TEXT,
+    background: "var(--tmc-sidebar-background)",
+    minimum: TEXT,
+  },
+  {
+    name: "sidebar muted text",
+    foreground: "var(--tmc-fg-muted)",
+    background: "var(--tmc-sidebar-background)",
+    minimum: TEXT,
+  },
+  {
+    name: "current sidebar row text",
+    foreground: BODY_TEXT,
+    background: "var(--tmc-list-current)",
+    minimum: TEXT,
+  },
+  {
+    name: "deadline warning text",
+    foreground: "var(--tmc-due-warning)",
+    background: "var(--tmc-sidebar-background)",
+    minimum: TEXT,
+  },
+  {
+    name: "earned points",
+    foreground: "var(--tmc-earned)",
+    background: "var(--tmc-sidebar-background)",
+    minimum: NON_TEXT,
+  },
+  {
+    name: "dropdown text",
+    foreground: "var(--tmc-dropdown-foreground)",
+    background: "var(--tmc-dropdown-background)",
+    minimum: TEXT,
+  },
+  {
     name: "input text",
     foreground: "var(--tmc-input-foreground)",
     background: "var(--tmc-input-background)",
@@ -148,6 +184,8 @@ const UNPAIRED_COLOUR_TOKENS: Record<string, string> = {
   "--tmc-menu-selection-border": "transparent outside High Contrast, where the theme picks it",
   "--tmc-menu-shadow": "decorative",
   "--tmc-input-border": "as in VS Code's own inputs; the placeholder and icon mark the field",
+  "--tmc-dropdown-border": "as in VS Code's own dropdowns; the chevron marks the control",
+  "--tmc-indent-guide": "decorative",
 }
 
 /**
