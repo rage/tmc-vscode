@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CourseHomeView, Panel } from "../../shared/lib"
+  import type { CourseHomeView, Panel, SidebarState } from "../../shared/lib"
   import { assertUnreachable } from "../../shared/lib"
   import Button from "./components/Button.svelte"
   import CodeBlock from "./components/CodeBlock.svelte"
@@ -11,6 +11,7 @@
   import ErrorHelp from "./panels/ErrorHelp.svelte"
   import ExerciseSubmission from "./panels/ExerciseSubmission.svelte"
   import Login from "./panels/Login.svelte"
+  import Sidebar from "./panels/Sidebar.svelte"
   import { onSetPanel } from "./utilities/script"
   import { enterScreen } from "./utilities/uiState.svelte"
   import { vscode } from "./utilities/vscode"
@@ -66,11 +67,13 @@
 
   let panel = $state.raw<Panel | undefined>(undefined)
   let courseHomeView = $state.raw<CourseHomeView | undefined>(undefined)
-  onSetPanel((next, nextCourseHomeView) => {
+  let sidebarState = $state.raw<SidebarState | undefined>(undefined)
+  onSetPanel((next, nextCourseHomeView, nextSidebarState) => {
     crash = null
     enterScreen(next)
     panel = next
     courseHomeView = nextCourseHomeView
+    sidebarState = nextSidebarState
   })
 
   // A reload loses whatever the extension already posted, so ask it to resend. Posted
@@ -122,6 +125,8 @@
             <Login {panel} />
           {:else if panel.type === "AddCourse"}
             <AddCourse {panel} />
+          {:else if panel.type === "Sidebar"}
+            <Sidebar {panel} initialState={sidebarState} />
           {:else}
             {assertUnreachable(panel)}
           {/if}

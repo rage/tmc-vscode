@@ -906,6 +906,13 @@
     "views": {
       "tmc": [
         {
+          "type": "webview",
+          "id": "tmc.sidebar",
+          "name": "TestMyCode",
+          "contextualTitle": "TestMyCode",
+          "icon": "media/TMC.png"
+        },
+        {
           "id": "tmcView",
           "name": "Courses"
         }

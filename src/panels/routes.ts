@@ -27,6 +27,8 @@ export function panelTitle(route: Panel, actionContext: ActionContext): string {
       return "Log In"
     case "AddCourse":
       return "Add Course"
+    case "Sidebar":
+      return "TestMyCode"
     default:
       return assertUnreachable(route)
   }

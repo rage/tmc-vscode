@@ -32,7 +32,9 @@ function screenOf(panel: Panel): string {
       return panel.topic.kind === "operation"
         ? `${panel.type}:${panel.topic.detailsId}`
         : `${panel.type}:${panel.topic.kind}`
+    // The view's own state, kept across the documents VS Code loads it with.
     case "AddCourse":
+    case "Sidebar":
       return panel.type
     // Each login has its own code.
     case "Login":
@@ -51,9 +53,10 @@ function restorableRouteOf(panel: Panel): RestorableRoute | undefined {
         : { type: panel.type, kind: panel.topic.kind }
     case "AddCourse":
       return { type: panel.type }
-    // The login the screen showed is gone after a reload.
+    // The login the screen showed is gone after a reload; VS Code restores the sidebar itself.
     case "ExerciseSubmission":
     case "Login":
+    case "Sidebar":
       return undefined
   }
 }

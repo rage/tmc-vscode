@@ -81,6 +81,7 @@ import { openCourseId } from "./ui/courseHome"
 import { failedUpdates } from "./ui/failedUpdates"
 import { LanguageExtensionOffer } from "./ui/languageExtensionOffer"
 import { shownCourseHome } from "./ui/shownCourseHome"
+import { SidebarView } from "./ui/sidebar/sidebarView"
 import type { AccountStatusBarState } from "./ui/statusBarAccount"
 import { AccountStatusBarItem, accountLabel } from "./ui/statusBarAccount"
 import { BackgroundStatusBarItem } from "./ui/statusBarBackground"
@@ -195,8 +196,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   startWalkthroughRegistration()
   // Before anything runs: a command the student starts while TestMyCode starts shows at once.
   const actionProgress = new ActionProgress(new Dialog(), actionRegistry)
+  const sidebar = SidebarView.register(context)
   context.subscriptions.push(
     actionProgress,
+    sidebar,
     new BackgroundStatusBarItem({ actions: actionRegistry, failedUpdates }),
   )
   const mementos: Mementos = {
@@ -205,11 +208,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
   // `onStartupFinished` activates in every window; one TestMyCode has no part in yet stays light.
   if (await init.canDeferActivation(context, mementos.globalState)) {
-    await init.deferActivation(context, mementos.globalState, () =>
-      activateFully(context, mementos, actionProgress),
+    await init.deferActivation(context, mementos.globalState, sidebar, () =>
+      activateFully(context, mementos, actionProgress, sidebar),
     )
   } else {
-    await activateFully(context, mementos, actionProgress)
+    await activateFully(context, mementos, actionProgress, sidebar)
   }
 }
 
@@ -217,6 +220,7 @@ async function activateFully(
   context: vscode.ExtensionContext,
   mementos: Mementos,
   actionProgress: ActionProgress,
+  sidebar: SidebarView,
 ): Promise<void> {
   const startupContext: StartupContext = { isApplied: false }
   // Registered first, so a tab restored from before a reload says TestMyCode is starting.
@@ -238,6 +242,7 @@ async function activateFully(
         commandTable,
         actionProgress,
         onPanelContext: panelContext.resolve,
+        sidebar,
       }),
     )
   } catch (e) {
@@ -299,13 +304,14 @@ interface ActivationShell {
   actionProgress: ActionProgress
   /** Hands panels restored after a reload the context they run in. */
   onPanelContext: (actionContext: ActionContext) => void
+  sidebar: SidebarView
 }
 
 async function activateInner(
   context: vscode.ExtensionContext,
   { globalState, workspaceState }: Mementos,
   startupContext: StartupContext,
-  { dialog, commandTable, actionProgress, onPanelContext }: ActivationShell,
+  { dialog, commandTable, actionProgress, onPanelContext, sidebar }: ActivationShell,
 ): Promise<void> {
   const storage = new Storage(globalState)
   const settings = new Settings()
@@ -629,6 +635,7 @@ async function activateInner(
   init.registerCommands(commandTable, context, actionContext, testController)
   canOfferLogin = readyContext !== undefined
   onPanelContext(actionContext)
+  sidebar.setActionContext(actionContext)
   context.subscriptions.push(
     TmcPanel.showSubmissionViews(context, actionContext),
     TmcPanel.showLoginScreens(context, actionContext),
