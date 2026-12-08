@@ -1543,7 +1543,7 @@ describe("mooc mock enrollment, answerability and ownership", () => {
     )
   })
 
-  test("another student's submission is refused on grading, download and share", async () => {
+  test("another student's submission is refused on grading and download, and is not found by share", async () => {
     const exerciseId = passingExercise.slide.exercise_id
     const seeded = mock.seedForeignSubmission(exerciseId)
     assert.ok(seeded)
@@ -1559,8 +1559,8 @@ describe("mooc mock enrollment, answerability and ownership", () => {
     )
     await assertRefused(
       await authFetch(api(`/submissions/${seeded.slideSubmissionId}/share`), { method: "POST" }),
-      "no_access",
-      "Cannot share another user's submission",
+      "not_found",
+      `no such submission: ${seeded.slideSubmissionId}`,
     )
   })
 
@@ -1639,17 +1639,16 @@ describe("mooc mock answer snapshots", () => {
 
   const postSnapshot = async (
     exercise: MoocExerciseFixture,
-    purpose: "paste" | "backup",
+    kind: "paste" | "backup",
     bytes = [1, 2, 3],
   ): Promise<Response> => {
     const uploaded = await upload(exercise.slide.exercise_id, "?for=snapshot", bytes)
     assert.equal(uploaded.status, 200)
     const { data_files } = (await uploaded.json()) as { data_files: { id: string }[] }
-    return authFetch(api(`/exercises/${exercise.slide.exercise_id}/snapshots`), {
+    return authFetch(api(`/exercises/${exercise.slide.exercise_id}/${kind}s`), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        purpose,
         exercise_slide_id: exercise.slide.slide_id,
         exercise_task_id: exercise.slide.tasks[0]!.task_id,
         data_files: data_files.map((file) => file.id),
@@ -1657,14 +1656,21 @@ describe("mooc mock answer snapshots", () => {
     })
   }
 
+  /** Stores a copy; returns the backup's id, or for a paste the id the list reports. */
   const snapshot = async (
     exercise: MoocExerciseFixture,
-    purpose: "paste" | "backup",
+    kind: "paste" | "backup",
     bytes?: number[],
   ): Promise<string> => {
-    const res = await postSnapshot(exercise, purpose, bytes)
+    const res = await postSnapshot(exercise, kind, bytes)
     assert.equal(res.status, 200)
-    return ((await res.json()) as { snapshot_id: string }).snapshot_id
+    if (kind === "backup") {
+      return ((await res.json()) as { backup_id: string }).backup_id
+    }
+    const { paste_url } = (await res.json()) as { paste_url: string }
+    assert.match(paste_url, /\/shared-submissions\//)
+    const items = await list(exercise)
+    return items.find((item) => item.kind === "paste")!.id
   }
 
   const list = async (exercise: MoocExerciseFixture): Promise<ListItem[]> =>
@@ -1689,7 +1695,7 @@ describe("mooc mock answer snapshots", () => {
       ]),
       [
         [backup, "backup", false, null, null],
-        [paste, "paste", false, null, null],
+        [paste, "paste", true, null, null],
       ],
     )
   })
@@ -1739,19 +1745,50 @@ describe("mooc mock answer snapshots", () => {
     assert.deepEqual([...bytes], [7, 8, 9])
   })
 
-  test("a paste is shared and then listed as shared; a backup cannot be shared", async () => {
+  test("a paste comes shared; sharing a paste, a backup or an unknown id is a 404", async () => {
     const paste = await snapshot(passingExercise, "paste")
     const backup = await snapshot(passingExercise, "backup")
 
-    assert.equal((await share(paste)).status, 200)
-    await assertRefused(
-      await share(backup),
-      "backup_not_shareable",
-      "Only a paste can be shared, not a backup.",
-    )
+    for (const id of [paste, backup]) {
+      await assertRefused(await share(id), "not_found", `no such submission: ${id}`)
+    }
     const items = await list(passingExercise)
     assert.equal(items.find((item) => item.id === paste)?.is_shared, true)
     assert.equal(items.find((item) => item.id === backup)?.is_shared, false)
+  })
+
+  test("a graded submission is shared and then listed as shared", async () => {
+    const stored = await authFetch(api(`/exercises/${failingExercise.slide.exercise_id}/files`), {
+      method: "POST",
+      body: (() => {
+        const form = new FormData()
+        form.append(
+          randomUUID(),
+          new Blob([new Uint8Array([1])], { type: TMC_ARCHIVE_MIME }),
+          "submission.tar.zst",
+        )
+        return form
+      })(),
+    })
+    const { data_files } = (await stored.json()) as { data_files: { id: string }[] }
+    const submitted = await authFetch(
+      api(`/exercises/${failingExercise.slide.exercise_id}/submit`),
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          exercise_slide_id: failingExercise.slide.slide_id,
+          exercise_task_id: failingExercise.slide.tasks[0]!.task_id,
+          answer_kind: "file",
+          data_files: data_files.map((file) => file.id),
+        }),
+      },
+    )
+    const { slide_submission_id } = (await submitted.json()) as { slide_submission_id: string }
+
+    assert.equal((await share(slide_submission_id)).status, 200)
+    const items = await list(failingExercise)
+    assert.equal(items.find((item) => item.id === slide_submission_id)?.is_shared, true)
   })
 
   test("pastes past the per-minute limit are refused with a Retry-After; backups are not", async () => {
@@ -1762,12 +1799,45 @@ describe("mooc mock answer snapshots", () => {
     assert.ok(Number(refused.headers.get("retry-after")) > 0)
     await assertRefused(
       refused,
-      "rate_limited",
+      "paste_rate_limited",
       "Too many pastes of this exercise; try again later.",
     )
     // Per exercise, and only for pastes.
     await snapshot(failingExercise, "paste")
     await snapshot(passingExercise, "backup")
+  })
+
+  test("a student keeping 200 pastes of an exercise is refused without a Retry-After", async () => {
+    for (let i = 0; i < 200; i++) {
+      mock.seedPaste(passingExercise.slide.exercise_id)
+    }
+    const refused = await postSnapshot(passingExercise, "paste")
+    assert.equal(refused.headers.get("retry-after"), null)
+    await assertRefused(
+      refused,
+      "paste_limit_reached",
+      "You have stored the maximum number of pastes of this exercise.",
+    )
+    assert.equal((await postSnapshot(passingExercise, "backup")).status, 200)
+  })
+
+  test("share links past the per-minute limit are refused with a Retry-After", async () => {
+    // Pastes of different exercises mint links too, so ten of them fill the minute.
+    const exercises = [passingExercise, failingExercise, pastDeadlineExercise, limitedTriesExercise]
+    let minted = 0
+    for (const exercise of exercises) {
+      for (let i = 0; i < 3 && minted < 10; i++, minted++) {
+        await snapshot(exercise, "paste")
+      }
+    }
+    assert.equal(minted, 10)
+    const refused = await postSnapshot(futureDeadlineExercise, "paste")
+    assert.ok(Number(refused.headers.get("retry-after")) > 0)
+    await assertRefused(
+      refused,
+      "share_rate_limited",
+      "Too many share links created recently; try again later.",
+    )
   })
 
   test("storing a backup past the cap drops the oldest one", async () => {
@@ -1995,15 +2065,14 @@ describe("mooc mock error envelopes", () => {
     },
     {
       name: "a paste past the per-minute limit",
-      messageKey: "rate_limited",
+      messageKey: "paste_rate_limited",
       run: async () => {
         const exercise = futureDeadlineExercise
         const pasteOnce = async (): Promise<Response> =>
-          authFetch(api(`/exercises/${exercise.slide.exercise_id}/snapshots`), {
+          authFetch(api(`/exercises/${exercise.slide.exercise_id}/pastes`), {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              purpose: "paste",
               exercise_slide_id: exercise.slide.slide_id,
               exercise_task_id: exercise.slide.tasks[0]!.task_id,
               data_files: [await uploadFor(exercise.slide.exercise_id)],
@@ -2016,22 +2085,38 @@ describe("mooc mock error envelopes", () => {
       },
     },
     {
-      name: "sharing a backup",
-      messageKey: "backup_not_shareable",
+      name: "a paste past the per-exercise cap",
+      messageKey: "paste_limit_reached",
       run: async () => {
         const exercise = futureDeadlineExercise
-        const stored = await authFetch(api(`/exercises/${exercise.slide.exercise_id}/snapshots`), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            purpose: "backup",
-            exercise_slide_id: exercise.slide.slide_id,
-            exercise_task_id: exercise.slide.tasks[0]!.task_id,
-            data_files: [await uploadFor(exercise.slide.exercise_id)],
+        for (let i = 0; i < 200; i++) {
+          mock.seedPaste(exercise.slide.exercise_id)
+        }
+        return read(
+          await authFetch(api(`/exercises/${exercise.slide.exercise_id}/pastes`), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              exercise_slide_id: exercise.slide.slide_id,
+              exercise_task_id: exercise.slide.tasks[0]!.task_id,
+              data_files: [await uploadFor(exercise.slide.exercise_id)],
+            }),
           }),
-        })
-        const { snapshot_id } = (await stored.json()) as { snapshot_id: string }
-        return read(await authFetch(api(`/submissions/${snapshot_id}/share`), { method: "POST" }))
+        )
+      },
+    },
+    {
+      name: "sharing a paste",
+      messageKey: "not_found",
+      run: async () => {
+        const exercise = futureDeadlineExercise
+        const stored = mock.seedPaste(exercise.slide.exercise_id)
+        assert.ok(stored)
+        return read(
+          await authFetch(api(`/submissions/${stored.slideSubmissionId}/share`), {
+            method: "POST",
+          }),
+        )
       },
     },
     {
@@ -2041,7 +2126,7 @@ describe("mooc mock error envelopes", () => {
     },
     {
       name: "sharing another student's submission",
-      messageKey: "no_access",
+      messageKey: "not_found",
       run: async () => {
         const seeded = mock.seedForeignSubmission(passingExercise.slide.exercise_id)
         assert.ok(seeded)
@@ -2050,6 +2135,15 @@ describe("mooc mock error envelopes", () => {
             method: "POST",
           }),
         )
+      },
+    },
+    {
+      name: "download of another student's submission",
+      messageKey: "no_access",
+      run: async () => {
+        const seeded = mock.seedForeignSubmission(passingExercise.slide.exercise_id)
+        assert.ok(seeded)
+        return read(await authFetch(api(`/submissions/${seeded.slideSubmissionId}/download`)))
       },
     },
     {
@@ -2355,19 +2449,20 @@ describe("mooc mock exams, course facts and review progress", () => {
     assert.equal("exercise_progress" in grading.Grading, false)
   })
 
-  test("an exam exercise takes no snapshot and shows no model solution", async () => {
+  test("an exam exercise takes no paste or backup and shows no model solution", async () => {
     const exerciseId = examExercise.slide.exercise_id
-    const snapshot = await authFetch(api(`/exercises/${exerciseId}/snapshots`), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        purpose: "backup",
-        exercise_slide_id: examExercise.slide.slide_id,
-        exercise_task_id: examExercise.slide.tasks[0]!.task_id,
-        data_files: [randomUUID()],
-      }),
-    })
-    assert.equal(snapshot.status, 404)
+    for (const kind of ["pastes", "backups"]) {
+      const stored = await authFetch(api(`/exercises/${exerciseId}/${kind}`), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          exercise_slide_id: examExercise.slide.slide_id,
+          exercise_task_id: examExercise.slide.tasks[0]!.task_id,
+          data_files: [randomUUID()],
+        }),
+      })
+      assert.equal(stored.status, 404)
+    }
     const slide = await getJson<{ tasks: { model_solution_spec: unknown }[] }>(
       `/exercises/${exerciseId}`,
     )

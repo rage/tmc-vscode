@@ -42,7 +42,10 @@ import {
   presentationFor,
   ObsoleteClientError,
   OutOfTriesError,
+  PasteLimitReachedError,
+  PasteRateLimitedError,
   RateLimitedError,
+  ShareRateLimitedError,
   RuntimeError,
   ServerError,
   SubmissionCancelledError,
@@ -1110,6 +1113,18 @@ suite("Langs cross-backend independence", function () {
   })
 })
 
+const limitedWith = (kind: "rate-limited" | "paste-rate-limited") =>
+  cliOutput({
+    "output-kind": "output-data",
+    status: "finished",
+    message: "boom",
+    result: "error",
+    data: {
+      "output-data-kind": "error",
+      "output-data": { kind, trace: [], retry_after_secs: 90, request_id: "req-1" },
+    },
+  })
+
 suite("Langs error-kind mapping", function () {
   const cases: [unknown, new (...args: never[]) => Error][] = [
     ["connection-error", ConnectionError],
@@ -1123,6 +1138,9 @@ suite("Langs error-kind mapping", function () {
     ["upload-expired", UploadExpiredError],
     ["unknown-upload", UnknownUploadError],
     ["rate-limited", RateLimitedError],
+    ["paste-rate-limited", PasteRateLimitedError],
+    ["paste-limit-reached", PasteLimitReachedError],
+    ["share-rate-limited", ShareRateLimitedError],
     ["deadline-passed", DeadlinePassedError],
     ["out-of-tries", OutOfTriesError],
     ["chapter-not-open-yet", ChapterNotOpenError],
@@ -1384,24 +1402,10 @@ suite("Langs error-kind mapping", function () {
     }
   })
 
-  test("a 429 names the wait, and only a paste blames Get Help", async function () {
+  test("a 429 names the wait, and only a paste-specific one blames Get Help", async function () {
     const langs = newLangs()
-    const limited = cliOutput({
-      "output-kind": "output-data",
-      status: "finished",
-      message: "boom",
-      result: "error",
-      data: {
-        "output-data-kind": "error",
-        "output-data": {
-          kind: "rate-limited",
-          trace: [],
-          retry_after_secs: 90,
-          request_id: "req-1",
-        },
-      },
-    })
-    stubSpawn(langs, () => Ok(limited))
+    let kind: "rate-limited" | "paste-rate-limited" = "rate-limited"
+    stubSpawn(langs, () => Ok(limitedWith(kind)))
 
     const courses = await langs.getEnrolledMoocCourses()
     expect(courses.val).toBeInstanceOf(RateLimitedError)
@@ -1411,7 +1415,9 @@ suite("Langs error-kind mapping", function () {
     )
     expect((courses.val as RateLimitedError).details).toContain("request id: req-1")
 
+    kind = "paste-rate-limited"
     const paste = await langs.paste(idOfMoocExercise("ex"), "/ex")
+    expect(paste.val).toBeInstanceOf(PasteRateLimitedError)
     expect(presentationFor(paste.val as Error).message).toBe(
       "You have used Get Help on this exercise too often. Try again in 90 seconds.",
     )

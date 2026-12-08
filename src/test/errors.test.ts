@@ -28,7 +28,8 @@ import {
   presentationFor,
   ProjectsDirMoveError,
   ProjectsSplitError,
-  RateLimitedError,
+  PasteLimitReachedError,
+  PasteRateLimitedError,
   RuntimeError,
   ServerError,
   SpawnError,
@@ -37,6 +38,13 @@ import {
   WorkspaceUntrustedError,
 } from "../errors"
 import { Logger, LogLevel } from "../utilities/logger"
+
+const sentence = (kind: "rate-limited" | "paste-rate-limited" | "share-rate-limited"): string =>
+  presentationFor(langsError({ kind, retryAfterSeconds: 300 }, "429", "", "mooc")).message
+
+const pasteWaitSentence = (retryAfterSeconds?: number): string =>
+  presentationFor(langsError({ kind: "paste-rate-limited", retryAfterSeconds }, "429", "", "mooc"))
+    .message
 
 suite("presentationFor", function () {
   afterEach(function () {
@@ -307,13 +315,35 @@ suite("presentationFor", function () {
     expect(presentationFor(error).message).toMatch(/^Python was not found\. If you installed/)
   })
 
-  test("a rate limit says how long to wait, and blames Get Help only for pastes", function () {
-    const limited = langsError({ kind: "rate-limited", retryAfterSeconds: 300 }, "429", "", "mooc")
+  test("a rate limit says how long to wait and names what was limited", function () {
+    expect(sentence("rate-limited")).toBe(
+      "Too many requests from your network. Try again in 5 minutes.",
+    )
+    expect(sentence("paste-rate-limited")).toBe(
+      "You have used Get Help on this exercise too often. Try again in 5 minutes.",
+    )
+    expect(sentence("share-rate-limited")).toBe(
+      "You have created too many Get Help links recently. Try again in 5 minutes.",
+    )
+    expect(langsError({ kind: "paste-rate-limited" }, "429", "", "mooc")).toBeInstanceOf(
+      PasteRateLimitedError,
+    )
+  })
 
-    expect(presentationFor(limited).message).toContain("from your network. Try again in 5 minutes")
-    Object.assign(limited, { isPasteLimit: true })
-    expect(limited).toBeInstanceOf(RateLimitedError)
-    expect(presentationFor(limited).message).toContain("used Get Help on this exercise too often")
+  test("short waits are counted in seconds and an unknown one in a few minutes", function () {
+    expect(pasteWaitSentence(1)).toContain("Try again in 1 second.")
+    expect(pasteWaitSentence(45)).toContain("Try again in 45 seconds.")
+    expect(pasteWaitSentence(121)).toContain("Try again in 3 minutes.")
+    expect(pasteWaitSentence()).toContain("Try again in a few minutes.")
+  })
+
+  test("a student at the paste limit is told there is no waiting it out", function () {
+    const error = langsError({ kind: "paste-limit-reached" }, "429", "", "mooc")
+
+    expect(error).toBeInstanceOf(PasteLimitReachedError)
+    expect(presentationFor(error).message).toBe(
+      "You have reached the maximum number of Get Help links for this exercise.",
+    )
   })
 
   test("a submission over the size limit compares it with the limit in megabytes", function () {

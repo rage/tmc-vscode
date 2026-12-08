@@ -217,8 +217,17 @@ export class RateLimitedError extends BaseError {
   public override readonly name = "Rate Limited Error"
   /** How long the server asked to wait, when it said. */
   public retryAfterSeconds?: number | undefined
-  /** The limit is on pasting the exercise, not on the network's requests. */
-  public isPasteLimit?: boolean | undefined
+}
+
+/** Too many pastes of one exercise came recently. */
+export class PasteRateLimitedError extends RateLimitedError {}
+
+/** Too many share links were created recently, over all exercises. */
+export class ShareRateLimitedError extends RateLimitedError {}
+
+/** The student holds the most pastes of one exercise the server allows; waiting does not help. */
+export class PasteLimitReachedError extends BaseError {
+  public override readonly name = "Paste Limit Reached Error"
 }
 
 /** A submission named an uploaded file whose retention window had elapsed. */
@@ -521,6 +530,10 @@ function retryWait(seconds: number | undefined): string {
     : `in ${Math.ceil(seconds / 60)} minutes`
 }
 
+function retryWaitOf(error: BaseError): string {
+  return retryWait(error instanceof RateLimitedError ? error.retryAfterSeconds : undefined)
+}
+
 /** " (<path>)" naming the file an error is about, or nothing. */
 function inPath(error: BaseError): string {
   return error.path ? ` (${error.path})` : ""
@@ -542,12 +555,14 @@ const LANGS_KIND_SENTENCES: Partial<Record<Kind, (error: BaseError) => string>> 
     "This exercise's chapter is locked, so the exercise can no longer be submitted.",
   "exercise-locked": () =>
     "The teacher has locked this exercise, so it can no longer be submitted.",
-  "rate-limited": (error) => {
-    const wait = retryWait(error instanceof RateLimitedError ? error.retryAfterSeconds : undefined)
-    return error instanceof RateLimitedError && error.isPasteLimit
-      ? `You have used Get Help on this exercise too often. Try again ${wait}.`
-      : `Too many requests from your network. Try again ${wait}.`
-  },
+  "rate-limited": (error) =>
+    `Too many requests from your network. Try again ${retryWaitOf(error)}.`,
+  "paste-rate-limited": (error) =>
+    `You have used Get Help on this exercise too often. Try again ${retryWaitOf(error)}.`,
+  "paste-limit-reached": () =>
+    "You have reached the maximum number of Get Help links for this exercise.",
+  "share-rate-limited": (error) =>
+    `You have created too many Get Help links recently. Try again ${retryWaitOf(error)}.`,
   "tmc-login-not-accepted": () =>
     "This course does not recognize your MOOC.fi account. Ask the course staff to link it.",
   "tmc-login-unconfirmed": () =>

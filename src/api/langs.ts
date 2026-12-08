@@ -71,7 +71,6 @@ import {
   InsufficientScopeError,
   LangsResponseSchemaError,
   NotFoundError,
-  RateLimitedError,
   RuntimeError,
   SpawnError,
   SubmissionCancelledError,
@@ -1313,12 +1312,13 @@ export default class Langs {
 
   /**
    * Sends an exercise to its backend's paste service and returns the link to it. On
-   * courses.mooc.fi that is an ungraded paste snapshot the CLI then shares, which uses no try
-   * and is accepted past the deadline.
+   * courses.mooc.fi that is an ungraded paste, which uses no try and is accepted past the
+   * deadline.
    *
    * A tmc paste is a submission, so it takes a slot in the submission throttle, waiting its
    * turn. Errs with an `ExerciseNotFoundError` when the exercise is gone from its backend, and
-   * on courses.mooc.fi with a `RateLimitedError` after too many pastes of the exercise.
+   * on courses.mooc.fi with a `PasteRateLimitedError`, `ShareRateLimitedError` or
+   * `PasteLimitReachedError` when the backend's limits are hit.
    */
   public async paste(
     exerciseId: ExerciseIdentifier,
@@ -1342,11 +1342,7 @@ export default class Langs {
       () => this._submitting("tmc", undefined, () => this._fetch(command, "new-submission")),
       () => this._fetch(command, "mooc-paste"),
     )
-    return res
-      .map((pasted) => pasted.paste_url)
-      .mapErr((error) =>
-        error instanceof RateLimitedError ? Object.assign(error, { isPasteLimit: true }) : error,
-      )
+    return res.map((pasted) => pasted.paste_url)
   }
 
   /**

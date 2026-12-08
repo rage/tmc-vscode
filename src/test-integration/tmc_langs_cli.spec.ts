@@ -43,7 +43,7 @@ import {
   NotFoundError,
   OutOfTriesError,
   ExerciseLockedError,
-  RateLimitedError,
+  PasteRateLimitedError,
   RuntimeError,
   SubmissionTooLargeError,
 } from "../errors"
@@ -953,7 +953,7 @@ suite("tmc langs cli spec", function () {
         ;(await tmc.paste(exerciseId, dir)).unwrap()
       }
       const refused = await tmc.paste(exerciseId, dir)
-      expect(refused.val).to.be.instanceOf(RateLimitedError)
+      expect(refused.val).to.be.instanceOf(PasteRateLimitedError)
     })
 
     test("should back up, not submit, the current state before a reset", async function () {

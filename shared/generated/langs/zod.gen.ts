@@ -296,6 +296,9 @@ export const zKind = z.union([
     z.literal('insufficient-scope'),
     z.literal('exercise-not-found'),
     z.literal('rate-limited'),
+    z.literal('paste-rate-limited'),
+    z.literal('paste-limit-reached'),
+    z.literal('share-rate-limited'),
     z.literal('deadline-passed'),
     z.literal('out-of-tries'),
     z.literal('chapter-not-open-yet'),
@@ -825,7 +828,7 @@ export const zSubmissionKind = z.union([
 
 /**
  * A past submission or snapshot of the current user to an exercise. `id` is what
- * [`MoocClient::download_submission_files`] and [`MoocClient::share_submission`] take.
+ * [`MoocClient::download_submission_files`] takes.
  */
 export const zExerciseSlideSubmissionListItem = z.object({
     created_at: z.string(),

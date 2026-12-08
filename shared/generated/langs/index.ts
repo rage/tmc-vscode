@@ -255,7 +255,7 @@ export type ExerciseProgress = z.infer<typeof ExerciseProgress>;
 
 /**
  * A past submission or snapshot of the current user to an exercise. `id` is what
- * [`MoocClient::download_submission_files`] and [`MoocClient::share_submission`] take.
+ * [`MoocClient::download_submission_files`] takes.
  */
 export const ExerciseSlideSubmissionListItem = zExerciseSlideSubmissionListItem;
 export type ExerciseSlideSubmissionListItem = z.infer<typeof ExerciseSlideSubmissionListItem>;

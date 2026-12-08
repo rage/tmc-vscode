@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Updated TMC-langs to 0.45.1.
+- Updated TMC-langs to 0.46.0.
 
 - The exercises of a courses.mooc.fi chapter you have not unlocked yet are no longer listed, downloaded or kept open: the chapter shows when it opens, and its exercises on this computer are closed until then and come back when it opens. Too many open exercises make VS Code slow.
 - The course points on the course home and in the Courses view count every exercise of the course, as the course page does.
