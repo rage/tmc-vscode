@@ -159,7 +159,12 @@ export const courseDetailsHandlers = {
   },
 } satisfies Partial<HandlerMap>
 
-async function runCourseAction(
+/**
+ * Runs a course home action on `courseId`, as the course home and the sidebar offer them.
+ *
+ * @param shownIn Where a failure shows; see {@link FailureSink}.
+ */
+export async function runCourseAction(
   actionContext: ReadyActionContext,
   courseId: CourseIdentifier,
   action: CourseHomeAction,
@@ -298,7 +303,11 @@ function courseSearchUrl({ startup }: ReadyActionContext, courseId: CourseIdenti
   return LocalCourseData.getMaterialUrl(course.val) ?? siteUrl
 }
 
-async function runExerciseAction(
+/**
+ * Runs a course home action on one exercise of `courseId`, which the caller has checked it
+ * belongs to.
+ */
+export async function runExerciseAction(
   actionContext: ReadyActionContext,
   courseId: CourseIdentifier,
   exerciseId: ExerciseIdentifier,

@@ -23,14 +23,19 @@ export function leadsOnFrom(exercise: LocalCourseExercise): boolean {
   )
 }
 
-/** The exercise to go on to after `exerciseId`, as a results panel offers it. */
+/**
+ * The exercise to go on to after `exerciseId`, as a results panel offers it.
+ *
+ * @param now The instant deadlines are judged against.
+ */
 export function nextExerciseOf(
   userData: Pick<UserData, "getCourse" | "getExercise">,
   courseId: CourseIdentifier,
   exerciseId: ExerciseIdentifier,
+  now = new Date(),
 ): SubmissionView["nextExercise"] {
   const course = userData.getCourse(courseId)
-  const nextId = course.ok ? nextExerciseAfter(course.val, exerciseId, new Date()) : undefined
+  const nextId = course.ok ? nextExerciseAfter(course.val, exerciseId, now) : undefined
   const next = nextId && userData.getExercise(nextId)
   return next?.ok && nextId
     ? { id: nextId, name: LocalCourseExercise.getSlug(next.val.exercise) }

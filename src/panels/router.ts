@@ -150,6 +150,7 @@ function trackedActionOf(
     message.type === "courseExerciseAction" ||
     message.type === "exerciseAction" ||
     message.type === "installLanguageExtension" ||
+    message.type === "sidebarAction" ||
     (message.type === "runCommand" && message.actionId !== undefined)
   ) {
     const { sourcePanel, actionId } = message

@@ -964,7 +964,7 @@ suite("registered command handlers", function () {
 
     await handlers.get("tmc.myCourses")?.()
 
-    expect(executeCommand).toHaveBeenCalledWith("tmcView.focus")
+    expect(executeCommand).toHaveBeenCalledWith("tmc.sidebar.focus")
     expect(renderMain).not.toHaveBeenCalled()
   })
 

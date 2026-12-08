@@ -77,7 +77,7 @@ export default class Settings implements vscode.Disposable {
 
   /** What a background refresh does with the new exercises it finds. */
   public getNewExerciseHandling(): NewExerciseHandling {
-    const handling = Settings._configuration().get<string>("newExercises", "ask")
+    const handling = Settings._configuration().get<string>("newExercises", "download")
     return handling === "download" || handling === "courseHome" ? handling : "ask"
   }
 

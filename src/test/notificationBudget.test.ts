@@ -100,6 +100,8 @@ const BUDGET: Budget = {
   "src/ui/actionProgress.ts": { progressNotification: 1 },
   // Once per language: the editor lacking Run and Debug is not a screen that could say so.
   "src/ui/languageExtensionOffer.ts": { notification: 1, runAction: 1 },
+  // A failure meant for the course home of the course the sidebar shows, which has no notice line.
+  "src/ui/sidebar/sidebarView.ts": { reportError: 1 },
   "src/ui/treeview/treeCommands.ts": {
     notification: 1,
     reportError: 1,

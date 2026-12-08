@@ -11,7 +11,7 @@ import type { ActionRun, ActionSpec } from "../ui/actionRegistry"
 import { runAction } from "../ui/actionRegistry"
 import { recentPolicyChanges } from "../ui/recentPolicyChanges"
 import { shownCourseHome } from "../ui/shownCourseHome"
-import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
+import { SIDEBAR_VIEW_ID } from "../ui/sidebar/sidebarView"
 import { offerNewExercises } from "./offerNewExercises"
 import { showCourseHomeButton } from "./showCourseHome"
 import { updateExercises } from "./updateExercises"
@@ -90,7 +90,7 @@ export async function refreshCourses(actionContext: ReadyActionContext): Promise
     {
       key: ActionKeys.global("refresh"),
       label: "Fetching course updates",
-      feedback: { kind: "view", viewId: COURSES_VIEW_ID },
+      feedback: { kind: "view", viewId: SIDEBAR_VIEW_ID },
       screen: { kind: "coursesView" },
       whenRunning: "join",
       conflictsWith: isRefreshKey,

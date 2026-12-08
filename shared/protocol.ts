@@ -10,6 +10,7 @@ import type { BackendKind } from "./enum"
 import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
 import { SubmissionKind, TestCase, TmcStyleValidationResult } from "./langsSchema"
 import { FinishedActionSchema, RunningActionSchema } from "./runningActions"
+import { SidebarActionSchema, SidebarStateSchema } from "./sidebar"
 
 export const CourseDetailsPanelSchema = z.object({
   id: z.number(),
@@ -147,6 +148,14 @@ export const AddCoursePanelSchema = z.object({
 
 export type AddCoursePanel = z.infer<typeof AddCoursePanelSchema>
 
+/** The TestMyCode sidebar, a webview view rather than a panel, addressed like one. */
+export const SidebarPanelSchema = z.object({
+  id: z.number(),
+  type: z.literal("Sidebar"),
+})
+
+export type SidebarPanel = z.infer<typeof SidebarPanelSchema>
+
 /**
  * Represents a panel that is rendered by the webview.
  *
@@ -158,6 +167,7 @@ export const PanelSchema = z.discriminatedUnion("type", [
   ErrorHelpPanelSchema,
   LoginPanelSchema,
   AddCoursePanelSchema,
+  SidebarPanelSchema,
 ])
 
 export type Panel = z.infer<typeof PanelSchema>
@@ -462,6 +472,14 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
     panel: PanelSchema,
     // A CourseDetails panel's view, so it draws without asking for it first.
     courseHomeView: CourseHomeViewSchema.optional(),
+    // The Sidebar's state, for the same reason.
+    sidebarState: SidebarStateSchema.optional(),
+  }),
+  // The whole sidebar, whenever anything it shows changes.
+  z.object({
+    type: z.literal("sidebarState"),
+    target: targetPanelSchema("Sidebar"),
+    state: SidebarStateSchema,
   }),
   // Every action running now, to every screen, on each change and again on "ready"; `finished`
   // are those that ended well since the last one.
@@ -501,7 +519,7 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
   // anything, shows in `runningActions` from then on.
   z.object({
     type: z.literal("actionSettled"),
-    target: targetPanelSchema("CourseDetails", "ExerciseSubmission"),
+    target: targetPanelSchema("CourseDetails", "ExerciseSubmission", "Sidebar"),
     actionId: z.number(),
   }),
   // An action the screen started failed, or one of its buttons could not run.
@@ -584,6 +602,13 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     sourcePanel: targetPanelSchema("CourseDetails"),
     actionId: z.number(),
     extensionId: z.string(),
+  }),
+  // Settled like `courseAction`; the host checks every id against what the sidebar shows.
+  z.object({
+    type: z.literal("sidebarAction"),
+    sourcePanel: targetPanelSchema("Sidebar"),
+    actionId: z.number(),
+    action: SidebarActionSchema,
   }),
   // Refreshes the course the named panel shows.
   z.object({

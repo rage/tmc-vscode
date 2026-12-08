@@ -566,7 +566,7 @@ suite("refreshCourses command", function () {
       { label: "Refreshing courses" },
       {
         label: "Fetching course updates once the running refresh ends",
-        feedback: { kind: "view", viewId: "tmcView" },
+        feedback: { kind: "view", viewId: "tmc.sidebar" },
         isWaiting: true,
       },
     ])

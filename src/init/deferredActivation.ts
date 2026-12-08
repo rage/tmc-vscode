@@ -9,6 +9,7 @@ import { EXTENSION_VERSION, TMC_LANGS_CONFIG_DIR } from "../config/constants"
 import Storage from "../storage"
 import { v0, v1, v3 } from "../storage/data"
 import { actionRegistry } from "../ui/actionRegistry"
+import type { SidebarView } from "../ui/sidebar/sidebarView"
 import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
 import { isSamePath, Logger, versionChangeSince } from "../utilities"
 import { listWalkthroughUnlessUpdated, openWalkthroughWhenRegistered } from "../window/walkthrough"
@@ -78,11 +79,13 @@ export const LIGHT_CONTEXT_KEY = "test-my-code:Light"
 
 /**
  * Starts TestMyCode light: opens the walkthrough on a first install and leaves the rest to
- * `activateFully`, which runs once the Courses view is shown or one of TestMyCode's commands runs.
+ * `activateFully`, which runs once the sidebar or the Courses view is shown or one of
+ * TestMyCode's commands runs.
  */
 export async function deferActivation(
   context: vscode.ExtensionContext,
   globalState: vscode.Memento,
+  sidebar: SidebarView,
   activateFully: () => Promise<void>,
 ): Promise<void> {
   const standIns: vscode.Disposable[] = []
@@ -133,6 +136,7 @@ export async function deferActivation(
       },
     }),
   )
+  sidebar.whenShown(() => void activateOnce())
   context.subscriptions.push({ dispose: () => vscode.Disposable.from(...standIns).dispose() })
   void vscode.commands.executeCommand("setContext", LIGHT_CONTEXT_KEY, true)
 

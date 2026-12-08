@@ -25,11 +25,11 @@ import type { ActionFeedback } from "../actionRegistry"
 import { folderOperation, runAction } from "../actionRegistry"
 import { isCourseWorkspaceOpen, openExerciseInCourseWorkspace } from "../courseWorkspace"
 import { showExerciseSourceFile } from "../exerciseSourceFile"
+import { SIDEBAR_VIEW_ID } from "../sidebar/sidebarView"
 import { updateablesRegistry } from "../updateablesRegistry"
 import type { CoursesTreeItem, CoursesViewRow } from "./treeview"
 import {
   BrowserExercisesTreeItem,
-  COURSES_VIEW_ID,
   ExerciseTreeItem,
   exerciseItems,
   isDownloadable,
@@ -123,7 +123,7 @@ export async function openExercises(
 }
 
 /** Where an open or close started from the Courses view shows: its progress bar and its rows. */
-const COURSES_VIEW_FEEDBACK: ActionFeedback = { kind: "view", viewId: COURSES_VIEW_ID }
+const COURSES_VIEW_FEEDBACK: ActionFeedback = { kind: "view", viewId: SIDEBAR_VIEW_ID }
 
 /** What opening or closing `ids` is called while it runs, e.g. "Opening 3 exercises". */
 function folderLabel(verb: "Opening" | "Closing", ids: readonly ExerciseIdentifier[]): string {

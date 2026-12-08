@@ -991,7 +991,8 @@ function readyTimeoutMs(): number {
   return env.remoteName === undefined ? READY_TIMEOUT_MS : REMOTE_READY_TIMEOUT_MS
 }
 
-function webviewOptions(extensionUri: Uri): WebviewOptions {
+/** What every TestMyCode webview may run and load: the bundle's scripts, from its build folder. */
+export function webviewOptions(extensionUri: Uri): WebviewOptions {
   return {
     enableScripts: true,
     localResourceRoots: [Uri.joinPath(extensionUri, "webview-ui/public/build")],
@@ -1066,7 +1067,8 @@ function restoredRoute(
   }
 }
 
-function webviewContent(webview: Webview, extensionUri: Uri): string {
+/** The document every TestMyCode webview loads; the bundle asks the host for its screen. */
+export function webviewContent(webview: Webview, extensionUri: Uri): string {
   const stylesUri = getUri(webview, extensionUri, ["webview-ui", "public", "build", "bundle.css"])
   const scriptUri = getUri(webview, extensionUri, ["webview-ui", "public", "build", "bundle.js"])
   const codiconCssUri = getUri(webview, extensionUri, [
