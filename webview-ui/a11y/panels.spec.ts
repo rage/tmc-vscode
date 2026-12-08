@@ -247,25 +247,26 @@ test("the sidebar's course dropdown opens over the list and closes back to its t
 }) => {
   await serveHarness(context)
   await page.goto(`${ORIGIN}/frame.html?scenario=sidebar%2Fcourse-workspace`)
-  const trigger = page.getByRole("button", { name: /^Course: / })
+  const trigger = page.getByRole("button", { name: "Ohjelmoinnin perusteet 2027", exact: true })
+  await expect(trigger).toHaveAttribute("aria-haspopup", "listbox")
   await trigger.focus()
   await page.keyboard.press("ArrowDown")
-  const dialog = page.getByRole("dialog", { name: "Courses" })
-  await expect(dialog).toBeVisible()
+  const listbox = page.getByRole("listbox", { name: "Courses" })
+  await expect(listbox).toBeVisible()
   await expect(trigger).toHaveAttribute("aria-expanded", "true")
-  await expect(dialog.getByRole("button", { name: /^Ohjelmoinnin perusteet 2027,/ })).toBeFocused()
+  await expect(listbox.getByRole("option", { name: /^Ohjelmoinnin perusteet 2027,/ })).toBeFocused()
   await page.keyboard.press("ArrowDown")
   await expect(
-    dialog.getByRole("button", { name: /^Ohjelmoinnin jatkokurssi 2027,/ }),
+    listbox.getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027,/ }),
   ).toBeFocused()
   await page.keyboard.press("Escape")
-  await expect(dialog).toBeHidden()
+  await expect(listbox).toBeHidden()
   await expect(trigger).toBeFocused()
 
   await trigger.click()
-  await expect(dialog).toBeVisible()
+  await expect(listbox).toBeVisible()
   await page.getByRole("heading", { level: 1 }).click()
-  await expect(dialog).toBeHidden()
+  await expect(listbox).toBeHidden()
 })
 
 test("the sidebar's exercise list is one tab stop walked with the arrow keys", async ({
@@ -278,10 +279,10 @@ test("the sidebar's exercise list is one tab stop walked with the arrow keys", a
   // Past the notice's dismiss button.
   await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
-  const current = page.getByRole("treeitem", { name: /^Risulaatikko ?, in progress$/ })
+  const current = page.getByRole("treeitem", { name: "Risulaatikko, in progress", exact: true })
   await expect(current).toBeFocused()
   await page.keyboard.press("ArrowDown")
-  await expect(page.getByRole("treeitem", { name: /^Risuneliö ?,/ })).toBeFocused()
+  await expect(page.getByRole("treeitem", { name: /^Risuneliö,/ })).toBeFocused()
   await page.keyboard.press("Tab")
   await expect(page.getByRole("tree")).not.toBeFocused()
   expect(await page.evaluate(() => document.activeElement?.closest("[role=tree]") === null)).toBe(
