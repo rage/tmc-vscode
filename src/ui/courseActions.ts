@@ -57,7 +57,7 @@ export async function runCourseAction(
               .flatMap((part) => part.exercises)
               .filter((ex) => ex.status === "missing" || ex.status === "new")
               .map(({ id }) => id)
-      await withOperation(dialog, { failure: "Failed to download the exercises.", shownIn }, () =>
+      await withOperation(dialog, { failure: "Could not download the exercises.", shownIn }, () =>
         actions.downloadCourseExercises(actionContext, courseId, ids, PROGRESS_PLACE),
       )
       return
@@ -70,7 +70,7 @@ export async function runCourseAction(
           label: "Dismissing the new exercises",
           feedback: { kind: "screen", screen: { kind: "courseHome", courseId } },
           whenRunning: "join",
-          failure: { failure: "Failed to dismiss the new exercises.", shownIn },
+          failure: { failure: "Could not dismiss the new exercises.", shownIn },
         },
         () => actionContext.startup.userData.clearFromNewExercises(courseId),
       )
@@ -81,7 +81,7 @@ export async function runCourseAction(
         const updates = view.val.updates.map(({ id }) => ({ courseId, exerciseId: id }))
         await withOperation(
           dialog,
-          { failure: "Failed to update exercises.", shownIn },
+          { failure: "Could not update exercises.", shownIn },
           async () => {
             const downloaded = await actions.downloadExerciseUpdates(
               actionContext,
@@ -147,7 +147,7 @@ export async function runCourseAction(
           label: "Adding the new version of the course",
           feedback: { kind: "screen", screen: { kind: "courseHome", courseId } },
           whenRunning: "join",
-          failure: { failure: "Failed to add the new version of the course.", shownIn },
+          failure: { failure: "Could not add the new version of the course.", shownIn },
         },
         () => actions.addNewCourse(actionContext, "", successorId),
       )
@@ -212,7 +212,7 @@ export async function runExerciseAction(
     case "download":
       await withOperation(
         actionContext.dialog,
-        { failure: "Failed to download the exercise.", shownIn },
+        { failure: "Could not download the exercise.", shownIn },
         () =>
           actions.downloadCourseExercises(actionContext, courseId, [exerciseId], PROGRESS_PLACE),
       )

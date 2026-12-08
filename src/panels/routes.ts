@@ -22,6 +22,8 @@ export function panelTitle(route: Panel): string {
       return "Add Course"
     case "Sidebar":
       return "TestMyCode"
+    case "SubmissionSize":
+      return `Submission Size: ${route.exerciseName}`
     default:
       return assertUnreachable(route)
   }
@@ -64,11 +66,9 @@ export function initializationErrorHelpPanel(
 ): ErrorHelpPanel {
   // Unredacted: only this window shows it, and the student has to find the folder to allow it.
   const folder = cliFolder(extensionContext)
-  const exception = `Try adding an exception for the directory '${folder}'.`
+  const exception = `Try allowing the folder '${folder}' in it.`
   if (actionContext.startup.kind !== "degraded") {
-    const hint =
-      "An antivirus program can stop the TestMyCode tools from running, and a proxy or " +
-      `firewall can block their network requests. ${exception}`
+    const hint = `Antivirus software, a proxy or a firewall can block TestMyCode. ${exception}`
     return {
       id: nextPanelId(),
       type: "ErrorHelp",
@@ -76,15 +76,12 @@ export function initializationErrorHelpPanel(
       cliFolder: folder,
     }
   }
-  const networkHint =
-    "A proxy, firewall or antivirus program blocking network requests can cause this. " + exception
+  const networkHint = `A proxy, firewall or antivirus program may be blocking the download. ${exception}`
   const { failures } = actionContext.startup
   const langsFailure = failures.langs
   const cliHint =
     langsFailure instanceof CliVerificationError
-      ? `The file '${langsFailure.cliPath}' may be damaged, or changed by another program ` +
-        "such as an antivirus. Restarting downloads it again. If the download keeps failing: " +
-        networkHint
+      ? "Restarting downloads the damaged file again. If the download keeps failing: " + networkHint
       : networkHint
   return {
     id: nextPanelId(),
@@ -126,9 +123,9 @@ export function errorDetailsPanel(detailsId: string, folder?: string): ErrorHelp
 
 /** `DegradedStartup.failures` keys, named for the student. */
 const SERVICE_NAMES: Record<StartupStep, string> = {
-  langs: "the TestMyCode tools",
-  resources: "extension files",
-  userData: "user data",
+  langs: "a program TestMyCode needs",
+  resources: "TestMyCode's files",
+  userData: "your saved courses",
 }
 
 const STARTUP_STEPS = Object.keys(SERVICE_NAMES) as StartupStep[]

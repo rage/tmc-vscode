@@ -33,7 +33,10 @@ export async function downloadCourseExercises(
   )
   const { warnings } = downloaded.val
   if (refreshed.err) {
-    warnings.push({ headline: "Failed to refresh local exercises.", error: refreshed.val })
+    warnings.push({
+      headline: "Could not update the list of exercises on this computer.",
+      error: refreshed.val,
+    })
   }
   return Ok({ warnings })
 }

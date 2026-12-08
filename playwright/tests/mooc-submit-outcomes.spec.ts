@@ -1,3 +1,6 @@
+import * as fs from "node:fs"
+import { join } from "node:path"
+
 import { expect } from "@playwright/test"
 import type { Locator, Page } from "@playwright/test"
 
@@ -89,6 +92,54 @@ vsCodeTest(
 
     await expect(sidePanel.getByText("Your code did not compile on the server.")).toBeVisible()
     await expect(sidePanel.getByText("SyntaxError: invalid syntax")).toBeVisible()
+  },
+)
+
+/** The folder of the exercise named `name` under `root`, at any depth. */
+function exerciseFolder(root: string, name: string): string | undefined {
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    const entryPath = join(root, entry.name)
+    const found = entry.name === name ? entryPath : exerciseFolder(entryPath, name)
+    if (found) {
+      return found
+    }
+  }
+  return undefined
+}
+
+vsCodeTest(
+  "a submission over the size limit is not sent until a file is deleted from its size screen",
+  async ({ page, webview, projectsDir }) => {
+    const sidebar = new SidebarPage(page, webview)
+    const sidePanel = new TmcPage(page, webview).getSidePanel()
+    await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise")
+    const folder = exerciseFolder(projectsDir, "passing_exercise")
+    expect(folder).toBeDefined()
+    fs.writeFileSync(join(folder ?? "", "big_data.py"), "#".repeat(1_500_000))
+
+    await submitButton(page).click()
+    await expect(
+      sidePanel.getByRole("heading", { name: "Not submitted: too large", exact: true }),
+    ).toBeVisible()
+
+    await sidePanel
+      .getByRole("table")
+      .getByRole("button", { name: "Delete big_data.py", exact: true })
+      .click()
+    const confirmation = page
+      .locator(".monaco-dialog-box")
+      .filter({ hasText: "Delete big_data.py?" })
+    await confirmation.getByRole("button", { name: "Delete", exact: true }).click()
+    await expect(
+      sidePanel.getByRole("heading", { name: "Within the size limit", exact: true }),
+    ).toBeVisible()
+    expect(fs.existsSync(join(folder ?? "", "big_data.py"))).toBe(false)
+
+    await sidePanel.getByRole("button", { name: "Submit", exact: true }).click()
+    await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
   },
 )
 

@@ -113,7 +113,7 @@ suite("Close exercise command", function () {
     await closeExercise(context, uri)
 
     expect(context.dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Error when closing exercise.",
+      "Could not close the exercise.",
       expect.objectContaining({ message: "exercise is running" }),
     )
     expect(closeExerciseEditors).not.toHaveBeenCalled()

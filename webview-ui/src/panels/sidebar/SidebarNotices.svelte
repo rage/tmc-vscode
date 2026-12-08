@@ -134,12 +134,23 @@
                 >Show</TextButton
               >
             {/if}
-            {#if notice.kind === "failure" && notice.detailsId !== null}
-              {@const detailsId = notice.detailsId}
-              <TextButton
-                onclick={() => vscode.postMessage({ type: "showErrorDetails", detailsId })}
-                >Show Details</TextButton
-              >
+            {#if notice.kind === "failure"}
+              {#each notice.actions ?? [] as remedy (remedy.label)}
+                <TextButton
+                  onclick={() =>
+                    "command" in remedy
+                      ? vscode.postMessage({ type: "runCommand", command: remedy.command })
+                      : vscode.postMessage({ type: "openLinkInBrowser", url: remedy.url })}
+                  >{remedy.label}</TextButton
+                >
+              {/each}
+              {#if notice.detailsId !== null}
+                {@const detailsId = notice.detailsId}
+                <TextButton
+                  onclick={() => vscode.postMessage({ type: "showErrorDetails", detailsId })}
+                  >Show Details</TextButton
+                >
+              {/if}
             {/if}
             {#each buttonsOf(notice) as { label, action } (label)}
               <TextButton pending={isPending(action)} onclick={() => send(action)}

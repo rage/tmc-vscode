@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import type { CourseHomeAction, CourseHomeExerciseAction } from "./courseHome"
 import { CourseIdentifier, ExerciseIdentifier } from "./enum"
-import type { RunnableCommand } from "./protocol"
+import type { RunnableCommand } from "./remedy"
 import type { SidebarAction } from "./sidebar"
 
 /** What runs on one exercise's files; any two of these on one exercise conflict. */

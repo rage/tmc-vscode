@@ -53,9 +53,9 @@ export function createCourseWorkspaceOffer(
       }
       void actionContext.dialog
         .notification(
-          `The exercises of ${LocalCourseData.getCourseTitle(course)} open in its course workspace.`,
+          `Open ${LocalCourseData.getCourseTitle(course)} in its course workspace to run tests and submit?`,
           [
-            "Open Course Workspace",
+            "Open Workspace",
             (): void => void vscode.commands.executeCommand("tmc.openCourseWorkspace", courseId),
           ],
         )

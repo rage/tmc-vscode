@@ -36,6 +36,7 @@ async function loadModules() {
     commandTable: await import("../support/commandTable"),
     registry: await import("../../ui/actionRegistry"),
     submissionViews: (await import("../../ui/submissionViews")).submissionViews,
+    submissionSizeScreens: (await import("../../ui/submissionSizeScreens")).submissionSizeScreens,
     TmcPanel: (await import("../../panels/TmcPanel")).TmcPanel,
     ExerciseStatus: (await import("../../api/workspaceManager")).ExerciseStatus,
     Logger: (await import("../../utilities")).Logger,
@@ -153,6 +154,7 @@ const ARGUMENTS: Partial<Record<string, () => unknown[]>> = {
   "tmc.showExerciseActions": () => [exercise().uri],
   "tmc.showExerciseResults": () => [exercise().uri],
   "tmc.showModelSolution": () => [exercise().uri],
+  "tmc.showSubmissionSize": () => [exercise().uri],
   "tmc.submitExercise": () => [exercise().uri],
   "tmc.testExercise": () => [exercise().uri],
   "tmc.updateExercises": () => ["loud"],
@@ -197,6 +199,9 @@ function watchInstantUi(): void {
   vi.spyOn(TmcPanel, "renderSide").mockImplementation(() => void shownUi.add("panel"))
   vi.spyOn(TmcPanel, "renderBeside").mockImplementation(() => void shownUi.add("panel"))
   vi.spyOn(modules.submissionViews, "reveal").mockImplementation(() => void shownUi.add("panel"))
+  vi.spyOn(modules.submissionSizeScreens, "open").mockImplementation(
+    () => void shownUi.add("panel"),
+  )
   vi.spyOn(vscode.tasks, "fetchTasks").mockImplementation(shows("modal"))
   vi.spyOn(vscode.window, "showQuickPick").mockImplementation(shows("quickPick"))
   vi.spyOn(vscode.window, "showOpenDialog").mockImplementation(shows("fileDialog"))

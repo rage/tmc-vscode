@@ -3,17 +3,10 @@ import * as vscode from "vscode"
 import type { CourseAiPolicy } from "../../shared/generated/langs"
 import type { CourseIdentifier, LocalCourseData } from "../../shared/lib"
 import {
-  aiAssistanceSentence,
   aiPolicyRule,
   CourseIdentifier as CourseIdentifierNs,
   LocalCourseData as LocalCourseDataNs,
 } from "../../shared/lib"
-import { isAiAllowed } from "../api/aiRestriction"
-
-interface PolicyChange {
-  policy: CourseAiPolicy
-  sentence: string
-}
 
 /**
  * The AI-policy changes a refresh found, per course, until the student dismisses the course
@@ -21,7 +14,8 @@ interface PolicyChange {
  * In memory, so a new window starts without one.
  */
 class RecentPolicyChanges {
-  private readonly _byCourse = new Map<string, PolicyChange>()
+  /** The policy each course changed to. */
+  private readonly _byCourse = new Map<string, CourseAiPolicy>()
   private readonly _changed = new vscode.EventEmitter<void>()
 
   /** Fires after {@link addChangeOf} or {@link dismiss}. */
@@ -32,9 +26,9 @@ class RecentPolicyChanges {
    * the course, as stored now, no longer has the policy the change was to.
    */
   public get(course: LocalCourseData): string | undefined {
-    const change = this._byCourse.get(CourseIdentifierNs.key(LocalCourseDataNs.getCourseId(course)))
-    return course.kind === "mooc" && change?.policy === course.data.aiPolicy
-      ? change.sentence
+    const policy = this._byCourse.get(CourseIdentifierNs.key(LocalCourseDataNs.getCourseId(course)))
+    return course.kind === "mooc" && policy === course.data.aiPolicy
+      ? aiPolicyRule(policy)
       : undefined
   }
 
@@ -42,7 +36,7 @@ class RecentPolicyChanges {
    * Records that `course`, as stored now, changed its AI policy, replacing an earlier change.
    *
    * @returns The sentence recorded; `undefined` for a tmc.mooc.fi course, which has no policy,
-   * and for a change to no policy, which says nothing although it keeps AI assistance off.
+   * and for a change to no policy.
    */
   public addChangeOf(course: LocalCourseData): string | undefined {
     const courseId = LocalCourseDataNs.getCourseId(course)
@@ -54,13 +48,9 @@ class RecentPolicyChanges {
       this.dismiss(courseId)
       return undefined
     }
-    const sentence = `${rule} ${aiAssistanceSentence(isAiAllowed(course))}`
-    this._byCourse.set(CourseIdentifierNs.key(courseId), {
-      policy: course.data.aiPolicy,
-      sentence,
-    })
+    this._byCourse.set(CourseIdentifierNs.key(courseId), course.data.aiPolicy)
     this._changed.fire()
-    return sentence
+    return rule
   }
 
   public dismiss(courseId: CourseIdentifier): void {

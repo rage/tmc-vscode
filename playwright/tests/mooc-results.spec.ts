@@ -61,7 +61,7 @@ vsCodeTest(
       await sidebar.runPaletteCommand("TestMyCode: Update Exercises")
 
       await sidebar.expectRowStatus("passing_exercise", "removed from the course")
-      await expect(sidebar.notificationToast("Failed to check")).toBeHidden()
+      await expect(sidebar.notificationToast("Could not check")).toBeHidden()
     })
   },
 )

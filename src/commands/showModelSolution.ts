@@ -27,8 +27,8 @@ export async function showModelSolution(
   if (!url) {
     void dialog.notification(
       exercise.backend === "mooc"
-        ? `The model solution of ${exercise.exerciseSlug} is in its course material once you ` +
-            "may see it. Use Open Course Material."
+        ? `The model solution of ${exercise.exerciseSlug} is on the course page once you ` +
+            "are allowed to see it."
         : `The model solution of ${exercise.exerciseSlug} is shown once you pass it.`,
     )
     return

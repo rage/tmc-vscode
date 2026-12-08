@@ -10,12 +10,10 @@ suite("recentPolicyChanges", function () {
     recentPolicyChanges.dismiss(LocalCourseData.getCourseId(noAi))
   })
 
-  test("says what a course's new policy does to AI assistance", function () {
+  test("records the rule of a course's new policy", function () {
     recentPolicyChanges.addChangeOf(noAi)
 
-    expect(recentPolicyChanges.get(noAi)).toBe(
-      "AI may not be used at any point. AI assistance is off in this course.",
-    )
+    expect(recentPolicyChanges.get(noAi)).toBe("AI may not be used at any point.")
   })
 
   test("says nothing of a change to no policy, and forgets the one before it", function () {

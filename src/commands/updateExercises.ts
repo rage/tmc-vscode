@@ -63,8 +63,8 @@ export async function updateExercises(
       whenRunning: "join",
       conflictsWith: (key) => key === ActionKeys.global("backgroundUpdateCheck"),
       failure: shownIn
-        ? { failure: "Failed to check for exercise updates.", shownIn }
-        : { failure: "Failed to check for exercise updates.", silent },
+        ? { failure: "Could not check for exercise updates.", shownIn }
+        : { failure: "Could not check for exercise updates.", silent },
       retry: () => void updateExercises(actionContext, mode, isRequested, courseHome),
     },
     async () => Ok(await checkForExerciseUpdates(actionContext, { forceRefresh: isRequested })),
@@ -127,9 +127,9 @@ export async function updateExercises(
       Logger.error(`Failed to check ${backendName(backend)} for exercise updates.`, error)
     }
     if (shownIn) {
-      reportFailureIn(dialog, shownIn, "Failed to check for exercise updates.", firstFailure.error)
+      reportFailureIn(dialog, shownIn, "Could not check for exercise updates.", firstFailure.error)
     } else {
-      void dialog.reportError("Failed to check for exercise updates.", firstFailure.error)
+      void dialog.reportError("Could not check for exercise updates.", firstFailure.error)
     }
   }
 
@@ -224,7 +224,7 @@ export async function downloadUpdates(
   const result = await withOperation(
     actionContext.dialog,
     {
-      failure: "Failed to update exercises.",
+      failure: "Could not update exercises.",
       silent: isUnrequested,
       isBackground: options.isAnnounced === true,
     },

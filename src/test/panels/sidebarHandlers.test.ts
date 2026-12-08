@@ -167,6 +167,7 @@ suite("exercise actions", function () {
     ["showResults", "tmc.showExerciseResults"],
     ["getHelp", "tmc.pasteExercise"],
     ["modelSolution", "tmc.showModelSolution"],
+    ["submissionSize", "tmc.showSubmissionSize"],
   ] as const)("%s runs %s on the exercise's folder", async function (action, command) {
     await act(exerciseAction(ON_DISK, action))
 

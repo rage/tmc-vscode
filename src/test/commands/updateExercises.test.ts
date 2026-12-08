@@ -355,11 +355,11 @@ suite("updateExercises command", function () {
         updated: [],
         warnings: [
           {
-            headline: "Failed to update the exercise loops.",
+            headline: "Could not update the exercise loops.",
             error: failure,
             failedExercises: [idOfTmcExercise(10)],
           },
-          { headline: "Failed to refresh local exercises.", error: failure },
+          { headline: "Could not refresh local exercises.", error: failure },
         ],
       }),
     )
@@ -369,7 +369,7 @@ suite("updateExercises command", function () {
     await downloadUpdates(actionContext, picked)
 
     expect(dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to refresh local exercises.",
+      "Could not refresh local exercises.",
       failure,
     )
   })
@@ -396,7 +396,7 @@ suite("updateExercises command", function () {
     await updateExercises(silentContext, "silent")
 
     expect(loudDialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to check for exercise updates.",
+      "Could not check for exercise updates.",
       expect.objectContaining({ message: "offline" }),
     )
     expect(silentDialog.reportError).not.toHaveBeenCalled()
@@ -418,7 +418,7 @@ suite("updateExercises command", function () {
     await updateExercises(silentContext, "silent")
 
     expect(loudDialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to check for exercise updates.",
+      "Could not check for exercise updates.",
       error,
     )
     expect(loudDialog.notification).not.toHaveBeenCalled()
@@ -457,7 +457,7 @@ suite("updateExercises command", function () {
     await updateExercises(context, "loud")
 
     expect(dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to check for exercise updates.",
+      "Could not check for exercise updates.",
       tmcError,
     )
   })

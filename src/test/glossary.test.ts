@@ -31,12 +31,26 @@ const BANNED_TERMS: (string | RegExp)[] = [
   "Open in Course Material",
   "The teacher has not chosen",
   "·",
+  "TestMyCode tools",
+  "AI assistance",
+  "Restricted Mode",
+  "Extension Host",
+  "was cancelled",
   // A Retry label, not `RetryOffer` and the like.
   /(>\s*|["'`])retry(\s*<|["'`])/,
 ]
 
 // Hits that are not student-facing text, as "file: term". Keep each one justified.
-const ALLOWED: string[] = []
+const ALLOWED: string[] = [
+  // VS Code shows the trust capability's description in its own Restricted Mode view.
+  "package.json: Restricted Mode",
+  // A log summary built before the Logger call that prints it.
+  "src/api/aiRestriction.ts: AI assistance",
+  // The log banner.
+  "src/extension.ts: TestMyCode tools",
+  // A console message for developers.
+  "webview-ui/src/utilities/vscode.ts: Extension Host",
+]
 
 const repoRoot = path.join(__dirname, "..", "..")
 

@@ -288,7 +288,7 @@ suite("downloadOrUpdateExercises action", function () {
       { isUpdate: true },
     )
 
-    expect(result.unwrap().warnings[0]?.headline).toBe("Failed to update the exercise hello_world.")
+    expect(result.unwrap().warnings[0]?.headline).toBe("Could not update the exercise hello_world.")
   })
 
   test("leaves an automatic update's failed exercises to its caller, with their cause", async function () {
@@ -317,7 +317,7 @@ suite("downloadOrUpdateExercises action", function () {
 
     const [warning] = result.warnings
     expect(errors.presentationFor(warning?.error ?? new Error()).message).toBe(
-      "The exercise on the server is not a valid exercise package; the course staff need to fix it.",
+      "This exercise is broken on the server. Tell the course staff.",
     )
     expect(warning?.error).toMatchObject({ details: reason })
   })
@@ -424,7 +424,7 @@ suite("downloadOrUpdateExercises action", function () {
     expect(result.failed).toEqual([idOfTmcExercise(1), idOfTmcExercise(2)])
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: hello_world, other_world.",
+        headline: "Could not download 2 exercises: hello_world, other_world.",
         error: error,
         failedExercises: [idOfTmcExercise(1), idOfTmcExercise(2)],
       },
@@ -449,9 +449,9 @@ suite("downloadOrUpdateExercises action", function () {
 
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: hello_world, other_world.",
+        headline: "Could not download 2 exercises: hello_world, other_world.",
         error: expect.objectContaining({
-          message: "The download did not complete.",
+          message: "Some exercises could not be downloaded. Try again.",
           details: "checksum mismatch",
         }),
         failedExercises: [idOfTmcExercise(1), idOfTmcExercise(2)],
@@ -477,7 +477,7 @@ suite("downloadOrUpdateExercises action", function () {
 
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: hello_world, mooc-exercise.",
+        headline: "Could not download 2 exercises: hello_world, mooc-exercise.",
         error: moocError,
         failedExercises: [idOfTmcExercise(1), idOfMoocExercise("mooc-exercise")],
       },
@@ -631,7 +631,7 @@ suite("downloadOrUpdateExercises action", function () {
 
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: exercise-uuid-3, exercise-uuid-4.",
+        headline: "Could not download 2 exercises: exercise-uuid-3, exercise-uuid-4.",
         error: moocError,
         failedExercises: [idOfMoocExercise(downloadedId), idOfMoocExercise(undownloadedId)],
       },

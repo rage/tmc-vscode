@@ -75,7 +75,7 @@ suite("removeCourse action", function () {
     expect(actionContext.startup.workspaceManager.deleteWorkspaceFile).not.toHaveBeenCalled()
 
     expect(result.err && result.val.message).toBe(
-      'Failed to remove "test-python-course" from your courses.',
+      'Could not remove "test-python-course" from your courses.',
     )
     expect(result.err && result.val.cause).toBe(error)
     expect(dialog.reportError).not.toHaveBeenCalled()

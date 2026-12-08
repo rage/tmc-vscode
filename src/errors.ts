@@ -1,6 +1,6 @@
 import type { Kind } from "../shared/langsSchema"
 import type { Remedy } from "../shared/lib"
-import { asSentence, BaseError, countOf, LOGGED_OUT_MESSAGE } from "../shared/lib"
+import { asSentence, BaseError, countOf, LOGGED_OUT_MESSAGE, sizeOfLimit } from "../shared/lib"
 import { fileProblemOf } from "./utilities/fileProblem"
 
 export class AuthorizationError extends BaseError {
@@ -272,9 +272,8 @@ export class CliVerificationError extends InitializationError {
     details: string,
   ) {
     super(
-      "The TestMyCode tools on this computer failed their integrity check, and downloading " +
-        `them again failed: ${downloadFailure.message}`,
-      details,
+      "A file TestMyCode needs is damaged, and downloading it again failed.",
+      `${downloadFailure.message}\n\n${details}`,
     )
   }
 }
@@ -313,6 +312,18 @@ export class LocalConfigCorruptError extends BaseError {
 /** An exercise or submission archive is over a size or entry limit. */
 export class ArchiveTooLargeError extends BaseError {
   public override readonly name = "Archive Too Large Error"
+}
+
+/** Runs `tmc.showSubmissionSize`, which shows what an exercise's submission is made of. */
+export const SHOW_SUBMISSION_SIZE_COMMAND = "tmc.showSubmissionSize"
+
+/** The files an exercise would submit are over its submission size limit. */
+export class SubmissionTooLargeError extends BaseError {
+  public override readonly name = "Submission Too Large Error"
+  /** The limit it broke, in bytes, when the CLI said. */
+  public limitBytes?: number | undefined
+  /** The raw size of the submitted files in bytes, when the CLI said. */
+  public actualBytes?: number | undefined
 }
 
 /** The exercise cannot be worked on in the editor, only on the course page. */
@@ -472,7 +483,8 @@ function spawnFailurePresentation(error: SpawnError): ErrorPresentation {
     case "missing":
       return {
         message:
-          "The TestMyCode tools are missing from this computer, perhaps removed by an antivirus program. Restart the extension to download them again.",
+          "TestMyCode is missing a file it needs, perhaps removed by antivirus software. " +
+          "Download Again restarts TestMyCode, which downloads it again.",
         actions: [
           { label: "Download Again", command: "workbench.action.restartExtensionHost" },
           SHOW_HELP_ACTION,
@@ -481,19 +493,19 @@ function spawnFailurePresentation(error: SpawnError): ErrorPresentation {
     case "inUse":
       return {
         message:
-          "Another program, such as an antivirus scan, is using the TestMyCode tools. Try again in a moment.",
+          "Another program, such as an antivirus scan, is using a file TestMyCode needs. Try again in a moment.",
         actions: [],
       }
     case "denied":
       return {
         message:
-          "This computer would not run the TestMyCode tools; a security policy may be blocking " +
-          "them. Ask your IT support to allow them.",
+          "This computer would not run a program TestMyCode needs; a security policy may be " +
+          "blocking it. Ask your IT support to allow it.",
         actions: [SHOW_HELP_ACTION],
       }
     default:
       return {
-        message: "The TestMyCode tools could not be started. Show Help says what to try.",
+        message: "TestMyCode could not start a program it needs. Show Help says what to try.",
         actions: [SHOW_HELP_ACTION, REPORT_ISSUE_ACTION],
       }
   }
@@ -525,8 +537,7 @@ const LANGS_KIND_SENTENCES: Partial<Record<Kind, (error: BaseError) => string>> 
     "You have no tries left on this exercise, so it can no longer be submitted.",
   "chapter-not-open-yet": () =>
     "This exercise's chapter has not opened yet. Try again once it opens.",
-  "chapter-not-unlocked-yet": () =>
-    "Complete the chapters before this exercise's chapter to submit it.",
+  "chapter-not-unlocked-yet": () => "Finish the earlier chapters first to submit this exercise.",
   "chapter-completed-and-locked": () =>
     "This exercise's chapter is locked, so the exercise can no longer be submitted.",
   "exercise-locked": () =>
@@ -535,27 +546,35 @@ const LANGS_KIND_SENTENCES: Partial<Record<Kind, (error: BaseError) => string>> 
     const wait = retryWait(error instanceof RateLimitedError ? error.retryAfterSeconds : undefined)
     return error instanceof RateLimitedError && error.isPasteLimit
       ? `You have used Get Help on this exercise too often. Try again ${wait}.`
-      : `The server is receiving too many requests from your network. Try again ${wait}.`
+      : `Too many requests from your network. Try again ${wait}.`
   },
   "tmc-login-not-accepted": () =>
-    "tmc.mooc.fi did not accept your MOOC.fi login. Ask the course staff to check that " +
-    "your MOOC.fi account is linked to tmc.mooc.fi.",
+    "This course does not recognize your MOOC.fi account. Ask the course staff to link it.",
   "tmc-login-unconfirmed": () =>
-    "courses.mooc.fi could not confirm your login to tmc.mooc.fi just now. Try again in a few minutes.",
-  "login-client-rejected": () =>
-    "courses.mooc.fi did not accept this version of TestMyCode for logging in. Update the " +
-    "extension; if it is up to date, report the problem.",
+    "Your login could not be confirmed just now. Try again in a few minutes.",
+  "login-client-rejected": () => "This version of TestMyCode cannot log in. Update the extension.",
   "local-config-corrupt": (error) =>
     `A file TestMyCode keeps on this computer could not be read${inPath(error)}.`,
   "archive-too-large": () =>
     "The exercise is larger than allowed. Remove large files, such as data sets or " +
     "build output, from the exercise folder and try again.",
+  "submission-too-large": (error) => {
+    const { limitBytes, actualBytes } = error instanceof SubmissionTooLargeError ? error : {}
+    const sizes =
+      limitBytes === undefined || actualBytes === undefined
+        ? ""
+        : ` (${sizeOfLimit(actualBytes, limitBytes)})`
+    return (
+      `This exercise is too large to send${sizes}. The limit counts only the files that are ` +
+      "sent, such as your code. Show Submission Size lists them, so you can remove the ones you " +
+      "do not need."
+    )
+  },
   "unsupported-exercise": () =>
     "This exercise cannot be done in VS Code. Do it on the course page.",
   "file-in-use": (error) =>
-    `Another program is using a file TestMyCode needs${inPath(error)}. Close terminals, running ` +
-    "programs and other editors using the exercise folder, then try again. Antivirus " +
-    "or a sync app such as OneDrive can also hold files for a moment.",
+    `Another program is using a file TestMyCode needs${inPath(error)}. Close programs that use ` +
+    "the exercise folder and try again.",
   "permission-denied": (error) =>
     `TestMyCode was not allowed to use a file${inPath(error)}. Check that the exercise folder ` +
     "is not read-only or protected, then try again.",
@@ -563,7 +582,7 @@ const LANGS_KIND_SENTENCES: Partial<Record<Kind, (error: BaseError) => string>> 
     `A file path is too long for this computer${inPath(error)}. Move the exercises folder ` +
     "closer to the root of the drive, such as C:\\TMC.",
   "disk-full": (error) =>
-    `The disk or your home folder quota is full${inPath(error)}. Free some space and try again.`,
+    `There is no space left on the disk${inPath(error)}. Free some space and try again.`,
   // The CLI's message names the missing program.
   "toolchain-missing": (error) =>
     `${userSentence(error)} If you installed it after starting VS Code, close every VS ` +
@@ -628,9 +647,8 @@ export function presentationFor(error: Error): ErrorPresentation {
   }
   if (error instanceof LegacyTmcLoginEndedError) {
     return {
-      message:
-        "Your old tmc.mooc.fi login has ended. TestMyCode now uses your MOOC.fi login; try again.",
-      actions: [],
+      message: "Your login has ended. Log in with your MOOC.fi account.",
+      actions: [{ label: "Log In", command: "tmc.showMoocLogin" }],
     }
   }
   if (isSessionLost(error) || error instanceof InsufficientScopeError) {
@@ -642,8 +660,8 @@ export function presentationFor(error: Error): ErrorPresentation {
   if (error instanceof ForbiddenError && backend === "mooc") {
     return {
       message:
-        "You do not have access to this on courses.mooc.fi. The course may be closed or not " +
-        "published yet, or your enrollment may have ended.",
+        "You no longer have access to this course. It may be closed, or your enrollment may " +
+        "have ended.",
       actions: [],
     }
   }
@@ -651,6 +669,12 @@ export function presentationFor(error: Error): ErrorPresentation {
     return {
       message: reported,
       actions: [UPDATE_EXTENSION_ACTION],
+    }
+  }
+  if (error instanceof SubmissionTooLargeError) {
+    return {
+      message: reported,
+      actions: [{ label: "Show Submission Size", command: SHOW_SUBMISSION_SIZE_COMMAND }],
     }
   }
   if (error instanceof ProjectsDirUnreachableError) {
@@ -671,7 +695,7 @@ export function presentationFor(error: Error): ErrorPresentation {
   }
   if (error instanceof NotEnrolledError) {
     return {
-      message: "You are no longer enrolled on this course. Enroll again, then refresh the course.",
+      message: "You are not enrolled on this course.",
       actions: [{ label: "Enroll Again", command: ENROLL_ON_COURSE_COMMAND }],
     }
   }
@@ -704,18 +728,14 @@ export function presentationFor(error: Error): ErrorPresentation {
     return spawnFailurePresentation(error)
   }
   if (error instanceof EmptyLangsResponseError) {
-    const how = error.signal
-      ? `was killed by ${error.signal}`
-      : `exited with code ${error.exitCode ?? "unknown"}`
     return {
-      message: `The TestMyCode tools stopped unexpectedly (they ${how}). Report an Issue if this keeps happening.`,
+      message: "TestMyCode stopped unexpectedly. Report the problem if it keeps happening.",
       actions: [REPORT_ISSUE_ACTION],
     }
   }
   if (error instanceof CliCrashedError) {
     return {
-      message:
-        "The TestMyCode tools stopped unexpectedly. Report an Issue and attach the details from Show Details.",
+      message: "TestMyCode stopped unexpectedly. Report the problem and include the error details.",
       actions: [REPORT_ISSUE_ACTION],
     }
   }
@@ -740,9 +760,7 @@ export function presentationFor(error: Error): ErrorPresentation {
   }
   if (error instanceof CertificateError) {
     return {
-      message:
-        "The server's certificate was not trusted. Check that this computer's date and time " +
-        "are right; a network security product that inspects connections can also cause this.",
+      message: "Could not connect securely. Check that this computer's date and time are correct.",
       actions: [TROUBLESHOOTING_ACTION],
     }
   }
@@ -762,15 +780,14 @@ export function presentationFor(error: Error): ErrorPresentation {
   if (error instanceof UnexpectedResponseError) {
     return {
       message:
-        "The server's answer could not be read. If your network first shows a web page to " +
-        "accept, as on hotel or campus Wi-Fi, open any page in a browser, accept it and try again.",
+        "Got an unexpected reply. If your Wi-Fi asks you to accept a page, open any website, " +
+        "accept it and try again.",
       actions: [],
     }
   }
   if (error instanceof InvalidRequestError) {
     return {
-      message:
-        "The server refused the request. Update the extension; if it is up to date, report the problem.",
+      message: "This request failed. Update the extension and try again.",
       actions: [UPDATE_EXTENSION_ACTION],
     }
   }
@@ -783,7 +800,7 @@ export function presentationFor(error: Error): ErrorPresentation {
     const message =
       error instanceof ServerError || (error.httpStatus ?? 0) >= 500
         ? "The server ran into a problem. Try again later."
-        : "The server refused the request. Try again later."
+        : "The request failed. Try again later."
     return { message, actions: [] }
   }
   return { message: reported, actions: [] }

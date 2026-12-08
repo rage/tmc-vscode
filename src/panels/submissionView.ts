@@ -314,9 +314,8 @@ export function moocGradingView(
     phase: "timedOut",
     tone: "info",
     explanation:
-      "VS Code stopped waiting before the grading finished. Your submission was received, " +
-      "and its score will appear in the course progress once it has been graded. If it is " +
-      "still not graded after a while, the grading may have been lost: submit again.",
+      "Your submission was received but is not graded yet. Its score appears once grading " +
+      "finishes. Select Keep Waiting to check again.",
     canKeepWaiting: true,
   } as const
   if (status.status === "no-grading-yet") {
@@ -580,7 +579,7 @@ export function withExerciseState(
     exercise.submitRefusalLabel
       ? { headline: exercise.submitRefusalLabel }
       : {}),
-    // Nothing tested locally can be submitted any more.
+    // Nothing tested locally can be submitted anymore.
     ...(isClosed && view.phase === "testedLocally" ? { explanation: undefined } : {}),
     ...(solutionUrl === undefined ? {} : { solutionUrl }),
     ...(exercise.materialUrl === undefined ? {} : { materialUrl: exercise.materialUrl }),

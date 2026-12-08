@@ -312,6 +312,7 @@ function exerciseBlock(
       ...(isLoggedIn && !isClosed && !exercise.passed ? (["getHelp"] as const) : []),
       ...(exercise.materialUrl ? (["exercisePage"] as const) : []),
       ...(isLoggedIn ? (["submissionHistory"] as const) : []),
+      ...(exercise.onDisk ? (["submissionSize"] as const) : []),
       ...(exercise.solutionUrl ? (["modelSolution"] as const) : []),
       ...(isLoggedIn && exercise.onDisk && !exercise.isOutOfTries ? (["reset"] as const) : []),
     ],
@@ -585,7 +586,7 @@ function noticesOf(
   if (home.isRestricted) {
     notices.push({
       kind: "restricted",
-      text: "This course workspace is in Restricted Mode. Trust it to run tests and submit.",
+      text: "Trust this course workspace to run tests and submit.",
     })
   }
   const problem = courseProblemOf(course)
@@ -638,7 +639,10 @@ function noticesOf(
     notices.push({ kind: "recentlyUpdated", text: `Updated ${home.recentlyUpdated.join(", ")}.` })
   }
   if (home.aiPolicyChange) {
-    notices.push({ kind: "courseRuleChanged", text: `AI policy changed. ${home.aiPolicyChange}` })
+    notices.push({
+      kind: "courseRuleChanged",
+      text: `The AI policy of this course changed. ${home.aiPolicyChange}`,
+    })
   }
   if (home.hasReachedLastExercise) {
     notices.push({

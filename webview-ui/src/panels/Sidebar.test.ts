@@ -334,6 +334,35 @@ suite("the sidebar", () => {
     })
   })
 
+  suite("failure notices", () => {
+    test("offer the failure's remedies and its details", async () => {
+      await renderSidebar(
+        courseState({
+          notices: [
+            {
+              kind: "failure",
+              serial: 3,
+              text: "Could not submit. The submission is too large.",
+              tone: "error",
+              detailsId: "details-3",
+              actions: [{ label: "Show Submission Size", command: "tmc.showSubmissionSize" }],
+            },
+          ],
+        }),
+      )
+      await fireEvent.click(button("Show Submission Size"))
+      await fireEvent.click(button("Show Details"))
+      expect(postedMessages).toHaveBeenCalledWith({
+        type: "runCommand",
+        command: "tmc.showSubmissionSize",
+      })
+      expect(postedMessages).toHaveBeenCalledWith({
+        type: "showErrorDetails",
+        detailsId: "details-3",
+      })
+    })
+  })
+
   suite("soft deadlines", () => {
     test("the list ends with what missing a soft deadline costs", async () => {
       const base = courseState()

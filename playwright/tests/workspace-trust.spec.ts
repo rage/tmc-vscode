@@ -14,7 +14,7 @@ const FIRST_EXERCISE = "01_passing_exercise"
 const SECOND_EXERCISE = "02_failing_exercise"
 const MOOC_COURSE = "MOOC Python Course"
 const MOOC_EXERCISE = "passing_exercise"
-const RESTRICTED_MESSAGE = "This course workspace is in Restricted Mode"
+const RESTRICTED_MESSAGE = "Trust this course workspace to run tests, submit and get help."
 const WORKSPACE_QUESTION = "Do you trust the authors of the files in this workspace?"
 const FOLDER_QUESTION = "Do you trust the authors of the files in this folder?"
 
@@ -164,11 +164,13 @@ vsCodeTest(
       )
     })
 
-    await vsCodeTest.step("Restricted Mode keeps the sidebar, and says why", async () => {
+    await vsCodeTest.step("an untrusted workspace keeps the sidebar, and says why", async () => {
       await sidebar.goto()
-      await expect(sidebar.notice(/Restricted Mode/i)).toBeVisible()
+      await expect(sidebar.notice(/Trust this course workspace/)).toBeVisible()
       await expect(
-        sidebar.notice(/Restricted Mode/i).getByRole("button", { name: "Trust Workspace" }),
+        sidebar
+          .notice(/Trust this course workspace/)
+          .getByRole("button", { name: "Trust Workspace" }),
       ).toBeVisible()
       await sidebar.expandPart("Part 1")
       await sidebar.row(FIRST_EXERCISE).click()
@@ -208,10 +210,7 @@ vsCodeTest(
       const refusal = toast(page, RESTRICTED_MESSAGE)
       await refusal.getByRole("button", { name: "Trust Course Workspace" }).click()
       await answer(page, WORKSPACE_QUESTION, "Trust Workspace & Continue")
-      const offer = toast(
-        page,
-        new RegExp(`The course workspace is trusted now\\. Submit \\S*${FIRST_EXERCISE}\\?`),
-      )
+      const offer = toast(page, new RegExp(`Submit \\S*${FIRST_EXERCISE} now\\?`))
       const result = new TmcPage(page, webview)
         .getSidePanel()
         .getByRole("heading", { name: "Passed", exact: true })

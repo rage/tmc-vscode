@@ -11,6 +11,7 @@
     getHelp: "Get Help",
     exercisePage: "Exercise Page",
     submissionHistory: "Submission History",
+    submissionSize: "Submission Size",
     modelSolution: "Model Solution",
     reset: "Reset Exercise…",
     download: "Download",

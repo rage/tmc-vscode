@@ -47,7 +47,7 @@ export async function openCourseExercises(
     dialog,
     {
       ...folderOperation(ids, "opening", folderLabel("Opening", ids), feedback),
-      failure: { failure: "Failed to open the exercises.", ...(shownIn ? { shownIn } : {}) },
+      failure: { failure: "Could not open the exercises.", ...(shownIn ? { shownIn } : {}) },
       retry: () =>
         void openCourseExercises(
           actionContext,
@@ -83,7 +83,7 @@ export async function closeCompletedExercises(
 ): Promise<void> {
   const { dialog } = actionContext
   const { userData, workspaceManager } = actionContext.startup
-  const failure = "Failed to close the completed exercises."
+  const failure = "Could not close the completed exercises."
   const course = userData.getCourse(courseId)
   if (course.err) {
     void dialog.reportError(failure, course.val)

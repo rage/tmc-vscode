@@ -10,6 +10,7 @@ import { EXTENSION_ID, TROUBLESHOOTING_URL } from "../config/constants"
 import {
   ENROLL_ON_COURSE_COMMAND,
   SHOW_AI_USE_PROBLEM_COMMAND,
+  SHOW_SUBMISSION_SIZE_COMMAND,
   TROUBLESHOOTING_COMMAND,
   TRUST_COURSE_WORKSPACE_COMMAND,
 } from "../errors"
@@ -226,6 +227,10 @@ export function registerCommands(
     commands.showExerciseResults(readyContext, resource),
   )
 
+  register(SHOW_SUBMISSION_SIZE_COMMAND, instant("panel"), (resource: vscode.Uri | undefined) =>
+    commands.showSubmissionSize(readyContext, resource),
+  )
+
   register("tmc.showWelcome", instant("walkthrough"), () =>
     openWalkthroughWhenRegistered(() => walkthroughProgressOf(readyContext)),
   )
@@ -241,7 +246,7 @@ export function registerCommands(
 
   register(SHOW_AI_USE_PROBLEM_COMMAND, instant("view"), async () => {
     if (!(await readyContext.startup.aiUseGate.showProblem())) {
-      void readyContext.dialog.notification("Nothing keeps AI assistance on any more.")
+      void readyContext.dialog.notification("Nothing is blocking this exercise anymore.")
     }
   })
 

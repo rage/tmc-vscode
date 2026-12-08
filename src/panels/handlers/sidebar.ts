@@ -11,6 +11,7 @@ import {
 import type { ReadyActionContext } from "../../actions/types"
 import { languageExtensionById } from "../../api/languageExtensions"
 import { reportFailureIn } from "../../api/withOperation"
+import { SHOW_SUBMISSION_SIZE_COMMAND } from "../../errors"
 import { runCourseAction, runExerciseAction } from "../../ui/courseActions"
 import { isCourseWorkspaceOpen } from "../../ui/courseWorkspace"
 import { installWithFeedback } from "../../ui/languageExtensionOffer"
@@ -119,6 +120,7 @@ const EXERCISE_COMMANDS = {
   showResults: "tmc.showExerciseResults",
   getHelp: "tmc.pasteExercise",
   modelSolution: "tmc.showModelSolution",
+  submissionSize: SHOW_SUBMISSION_SIZE_COMMAND,
 } as const satisfies Partial<Record<SidebarExerciseAction, string>>
 
 async function runSidebarExerciseAction(
@@ -175,7 +177,8 @@ async function runSidebarExerciseAction(
     case "nextExercise":
     case "showResults":
     case "getHelp":
-    case "modelSolution": {
+    case "modelSolution":
+    case "submissionSize": {
       const onDisk = workspaceManager.getExercise(exerciseId)
       if (!onDisk) {
         reportFailureIn(actionContext.dialog, shownIn, "This exercise is not downloaded.")

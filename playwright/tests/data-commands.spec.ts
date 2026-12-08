@@ -52,7 +52,7 @@ vsCodeTest(
     await downloadExercise(sidebar, projectsDir)
 
     await tmc.reloadingWindow(async () => {
-      await tmc.runPaletteCommand("TestMyCode: Wipe All Extension Data...")
+      await tmc.runPaletteCommand("TestMyCode: Delete All TestMyCode Data...")
       const input = page.locator(".quick-input-widget input")
       await input.fill("DELETE")
       await input.press("Enter")
@@ -85,7 +85,7 @@ vsCodeTest(
     await sidebar.runPaletteCommand("TestMyCode: Move Exercises Folder...")
 
     await expect.poll(() => findExerciseDir(target), { timeout: 60_000 }).toBeDefined()
-    await expect(sidebar.notificationToast("Failed to move")).toBeHidden()
+    await expect(sidebar.notificationToast("Could not move")).toBeHidden()
   },
 )
 

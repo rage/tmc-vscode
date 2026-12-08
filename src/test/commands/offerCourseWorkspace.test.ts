@@ -50,10 +50,10 @@ suite("createCourseWorkspaceOffer", function () {
     vi.runAllTimers()
 
     expect(shown.map((x) => x.message)).toEqual([
-      "The exercises of Python Course open in its course workspace.",
+      "Open Python Course in its course workspace to run tests and submit?",
     ])
     const [label, open] = shown[0]?.buttons[0] ?? []
-    expect(label).toBe("Open Course Workspace")
+    expect(label).toBe("Open Workspace")
     open?.()
     expect(executeCommand).toHaveBeenCalledWith(
       "tmc.openCourseWorkspace",

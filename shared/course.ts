@@ -410,7 +410,7 @@ export function submitRefusalSentence(
     case "browserOnly":
       return `${exerciseName} is done on the course page, not in VS Code.`
     case "chapterNotUnlockedYet":
-      return `Complete the chapters before ${chapter} to submit ${exerciseName}.`
+      return `Finish the chapters before ${chapter} to submit ${exerciseName}.`
     case "chapterCompletedAndLocked":
       return chapterName === undefined
         ? `The chapter of ${exerciseName} is locked, so it can no longer be submitted.`

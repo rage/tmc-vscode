@@ -35,7 +35,7 @@ export interface FailureSink {
 
 /** Options for {@link withOperation}. */
 export interface OperationOptions {
-  /** Leads the notification when the operation fails, e.g. "Failed to add the course." */
+  /** Leads the notification when the operation fails, e.g. "Could not add the course." */
   failure: string
   /**
    * Logs a failure or busy rejection instead of showing it: for runs the user did not ask for

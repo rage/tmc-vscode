@@ -43,7 +43,7 @@ export async function openWorkspace(
       feedback: { kind: "notification" },
       whenRunning: "join",
       isCancellable: true,
-      failure: { failure: "Failed to open the course workspace." },
+      failure: { failure: "Could not open the course workspace." },
     },
     (run) => openIn(actionContext, course, run, exerciseToOpen),
   )

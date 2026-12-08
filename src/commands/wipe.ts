@@ -15,7 +15,7 @@ export async function wipe(
   const projectsDirectory = resources.projectsDirectory
   if (!projectsDirectory) {
     void dialog.errorNotification(
-      "Wiping the extension data is unavailable: the TestMyCode tools did not report where the exercises folder is.",
+      "Could not find the exercises folder. Restart VS Code and try again.",
       new Error("tmc-langs did not report an exercise directory"),
     )
     return
@@ -23,8 +23,8 @@ export async function wipe(
 
   if (workspaceManager.activeCourse) {
     dialog.warningNotification(
-      "Extension data can't be wiped now because a course workspace is open. \
-Please close the workspace and any related files before running this command again.",
+      "TestMyCode data cannot be deleted while a course workspace is open. Close the workspace " +
+        "and run this command again.",
       [
         "Close Workspace",
         (): void => {
@@ -53,10 +53,10 @@ Please close the workspace and any related files before running this command aga
     dialog,
     {
       key: ActionKeys.global("wipe"),
-      label: "Removing extension data",
+      label: "Deleting TestMyCode data",
       feedback: { kind: "notification" },
       whenRunning: "join",
-      failure: { failure: "Failed to wipe extension data." },
+      failure: { failure: "Could not delete the TestMyCode data." },
     },
     (run) =>
       wipeExtensionData(actionContext, projectsDirectory, ({ fraction }) => run.report(fraction)),

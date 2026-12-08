@@ -176,6 +176,7 @@ vi.mock("../../panels/TmcPanel", () => ({
     },
     showSubmissionViews: () => ({ dispose: () => {} }),
     showLoginScreens: () => ({ dispose: () => {} }),
+    showSubmissionSizeScreens: () => ({ dispose: () => {} }),
     isAnyScreenVisible: () => false,
     reloadAddCourse: () => {
       recorded.addCourseReloads += 1
@@ -470,7 +471,7 @@ suite("activation with unusable storage", function () {
     expect(calls).toHaveLength(1)
     const [message, ...buttons] = calls[0] as unknown as [string, ...{ title: string }[]]
     expect(message).not.toContain("Fatal error")
-    expect(message).toBe("TestMyCode could not start. Preparing the extension's files failed.")
+    expect(message).toBe("TestMyCode could not start.")
     expect(buttons.map((button) => button.title)).toEqual(["Show Details"])
   })
 })
@@ -541,7 +542,7 @@ suite("initialization error deduplication", function () {
     const toasts = vi
       .mocked(vscode.window.showErrorMessage)
       .mock.calls.map((call) => String(call[0]))
-    expect(toasts).toEqual(["TestMyCode started with a problem. Checking your login failed."])
+    expect(toasts).toEqual(["TestMyCode started with a problem."])
   })
 })
 
@@ -604,7 +605,7 @@ suite("activation whose migration fails", function () {
     expect(recorded.contextKeys.get("test-my-code:Degraded")).toBe(true)
     expect(recorded.isSidebarReady).toBe(false)
     expect(vi.mocked(vscode.window.showErrorMessage)).toHaveBeenCalledExactlyOnceWith(
-      "TestMyCode could not start. Migrating stored data failed.",
+      "TestMyCode could not start.",
       expect.objectContaining({ title: "Show Details" }),
     )
   })
@@ -1290,7 +1291,7 @@ suite("the first start of a new version", function () {
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
       expect.stringContaining("looks different"),
       expect.objectContaining({ title: "What's New" }),
-      expect.objectContaining({ title: "Show Courses" }),
+      expect.objectContaining({ title: "Open TestMyCode View" }),
     )
   })
 

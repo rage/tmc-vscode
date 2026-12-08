@@ -5,7 +5,13 @@ import type { LocalCourseData } from "../../../shared/lib"
 import { makeMoocKind } from "../../../shared/lib"
 import * as aiRestriction from "../../api/aiRestriction"
 import type { AiRestrictionLapse } from "../../api/aiRestriction"
-import { AiUseGate, enabledAiExtensions, warnOfUnwritableWorkspaceFile } from "../../api/aiUseGate"
+import {
+  AiUseGate,
+  enabledAiExtensions,
+  settingFeatureName,
+  warnOfUnwritableWorkspaceFile,
+} from "../../api/aiUseGate"
+import { AI_OFF_SETTINGS } from "../../config/constants"
 import { AiUseRefusedError, presentationFor, SHOW_AI_USE_PROBLEM_COMMAND } from "../../errors"
 import { Logger } from "../../utilities"
 import { idOfMoocCourse } from "../fixtures/identifiers"
@@ -49,6 +55,15 @@ afterEach(function () {
   vi.restoreAllMocks()
 })
 
+suite("settingFeatureName", function () {
+  test("names the feature of every setting the course workspace turns off, never its key", function () {
+    const unnamed = Object.keys(AI_OFF_SETTINGS).filter(
+      (section) => settingFeatureName(section) === section,
+    )
+    expect(unnamed).toEqual([])
+  })
+})
+
 suite("enabledAiExtensions", function () {
   test("finds the listed AI extensions this window runs, ignoring the case of their ids", function () {
     withEnabledExtensions(["ms-python.python", "saoudrizwan.claude-dev", "continue.continue"])
@@ -83,8 +98,7 @@ suite("AiUseGate", function () {
     const refusal = await refusalOf(gate)
 
     expect(refusal?.message).toBe(
-      "The exercises of Python Course are tested and submitted in its course workspace." +
-        " Open the course workspace and try again.",
+      "Open the Python Course course workspace to run tests and submit its exercises.",
     )
     expect(refusal?.remedyLabel).toBe("Open Course Workspace")
   })
@@ -105,8 +119,8 @@ suite("AiUseGate", function () {
     await gate.showProblem()
 
     expect(refusal?.message).toBe(
-      "AI assistance must be off in this course. Disable Claude Code and Cline for this" +
-        " workspace (Extensions → Disable (Workspace)) and try again.",
+      "Claude Code and Cline must be turned off for this course. Disable them for this workspace" +
+        " and try again.",
     )
     expect(refusal?.remedyLabel).toBe("Show Claude Code")
     expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
@@ -121,7 +135,7 @@ suite("AiUseGate", function () {
     const refusal = await refusalOf(gate)
     await gate.showProblem()
 
-    expect(refusal?.message).toContain("Open the course workspace")
+    expect(refusal?.message).toContain("course workspace to run tests")
     expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
       "tmc.openCourseWorkspace",
       idOfMoocCourse("instance-1"),
@@ -143,8 +157,8 @@ suite("AiUseGate", function () {
     await gate.showProblem()
 
     expect(refusal?.message).toBe(
-      "AI settings in the course workspace couldn't be applied: save or revert the changes to" +
-        " python-course.code-workspace and try again.",
+      "TestMyCode could not update python-course.code-workspace: save or revert your changes to" +
+        " it and try again.",
     )
     expect(refusal?.remedyLabel).toBe("Open python-course.code-workspace")
     expect(showTextDocument).toHaveBeenCalledExactlyOnceWith(WORKSPACE_FILE)
@@ -162,8 +176,8 @@ suite("AiUseGate", function () {
     await gate.showProblem()
 
     expect(refusal?.message).toBe(
-      "AI settings in the course workspace couldn't be applied: python-course.code-workspace" +
-        " is read-only. Make it writable and try again.",
+      "TestMyCode could not update python-course.code-workspace: it is read-only. Make it" +
+        " writable and try again.",
     )
     expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
       "revealFileInOS",
@@ -171,7 +185,7 @@ suite("AiUseGate", function () {
     )
   })
 
-  test("any other refused write gives VS Code's own reason", async function () {
+  test("any other refused write keeps VS Code's own reason out of the message", async function () {
     const { gate } = gateWith({
       kind: "workspaceFileUnwritable",
       file: WORKSPACE_FILE,
@@ -183,13 +197,15 @@ suite("AiUseGate", function () {
     const refusal = await refusalOf(gate)
 
     expect(refusal?.message).toBe(
-      "AI settings in the course workspace couldn't be applied: Unable to write into the" +
-        " workspace configuration file. Please open the file to correct errors/warnings in it" +
-        " and try again.",
+      "TestMyCode could not update python-course.code-workspace. Try again.",
     )
   })
 
-  test("a User setting that wins names the setting and opens the User settings", async function () {
+  test("a User setting that wins names its feature, and Fix Settings removes it", async function () {
+    const update = vi.fn(async () => {})
+    const getConfiguration = vi
+      .spyOn(vscode.workspace, "getConfiguration")
+      .mockReturnValue({ update } as unknown as vscode.WorkspaceConfiguration)
     const { gate } = gateWith({
       kind: "settingOverridden",
       section: "editor.inlineSuggest.enabled",
@@ -201,19 +217,28 @@ suite("AiUseGate", function () {
     await gate.showProblem()
 
     expect(refusal?.message).toBe(
-      "AI assistance must be off in this course, but your User settings turn" +
-        " editor.inlineSuggest.enabled for python back on. Remove it from your User settings" +
-        " and try again.",
+      "Your User settings turn on inline suggestions, which this course does not allow.",
     )
-    expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
-      "workbench.action.openSettingsJson",
+    expect(refusal?.remedyLabel).toBe("Fix Settings")
+    expect(getConfiguration).toHaveBeenCalledExactlyOnceWith(undefined, { languageId: "python" })
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      "editor.inlineSuggest.enabled",
+      undefined,
+      vscode.ConfigurationTarget.Global,
+      true,
     )
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled()
   })
 
-  test("an exercise folder setting that wins names its file and opens it", async function () {
+  test("an exercise folder setting VS Code will not remove names its file, and opens it", async function () {
     const showTextDocument = vi
       .spyOn(vscode.window, "showTextDocument")
       .mockResolvedValue(undefined as never)
+    vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
+      update: async () => {
+        throw new Error("read-only")
+      },
+    } as unknown as vscode.WorkspaceConfiguration)
     const { gate } = gateWith({
       kind: "settingOverridden",
       section: "editor.inlineSuggest.enabled",
@@ -225,8 +250,7 @@ suite("AiUseGate", function () {
     await gate.showProblem()
 
     expect(refusal?.message).toBe(
-      "AI assistance must be off in this course, but loops/.vscode/settings.json turns" +
-        " editor.inlineSuggest.enabled back on. Remove it from that file and try again.",
+      "loops/.vscode/settings.json turns on inline suggestions, which this course does not allow.",
     )
     expect(showTextDocument).toHaveBeenCalledExactlyOnceWith(
       vscode.Uri.joinPath(EXERCISE_FOLDER, ".vscode", "settings.json"),
@@ -283,8 +307,8 @@ suite("warnOfUnwritableWorkspaceFile", function () {
     )
 
     expect(warningNotification).toHaveBeenCalledExactlyOnceWith(
-      "AI settings in the course workspace couldn't be applied: save or revert the changes to" +
-        " python-course.code-workspace and try again.",
+      "TestMyCode could not update python-course.code-workspace: save or revert your changes to" +
+        " it and try again.",
       ["Open python-course.code-workspace", expect.any(Function)],
     )
     const [, [, open]] = warningNotification.mock.calls[0] as unknown as [
@@ -300,6 +324,8 @@ suite("warnOfUnwritableWorkspaceFile", function () {
 
     const refusal = await gate.refusal(COURSE, EXERCISE_FOLDER)
 
-    expect(refusal?.message).toContain("Cursor has AI built in")
+    expect(refusal?.message).toBe(
+      "Cursor cannot be used for this course. Use Visual Studio Code or VSCodium.",
+    )
   })
 })

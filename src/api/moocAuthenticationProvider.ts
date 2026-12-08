@@ -1,11 +1,9 @@
 import * as vscode from "vscode"
 
-import { backendName } from "../../shared/lib"
-
 /** Must match the `authentication` contribution's `id` in package.json. */
 export const MOOC_AUTHENTICATION_PROVIDER_ID = "courses-mooc-fi"
 
-const SITE = backendName("mooc")
+const SITE = "MOOC.fi"
 
 /**
  * The session the Accounts menu shows, labelled with the account's name once courses.mooc.fi
@@ -53,10 +51,10 @@ export class MoocAuthenticationProvider
 
   public async createSession(scopes: readonly string[]): Promise<vscode.AuthenticationSession> {
     if (scopes.length > 0) {
-      throw new Error(`${SITE} sessions have no scopes.`)
+      throw new Error("Log in with your MOOC.fi account.")
     }
     if (!(await this._account.login())) {
-      throw new Error("You did not log in.")
+      throw new Error("Log in with your MOOC.fi account.")
     }
     this.setLoggedIn(true)
     return this._shown ?? sessionFor(undefined)

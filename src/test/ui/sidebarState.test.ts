@@ -275,7 +275,13 @@ describe("the exercise block", function () {
       partName: "Osa 1",
       due: { text: "due in 6 days", tone: "normal" },
     })
-    expect(block.actions).toEqual(["showResults", "getHelp", "submissionHistory", "reset"])
+    expect(block.actions).toEqual([
+      "showResults",
+      "getHelp",
+      "submissionHistory",
+      "submissionSize",
+      "reset",
+    ])
     expect(rowOf(state, "a")).toMatchObject({ isCurrent: true, statusText: "2 of 4 tests" })
   })
 
@@ -368,6 +374,7 @@ describe("the exercise block", function () {
       "showResults",
       "exercisePage",
       "submissionHistory",
+      "submissionSize",
       "modelSolution",
     ])
     expect(rowOf(state, "a")?.statusText).toBe("Out of tries")
@@ -406,7 +413,7 @@ describe("the exercise block", function () {
     const block = exerciseBlock(build(context, current))
 
     expect(block.rightButton).toBe("logInToSubmit")
-    expect(block.actions).toEqual(["showResults"])
+    expect(block.actions).toEqual(["showResults", "submissionSize"])
   })
 
   test("outside the workspace, the block offers to continue in the course workspace", function () {

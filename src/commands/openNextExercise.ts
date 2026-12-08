@@ -15,7 +15,7 @@ import { lastExerciseReached } from "../ui/lastExerciseReached"
 import { shownCourseHome } from "../ui/shownCourseHome"
 import { pickCourse } from "./pickCourse"
 
-const OPEN_NEXT_FAILED = "Failed to open the next exercise."
+const OPEN_NEXT_FAILED = "Could not open the next exercise."
 
 interface NextExercise {
   course: LocalCourseData
@@ -98,7 +98,7 @@ async function findNextExercise(
   if (currentId) {
     const stored = userData.getExercise(currentId)
     if (stored.err) {
-      void dialog.reportError("Failed to find the next exercise.", stored.val)
+      void dialog.reportError("Could not find the next exercise.", stored.val)
       return undefined
     }
     const { course } = stored.val
@@ -119,7 +119,7 @@ async function findNextExercise(
   }
   const stored = userData.getCourse(courseId)
   if (stored.err) {
-    void dialog.reportError("Failed to find the next exercise.", stored.val)
+    void dialog.reportError("Could not find the next exercise.", stored.val)
     return undefined
   }
   return { course: stored.val, nextId: exerciseToContinue(actionContext, stored.val) }

@@ -292,7 +292,7 @@ export class ActionRegistry {
       if (entry.isWaiting) {
         const isStarted = await this._waitForTurn(entry, spec)
         if (!isStarted) {
-          return Err(new BottleneckError(`${spec.label} was cancelled.`))
+          return Err(new BottleneckError(`${spec.label} was canceled.`))
         }
       }
       const result = await body(this._runOf(entry)).catch((e: unknown) => Err(toError(e)))

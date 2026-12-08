@@ -29,7 +29,7 @@ export async function removeCourse(
   }
   const course = userData.getCourse(target)
   if (course.err) {
-    void dialog.reportError("Failed to remove the course.", course.val)
+    void dialog.reportError("Could not remove the course.", course.val)
     return
   }
 
@@ -42,7 +42,7 @@ export async function removeCourse(
     return
   }
 
-  const removed = await withOperation(dialog, { failure: "Failed to remove the course." }, () =>
+  const removed = await withOperation(dialog, { failure: "Could not remove the course." }, () =>
     actions.removeCourse(actionContext, target),
   )
   if (removed.ok) {

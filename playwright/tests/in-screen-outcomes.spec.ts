@@ -31,7 +31,7 @@ vsCodeTest(
     const sidebar = new SidebarPage(page, webview)
     const toast = page
       .locator(".notifications-toasts .notification-toast")
-      .filter({ hasText: /Failed to download/ })
+      .filter({ hasText: /Could not download/ })
 
     await vsCodeTest.step("a failure on screen shows in the sidebar alone", async () => {
       await sidebar.goto()

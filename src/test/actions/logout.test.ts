@@ -45,7 +45,7 @@ suite("logout action", function () {
   // Composed like `commands/logout.ts`, to prove the failure is reported exactly once.
   test("withOperation reports a failed logout once", async function () {
     deauthenticate = vi.fn(async () => Err(new Error("logout failed")))
-    await withOperation(dialogMock, { failure: "Failed to log out." }, () =>
+    await withOperation(dialogMock, { failure: "Could not log out." }, () =>
       logout(actionContext()),
     )
     expect(dialogMock.reportError).toHaveBeenCalledTimes(1)

@@ -1,12 +1,16 @@
+import * as vscode from "vscode"
+
 import type { CourseIdentifier } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
+import { refreshCourseFor } from "../actions/refreshCourse"
 import type { ReadyActionContext } from "../actions/types"
 import { MOOC_BACKEND_URL } from "../config/constants"
 import { openWebLink } from "../utilities"
 import { pickCourse } from "./pickCourse"
 
 /**
- * Opens a courses.mooc.fi course's page, where the student enrolls on it.
+ * Opens a courses.mooc.fi course's page, where the student enrolls on it, and refreshes the
+ * course once the student comes back to VS Code.
  *
  * @param courseId The course; when omitted, the one courses.mooc.fi last refused the student on,
  * else one the student picks.
@@ -35,5 +39,21 @@ export async function enrollOnCourse(
   // Without the course's own page, the site's front page is where the student finds it.
   const url =
     (course.ok ? LocalCourseData.getMaterialUrl(course.val) : undefined) ?? MOOC_BACKEND_URL
-  await openWebLink(url)
+  if (!(await openWebLink(url))) {
+    return
+  }
+  pendingRefresh?.dispose()
+  let hasLeft = false
+  const comeBack = vscode.window.onDidChangeWindowState((state) => {
+    if (!state.focused) {
+      hasLeft = true
+    } else if (hasLeft) {
+      comeBack.dispose()
+      void refreshCourseFor(actionContext, target)
+    }
+  })
+  pendingRefresh = comeBack
 }
+
+// One refresh waits at a time: enrolling again replaces it.
+let pendingRefresh: vscode.Disposable | undefined

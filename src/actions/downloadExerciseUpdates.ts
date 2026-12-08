@@ -90,7 +90,7 @@ export async function downloadExerciseUpdates(
     )
     if (isUnrequested && failureCause && isSessionLost(failureCause)) {
       // A lost session still warns: that warning is what offers Log In.
-      warnings.push({ headline: "Failed to update exercises.", error: failureCause })
+      warnings.push({ headline: "Could not update exercises.", error: failureCause })
     }
     updated = successful
   } finally {
@@ -99,7 +99,10 @@ export async function downloadExerciseUpdates(
 
   const refreshed = await refreshLocalExercises(actionContext)
   if (refreshed.err) {
-    warnings.push({ headline: "Failed to refresh local exercises.", error: refreshed.val })
+    warnings.push({
+      headline: "Could not update the list of exercises on this computer.",
+      error: refreshed.val,
+    })
   }
   return Ok({ updated, warnings })
 }

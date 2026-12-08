@@ -120,7 +120,7 @@ suite("LanguageExtensionOffer", function () {
 
     await vi.waitFor(() =>
       expect(reportError).toHaveBeenCalledWith(
-        "Failed to install the Python extension.",
+        "Could not install the Python extension.",
         expect.objectContaining({ message: "offline" }),
       ),
     )

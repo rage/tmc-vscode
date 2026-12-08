@@ -22,7 +22,7 @@ suite("App global error handling", () => {
 
     await waitFor(() => {
       expect(document.body.innerHTML).toContain("Uncaught error: boom")
-      expect(document.body.innerHTML).toContain("This is a bug in the extension.")
+      expect(document.body.innerHTML).toContain("This screen stopped working")
     })
     expect(postedMessages).toHaveBeenCalledWith({
       type: "webviewError",
@@ -41,7 +41,7 @@ suite("App global error handling", () => {
 
     await waitFor(() => {
       expect(document.body.innerHTML).toContain("Unhandled rejection: rejected")
-      expect(document.body.innerHTML).toContain("This is a bug in the extension.")
+      expect(document.body.innerHTML).toContain("This screen stopped working")
     })
     expect(postedMessages).toHaveBeenCalledWith({
       type: "webviewError",
@@ -73,7 +73,7 @@ suite("App global error handling", () => {
       }),
     )
     await tick()
-    expect(document.body.innerHTML).not.toContain("This is a bug in the extension.")
+    expect(document.body.innerHTML).not.toContain("This screen stopped working")
     expect(postedMessages).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "webviewError" }),
     )
@@ -99,7 +99,7 @@ suite("App global error handling", () => {
     ;(await screen.findByRole("button", { name: "Reload" })).click()
 
     await waitFor(() => {
-      expect(document.body.innerHTML).not.toContain("This is a bug in the extension.")
+      expect(document.body.innerHTML).not.toContain("This screen stopped working")
     })
     expect(postedMessages).toHaveBeenCalledWith({ type: "ready" })
   })

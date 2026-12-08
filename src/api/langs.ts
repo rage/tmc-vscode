@@ -31,10 +31,18 @@ import type {
   SubmissionFeedback,
   SubmissionFeedbackResponse,
   SubmissionFinished,
+  SubmissionSize,
+  SubmissionSizeNode,
   TmcConfig,
 } from "../../shared/langsSchema"
 import { CliNotification, CliOutputData, CliStatusUpdate } from "../../shared/langsSchema"
-import type { BackendKind, CourseIdentifier, Enum } from "../../shared/lib"
+import type {
+  BackendKind,
+  CourseIdentifier,
+  Enum,
+  SubmissionSizeEntry,
+  SubmissionSizeReport,
+} from "../../shared/lib"
 import {
   BaseError,
   ExerciseIdentifier,
@@ -67,6 +75,7 @@ import {
   RuntimeError,
   SpawnError,
   SubmissionCancelledError,
+  SubmissionTooLargeError,
   TimeoutError,
 } from "../errors"
 import { withBrowserExercises } from "../utilities/apiData"
@@ -204,8 +213,34 @@ function neverReachedBackend(error: Error): boolean {
     error instanceof SpawnError ||
     (error instanceof ConnectionError && !(error instanceof ConnectionTimeoutError)) ||
     error instanceof EmptyLangsResponseError ||
+    error instanceof SubmissionTooLargeError ||
     (error instanceof RuntimeError && error.httpStatus === undefined)
   )
+}
+
+function optionalNumber(value: bigint | null | undefined): number | undefined {
+  return value === null || value === undefined ? undefined : Number(value)
+}
+
+function submissionSizeReport(size: SubmissionSize): SubmissionSizeReport {
+  return {
+    totalBytes: Number(size.total_bytes),
+    limitBytes: Number(size.limit_bytes),
+    isOverLimit: size.over_limit,
+    isLimitFromCourse: size.limit_source === "tmcproject-yml",
+    root: submissionSizeEntry(size.root),
+  }
+}
+
+function submissionSizeEntry(node: SubmissionSizeNode): SubmissionSizeEntry {
+  return {
+    name: node.name,
+    path: node.path,
+    isFolder: node.kind === "dir",
+    bytes: Number(node.bytes),
+    fileCount: Number(node.file_count),
+    children: (node.children as SubmissionSizeNode[]).map((child) => submissionSizeEntry(child)),
+  }
 }
 
 /** The `output-data` payload a response of `output-data-kind` `K` carries. */
@@ -602,6 +637,20 @@ export default class Langs {
       "exercise-packaging-configuration",
     )
     return res.map((configuration) => configuration.student_file_paths)
+  }
+
+  /**
+   * What submitting the exercise would send, measured as the submission size limit counts it.
+   * Reads only file sizes, and succeeds over the limit too.
+   */
+  public async getSubmissionSize(
+    exercisePath: string,
+  ): Promise<Result<SubmissionSizeReport, Error>> {
+    const res = await this._fetch(
+      { args: ["submission-size", "--exercise-path", exercisePath] },
+      "submission-size",
+    )
+    return res.map((size) => submissionSizeReport(size))
   }
 
   /**
@@ -1370,7 +1419,7 @@ export default class Langs {
       if (this._nextSubmissionAllowedTimestamp[backend] === claimed) {
         this._nextSubmissionAllowedTimestamp[backend] = previous
       }
-      return Err(new SubmissionCancelledError("The submission was cancelled before it was sent."))
+      return Err(new SubmissionCancelledError("The submission was canceled before it was sent."))
     }
     const result = await submit()
     if (
@@ -1598,7 +1647,7 @@ export default class Langs {
         "Unexpected TMC-langs response.",
         `result: ${langsResponse.result}, output-data-kind: ${langsResponse.data?.["output-data-kind"]}`,
       )
-      return Err(new BaseError("Unexpected response from the TestMyCode tools.", stderr))
+      return Err(new BaseError("TestMyCode ran into a problem. Try again.", stderr))
     }
     if (langsResponse.result !== "error") {
       return Ok(langsResponse)
@@ -1625,10 +1674,9 @@ export default class Langs {
         kind: output.kind,
         path: output.path ?? undefined,
         httpStatus: output.http_status ?? undefined,
-        retryAfterSeconds:
-          output.retry_after_secs === null || output.retry_after_secs === undefined
-            ? undefined
-            : Number(output.retry_after_secs),
+        retryAfterSeconds: optionalNumber(output.retry_after_secs),
+        limitBytes: optionalNumber(output.limit_bytes),
+        actualBytes: optionalNumber(output.actual_bytes),
       },
       langsResponse.message,
       details,
@@ -1735,11 +1783,7 @@ export default class Langs {
         timeoutMs !== null &&
         setTimeout(() => {
           killProcessTree(cprocess)
-          reject(
-            new TimeoutError(
-              `The TestMyCode tools did not finish within ${Math.round(timeoutMs / 1000)} s and were stopped.`,
-            ),
-          )
+          reject(new TimeoutError("TestMyCode took too long and was stopped. Try again."))
         }, timeoutMs)
 
       cprocess.on("error", (error) => {
@@ -1856,7 +1900,7 @@ ${error.message}`
       }
 
       if (interrupted) {
-        return Err(new RuntimeError("The TestMyCode tools were stopped.", stderr.text()))
+        return Err(new RuntimeError("TestMyCode was stopped.", stderr.text()))
       }
 
       if (stdoutBuffer !== "") {

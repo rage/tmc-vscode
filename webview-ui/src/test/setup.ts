@@ -38,6 +38,14 @@ const vsCodeApi: MockVsCodeApi = {
 // Not a static import, which would be hoisted above the stub and call `acquireVsCodeApi()` first.
 const { leaveScreen } = await import("../utilities/uiState.svelte")
 
+// `bind:clientWidth` observes through ResizeObserver, which jsdom lacks; elements keep the 0 size
+// jsdom lays everything out at.
+globalThis.ResizeObserver ??= class {
+  public observe(): void {}
+  public unobserve(): void {}
+  public disconnect(): void {}
+}
+
 // Svelte 5 transitions drive their timing through `element.animate`, which jsdom does not
 // implement; stub it so components using `transition:*` render instead of throwing.
 const animateStub = (): Animation => {

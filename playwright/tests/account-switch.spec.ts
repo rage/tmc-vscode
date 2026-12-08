@@ -59,9 +59,9 @@ vsCodeTest.describe(() => {
       await vsCodeTest.step("moving the first student's exercises aside", async () => {
         const dialog = moocLoginPage
           .modalDialog()
-          .filter({ hasText: "were downloaded by another MOOC.fi account" })
+          .filter({ hasText: "These exercises belong to another MOOC.fi account" })
         await expect(dialog).toBeVisible()
-        await dialog.getByRole("button", { name: "Move Them Aside" }).click()
+        await dialog.getByRole("button", { name: "Move Aside" }).click()
         await expect(
           sidebar.notificationToast("Moved the other account's exercises to"),
         ).toBeVisible()

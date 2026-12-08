@@ -601,7 +601,7 @@ suite("Langs CLI process cancellation", function () {
     endProcess(langsProcess)
 
     const result = await login.result
-    expect((result.val as Error).message).toBe("The TestMyCode tools were stopped.")
+    expect((result.val as Error).message).toBe("TestMyCode was stopped.")
     expect(killedProcessTrees()).toContain(langsProcess.pid)
   })
 
@@ -704,7 +704,7 @@ suite("Langs CLI process cancellation", function () {
         /^The server did not answer in time/,
       )
       expect((result.val as Error).message).toBe(
-        "The TestMyCode tools did not finish within 5 s and were stopped.",
+        "TestMyCode took too long and was stopped. Try again.",
       )
       expect(killedProcessTrees()).toContain(langsProcess.pid)
     } finally {

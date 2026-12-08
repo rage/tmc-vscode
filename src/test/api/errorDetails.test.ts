@@ -9,12 +9,12 @@ suite("errorDetails", function () {
   test("keeps a failure's summary, remedies and cause chain under the id it returns", function () {
     const cause = new BaseError("connection reset", "GET https://tmc.mooc.fi/api/v8/x")
     const id = errorDetails.record(
-      "Failed to download the exercise.",
+      "Could not download the exercise.",
       Object.assign(new InsufficientScopeError("403 forbidden"), { cause }),
     )
 
     expect(errorDetails.get(id)).toEqual({
-      summary: "Failed to download the exercise.",
+      summary: "Could not download the exercise.",
       actions: [{ label: "Log In", command: "tmc.showMoocLogin" }],
       causeChain:
         "Insufficient Scope Error: 403 forbidden\n\n" +

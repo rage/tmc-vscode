@@ -68,8 +68,7 @@ export class AiUseGate {
     const editor = aiNativeEditorName(this._appName)
     if (editor) {
       const refusal = new AiUseRefusedError(
-        `This course does not allow AI assistance, and ${editor} has AI built in that ` +
-          "TestMyCode cannot switch off. Use Visual Studio Code or VSCodium for this course.",
+        `${editor} cannot be used for this course. Use Visual Studio Code or VSCodium.`,
       )
       this._lastRefusal = { error: refusal }
       return refusal
@@ -118,8 +117,8 @@ function refusalForExtensions(): Refusal | undefined {
   const names = listOf([first, ...rest].map((extension) => extension.name))
   return {
     error: new AiUseRefusedError(
-      `AI assistance must be off in this course. Disable ${names} for this workspace` +
-        " (Extensions → Disable (Workspace)) and try again.",
+      `${names} must be turned off for this course. Disable ${rest.length > 0 ? "them" : "it"} ` +
+        "for this workspace and try again.",
       `Show ${first.name}`,
     ),
     showProblem: () =>
@@ -139,29 +138,30 @@ export async function warnOfUnwritableWorkspaceFile(
 }
 
 /** File problems fixed outside VS Code, so the refusal reveals the file. */
-const HELD_FILE_SENTENCES: Partial<Record<WorkspaceFileProblem, (fileName: string) => string>> = {
-  readOnly: (fileName: string) => `${fileName} is read-only. Make it writable and try again.`,
-  inUse: (fileName: string) =>
-    `another program, such as a sync app or antivirus, holds ${fileName}. Close it and try again.`,
-  protected: (fileName: string) =>
-    `this computer does not let VS Code change ${fileName}, as folder protection such as ` +
-    "Windows Controlled Folder Access can. Allow VS Code and try again.",
+const HELD_FILE_SENTENCES: Partial<Record<WorkspaceFileProblem, string>> = {
+  readOnly: "it is read-only. Make it writable and try again.",
+  inUse:
+    "another program, such as a sync app or antivirus, is using it. Close that program and try again.",
+  protected: "this computer's folder protection blocks VS Code. Allow VS Code and try again.",
 }
 
 function refusalForUnwritableFile(lapse: WorkspaceFileUnwritable): Refusal {
-  const notApplied = "AI settings in the course workspace couldn't be applied"
   const fileName = path.basename(lapse.file.fsPath)
+  const notUpdated = `TestMyCode could not update ${fileName}`
   const sentence = lapse.problem && HELD_FILE_SENTENCES[lapse.problem]
   if (sentence) {
     return {
-      error: new AiUseRefusedError(`${notApplied}: ${sentence(fileName)}`, "Reveal File"),
+      error: new AiUseRefusedError(`${notUpdated}: ${sentence}`, "Reveal File"),
       showProblem: () => vscode.commands.executeCommand("revealFileInOS", lapse.file),
     }
   }
+  if (lapse.problem !== "unsaved") {
+    Logger.warn(`Could not update ${lapse.file.fsPath}`, lapse.reason)
+  }
   const message =
     lapse.problem === "unsaved"
-      ? `${notApplied}: save or revert the changes to ${fileName} and try again.`
-      : `${notApplied}: ${lapse.reason}`
+      ? `${notUpdated}: save or revert your changes to it and try again.`
+      : `${notUpdated}. Try again.`
   return {
     error: new AiUseRefusedError(message, `Open ${fileName}`),
     showProblem: () => vscode.window.showTextDocument(lapse.file),
@@ -173,8 +173,8 @@ function refusalForLapse(lapse: AiRestrictionLapse, course: LocalCourseData): Re
     case "outsideCourseWorkspace":
       return {
         error: new AiUseRefusedError(
-          `The exercises of ${LocalCourseData.getCourseTitle(course)} are tested and submitted` +
-            " in its course workspace. Open the course workspace and try again.",
+          `Open the ${LocalCourseData.getCourseTitle(course)} course workspace to run tests ` +
+            "and submit its exercises.",
           "Open Course Workspace",
         ),
         showProblem: () =>
@@ -186,29 +186,71 @@ function refusalForLapse(lapse: AiRestrictionLapse, course: LocalCourseData): Re
     case "workspaceFileUnwritable":
       return refusalForUnwritableFile(lapse)
     case "settingOverridden": {
-      const setting =
-        lapse.languageId === undefined ? lapse.section : `${lapse.section} for ${lapse.languageId}`
-      if (lapse.source.kind === "user") {
-        return {
-          error: new AiUseRefusedError(
-            `AI assistance must be off in this course, but your User settings turn ${setting}` +
-              " back on. Remove it from your User settings and try again.",
-            "Open User Settings",
-          ),
-          showProblem: () => vscode.commands.executeCommand("workbench.action.openSettingsJson"),
-        }
-      }
-      const settingsFile = vscode.Uri.joinPath(lapse.source.folder, ".vscode", "settings.json")
-      const shownPath = `${path.basename(lapse.source.folder.fsPath)}/.vscode/settings.json`
+      const feature = settingFeatureName(lapse.section)
+      const where =
+        lapse.source.kind === "user"
+          ? "Your User settings turn"
+          : `${path.basename(lapse.source.folder.fsPath)}/.vscode/settings.json turns`
       return {
         error: new AiUseRefusedError(
-          `AI assistance must be off in this course, but ${shownPath} turns ${setting} back` +
-            " on. Remove it from that file and try again.",
-          "Open settings.json",
+          `${where} on ${feature}, which this course does not allow.`,
+          "Fix Settings",
         ),
-        showProblem: () => vscode.window.showTextDocument(settingsFile),
+        showProblem: () => removeOverride(lapse),
       }
     }
+  }
+}
+
+/** The setting-key prefixes of AI features, and the names their settings pages show. */
+const SETTING_FEATURE_NAMES: [prefix: string, name: string][] = [
+  ["editor.inlineSuggest", "inline suggestions"],
+  ["chat.", "Chat"],
+  ["github.copilot", "GitHub Copilot"],
+  ["codeium", "Windsurf"],
+  ["tabnine", "Tabnine"],
+  ["continue", "Continue"],
+  ["cody", "Cody"],
+  ["geminicodeassist", "Gemini Code Assist"],
+  ["supermaven", "Supermaven"],
+  ["roo-cline", "Roo Code"],
+  ["kilo-code", "Kilo Code"],
+  ["augment", "Augment"],
+  ["intellicode", "IntelliCode"],
+  ["vsintellicode", "IntelliCode"],
+  ["genieai", "Genie AI"],
+  ["workbench.secondarySideBar", "the secondary side bar"],
+]
+
+/** A setting key as the feature it switches, e.g. "GitHub Copilot" for `github.copilot.enable`. */
+export function settingFeatureName(section: string): string {
+  return SETTING_FEATURE_NAMES.find(([prefix]) => section.startsWith(prefix))?.[1] ?? section
+}
+
+/** Removes the setting that overrides the course workspace's, opening its file if VS Code refuses. */
+async function removeOverride(
+  lapse: Extract<AiRestrictionLapse, { kind: "settingOverridden" }>,
+): Promise<unknown> {
+  const { section, languageId, source } = lapse
+  const uri = source.kind === "user" ? undefined : source.folder
+  const scope: vscode.ConfigurationScope | undefined =
+    languageId === undefined ? uri : { ...(uri ? { uri } : {}), languageId }
+  const target =
+    source.kind === "user"
+      ? vscode.ConfigurationTarget.Global
+      : vscode.ConfigurationTarget.WorkspaceFolder
+  try {
+    await vscode.workspace
+      .getConfiguration(undefined, scope)
+      .update(section, undefined, target, languageId !== undefined)
+    return undefined
+  } catch (error) {
+    Logger.warn(`Could not remove ${section} from the settings`, error)
+    return source.kind === "user"
+      ? vscode.commands.executeCommand("workbench.action.openSettingsJson")
+      : vscode.window.showTextDocument(
+          vscode.Uri.joinPath(source.folder, ".vscode", "settings.json"),
+        )
   }
 }
 

@@ -27,8 +27,8 @@ function fail(failure: ScreenFailure, panelId = PANEL.id): void {
 const DOWNLOAD_FAILED: ScreenFailure = {
   serial: 1,
   tone: "error",
-  title: "Failed to download the exercises.",
-  operation: "Failed to download the exercises.",
+  title: "Could not download the exercises.",
+  operation: "Could not download the exercises.",
   error: { message: "tmc.mooc.fi returned an error (500).", detailsId: "d-1" },
 }
 
@@ -55,8 +55,8 @@ function clearFailures(operation?: string): void {
 const LOGGED_OUT: ScreenFailure = {
   serial: 4,
   tone: "error",
-  title: "Failed to download the exercise.",
-  operation: "Failed to download the exercise.",
+  title: "Could not download the exercise.",
+  operation: "Could not download the exercise.",
   error: {
     message: "You were logged out. Log in again.",
     actions: [{ label: "Log In", command: "tmc.showMoocLogin" }],
@@ -88,7 +88,7 @@ suite("ScreenFailures", () => {
     fail({ ...BUSY, serial: 3 }, 99)
 
     const alert = await screen.findByRole("alert")
-    expect(alert).toHaveTextContent("Failed to download the exercises.")
+    expect(alert).toHaveTextContent("Could not download the exercises.")
     expect(alert).toHaveTextContent("tmc.mooc.fi returned an error (500).")
     expect(notices()[0]).toHaveTextContent("A refresh is already in progress.")
     expect(screen.getAllByText(/./, { selector: ".notice-title, p" }).at(-1)).toHaveTextContent(

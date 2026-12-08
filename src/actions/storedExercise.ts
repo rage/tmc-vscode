@@ -85,8 +85,8 @@ function browserOnlyRefusal(
   const { name, isBrowserTask, pageUrl } = exercise.data
   const message =
     isBrowserTask && !settings.getShowBrowserExercises()
-      ? `${name} is meant for the course page, so it can't be ${refused} while the ` +
-        "testMyCode.showBrowserExercises setting is off."
+      ? `${name} is done on the course page. Turn on the Show Browser Exercises setting to ` +
+        "work on it here."
       : `${name} is now done on the course page, so it can't be ${refused}.`
   return new BrowserOnlyExerciseError(message, pageUrl)
 }

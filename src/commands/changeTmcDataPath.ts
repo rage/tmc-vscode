@@ -14,7 +14,7 @@ export async function changeTmcDataPath(actionContext: ReadyActionContext): Prom
   const { resources } = actionContext.startup
   if (!resources.projectsDirectory) {
     await dialog.errorNotification(
-      "Moving the exercises folder is unavailable: the TestMyCode tools did not report where the exercises folder is.",
+      "Could not find the exercises folder. Restart VS Code and try again.",
       new Error("tmc-langs did not report an exercise directory"),
     )
     return
@@ -54,7 +54,7 @@ export async function changeTmcDataPath(actionContext: ReadyActionContext): Prom
       label: "Moving the exercises folder",
       feedback: { kind: "notification" },
       whenRunning: "join",
-      failure: { failure: "Failed to move the exercises folder." },
+      failure: { failure: "Could not move the exercises folder." },
     },
     (run) => moveExtensionDataPath(actionContext, newPath, ({ fraction }) => run.report(fraction)),
   )

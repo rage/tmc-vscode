@@ -32,6 +32,7 @@ import { actionRegistry } from "../ui/actionRegistry"
 import { exerciseStandingView, leadsOnFrom, nextExerciseOf } from "../ui/exerciseStanding"
 import { loginScreens } from "../ui/loginScreens"
 import { modelSolutionUrl } from "../ui/modelSolution"
+import { submissionSizeScreens } from "../ui/submissionSizeScreens"
 import { submissionViews } from "../ui/submissionViews"
 import { cliFolder, Logger } from "../utilities"
 import { getNonce } from "./getNonce"
@@ -225,6 +226,16 @@ export class TmcPanel {
           main.dispose()
         }
       }),
+    )
+  }
+
+  /** Shows each submission size screen focused in the side panel. Call once, at activation. */
+  public static showSubmissionSizeScreens(
+    extensionContext: vscode.ExtensionContext,
+    actionContext: ActionContext,
+  ): Disposable {
+    return submissionSizeScreens.onDidOpen((panel) =>
+      TmcPanel.renderBeside(extensionContext, actionContext, panel, undefined),
     )
   }
 
@@ -426,7 +437,7 @@ export class TmcPanel {
 
   /**
    * Reopens the main panel VS Code restores after a window reload, on the screen its webview
-   * saved. One whose screen cannot be shown any more, or whose activation failures this one
+   * saved. One whose screen cannot be shown anymore, or whose activation failures this one
    * did not repeat, is closed instead. A restored side panel is always closed: the submission
    * it showed lived only in the previous extension host's memory.
    *

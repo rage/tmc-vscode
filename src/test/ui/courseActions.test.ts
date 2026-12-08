@@ -157,7 +157,7 @@ suite("a screen's exercise actions", function () {
     const shownIn = await exerciseAction(actionContext, idOfTmcExercise(2), "download")
 
     expect(shownIn.show).toHaveBeenCalledExactlyOnceWith(
-      "Failed to download the exercise.",
+      "Could not download the exercise.",
       expect.objectContaining({ message: "the CLI exited with 1" }),
       "error",
     )
@@ -246,19 +246,19 @@ suite("a screen's course actions", function () {
         updated: [],
         warnings: [
           {
-            headline: "Failed to update hello.",
+            headline: "Could not update hello.",
             error: new Error("not a package"),
             failedExercises: [idOfTmcExercise(1)],
           },
-          { headline: "Failed to refresh local exercises.", error: new Error("disk") },
+          { headline: "Could not refresh local exercises.", error: new Error("disk") },
         ],
       }),
     )
     const shownIn = await courseAction(actionContext, "updateExercises")
 
-    expect(shownIn.clear).toHaveBeenCalledExactlyOnceWith("Failed to update exercises.")
+    expect(shownIn.clear).toHaveBeenCalledExactlyOnceWith("Could not update exercises.")
     expect(vi.mocked(shownIn.show).mock.calls.map(([headline]) => headline)).toEqual([
-      "Failed to refresh local exercises.",
+      "Could not refresh local exercises.",
     ])
   })
 

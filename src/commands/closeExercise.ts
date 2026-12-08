@@ -20,7 +20,7 @@ export async function closeExercise(
     async (exercise) => {
       const result = await actions.closeExercises(actionContext, [exercise.id], exercise.courseId)
       if (result.err) {
-        return failure("Error when closing exercise.", result.val)
+        return failure("Could not close the exercise.", result.val)
       }
       await closeExerciseEditors(exercise)
       return Ok.EMPTY

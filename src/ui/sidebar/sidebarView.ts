@@ -171,6 +171,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
                     : webviewError.message,
                 tone,
                 detailsId: webviewError.detailsId ?? null,
+                ...(webviewError.actions ? { actions: webviewError.actions } : {}),
               },
             },
           ].slice(-MAX_FAILURES)

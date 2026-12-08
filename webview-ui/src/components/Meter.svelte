@@ -5,22 +5,28 @@
     value: number
     /** At 0 there is nothing to score, and the meter renders nothing. */
     max: number
+    /** The text beside the bar; "<value> / <max> points" by default. */
+    valueText?: string | undefined
+    /** Draws the fill in the error color, as for a size over its limit. */
+    isOverLimit?: boolean | undefined
   }
 
   /**
-   * A score as a thin bar with "<value> / <max> points" beside it. Not for activity: work in
-   * progress belongs in `vscode-progress-bar`, and work of unknown length in `Spinner`.
+   * A score or another measure against its maximum as a thin bar with its value beside it. Not
+   * for activity: work in progress belongs in `vscode-progress-bar`, and work of unknown length in
+   * `Spinner`.
    */
-  let { label, value, max }: Props = $props()
+  let { label, value, max, valueText: givenValueText, isOverLimit = false }: Props = $props()
 
   const scaleValue = $derived(Math.min(max, Math.max(0, value)))
-  const valueText = $derived(`${value} / ${max} points`)
+  const valueText = $derived(givenValueText ?? `${value} / ${max} points`)
 </script>
 
 {#if max > 0}
   <div class="meter">
     <div
       class="track"
+      class:over-limit={isOverLimit}
       role="meter"
       aria-label={label}
       aria-valuemin={0}
@@ -50,6 +56,9 @@
     /* High Contrast draws extents with outlines, not fills. */
     outline: 1px solid var(--tmc-hc-outline);
     overflow: hidden;
+  }
+  .over-limit {
+    --tmc-meter-fill: var(--tmc-status-failed);
   }
   .fill {
     height: 100%;

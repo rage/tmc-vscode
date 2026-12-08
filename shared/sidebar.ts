@@ -3,6 +3,7 @@ import { z } from "zod"
 import { CourseHomeActionSchema } from "./courseHome"
 import type { BackendKind } from "./enum"
 import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
+import { RemedySchema } from "./remedy"
 
 const BackendKindSchema = z.enum(["tmc", "mooc"]) satisfies z.ZodType<BackendKind>
 
@@ -133,6 +134,7 @@ export const SidebarExerciseActionSchema = z.enum([
   "getHelp",
   "exercisePage",
   "submissionHistory",
+  "submissionSize",
   "modelSolution",
   "reset",
   "download",
@@ -167,6 +169,7 @@ export const SidebarBlockSchema = z.discriminatedUnion("kind", [
         "getHelp",
         "exercisePage",
         "submissionHistory",
+        "submissionSize",
         "modelSolution",
         "reset",
       ]),
@@ -251,6 +254,8 @@ export const SidebarNoticeSchema = z.discriminatedUnion("kind", [
     /** `warning` for an action held back rather than failed. */
     tone: z.enum(["error", "warning"]),
     detailsId: z.string().nullable(),
+    /** The failure's remedies, as buttons: a command sent as `runCommand`, a URL opened. */
+    actions: z.array(RemedySchema).optional(),
   }),
 ])
 
