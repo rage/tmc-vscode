@@ -209,6 +209,28 @@ suite("UserData clearFromNewExercises (Bug 2 regression)", function () {
     expect(userData.getMoocCourses()[0]?.newExercises).toEqual(["b"])
   })
 
+  test("leaves the new exercises of a chapter not unlocked yet unoffered", async function () {
+    const [userData] = await makeUserData({
+      courses: [],
+      mooc_courses: [
+        moocCourse({
+          newExercises: ["a", "b"],
+          exercises: [
+            moocCourseExercise({ id: "a" }),
+            moocCourseExercise({
+              id: "b",
+              chapter: { name: "Later", number: 2, lockingStatus: "NotUnlockedYet" },
+            }),
+          ],
+        }),
+      ],
+    })
+
+    await userData.setNewExercisesOffered(idOfMoocCourse("instance-uuid-1"))
+
+    expect(userData.getMoocCourses()[0]?.offeredNewExercises).toEqual(["a"])
+  })
+
   test("dismissing all keeps the new exercises of a chapter not unlocked yet", async function () {
     const [userData] = await makeUserData({
       courses: [],

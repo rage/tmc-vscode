@@ -497,7 +497,10 @@ export class UserData {
         tmc.offeredNewExercises = [...tmc.newExercises]
       },
       (mooc) => {
-        mooc.offeredNewExercises = [...mooc.newExercises]
+        // Not those of a chapter still locked: they are offered once it opens.
+        mooc.offeredNewExercises = LocalCourseData.getNewExercises(course.val).map((id) =>
+          ExerciseIdentifier.toString(id),
+        )
       },
     )
     return this._updatePersistentData(courseId)

@@ -201,11 +201,8 @@ suite("AiUseGate", function () {
     )
   })
 
-  test("a User setting that wins names its feature, and Fix Settings removes it", async function () {
-    const update = vi.fn(async () => {})
-    const getConfiguration = vi
-      .spyOn(vscode.workspace, "getConfiguration")
-      .mockReturnValue({ update } as unknown as vscode.WorkspaceConfiguration)
+  test("a User setting that wins names its feature, and Fix Settings opens it without editing it", async function () {
+    const getConfiguration = vi.spyOn(vscode.workspace, "getConfiguration")
     const { gate } = gateWith({
       kind: "settingOverridden",
       section: "editor.inlineSuggest.enabled",
@@ -220,14 +217,33 @@ suite("AiUseGate", function () {
       "Your User settings turn on inline suggestions, which this course does not allow.",
     )
     expect(refusal?.remedyLabel).toBe("Fix Settings")
-    expect(getConfiguration).toHaveBeenCalledExactlyOnceWith(undefined, { languageId: "python" })
+    expect(getConfiguration).not.toHaveBeenCalled()
+    expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
+      "workbench.action.openSettingsJson",
+    )
+  })
+
+  test("an exercise folder setting that wins is removed from that folder", async function () {
+    const update = vi.fn(async () => {})
+    vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
+      update,
+    } as unknown as vscode.WorkspaceConfiguration)
+    const { gate } = gateWith({
+      kind: "settingOverridden",
+      section: "editor.inlineSuggest.enabled",
+      languageId: "python",
+      source: { kind: "folder", folder: EXERCISE_FOLDER },
+    })
+
+    await refusalOf(gate)
+    await gate.showProblem()
+
     expect(update).toHaveBeenCalledExactlyOnceWith(
       "editor.inlineSuggest.enabled",
       undefined,
-      vscode.ConfigurationTarget.Global,
+      vscode.ConfigurationTarget.WorkspaceFolder,
       true,
     )
-    expect(vscode.commands.executeCommand).not.toHaveBeenCalled()
   })
 
   test("an exercise folder setting VS Code will not remove names its file, and opens it", async function () {

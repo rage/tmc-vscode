@@ -71,7 +71,7 @@ async function runSidebarAction(
       }
       await registeredSidebar()?.pickCourse(action.courseId)
       const { activeCourse } = actionContext.startup.workspaceManager
-      // In another course's workspace the picked course opens in its own, which asks first.
+      // In another course's workspace the picked course's own replaces it; the dropdown says so.
       if (activeCourse !== undefined && !isCourseWorkspaceOpen(actionContext, action.courseId)) {
         await vscode.commands.executeCommand("tmc.openCourseWorkspace", action.courseId)
       }

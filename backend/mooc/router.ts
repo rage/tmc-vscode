@@ -468,15 +468,39 @@ const retryAfterSeconds = (times: number[], windows: RateWindow[]): number | und
   const now = Date.now()
   const longest = Math.max(...windows.map((window) => window.lengthMs))
   times.splice(0, times.length, ...times.filter((at) => now - at < longest))
-  let wait: number | undefined
-  for (const { lengthMs, max } of windows) {
-    const inWindow = times.filter((at) => now - at < lengthMs)
-    const blocking = inWindow.at(-max)
-    if (inWindow.length >= max && blocking !== undefined) {
-      wait = Math.max(wait ?? 0, Math.max(1, Math.ceil((blocking + lengthMs - now) / 1000)))
-    }
+  const waits = windows.flatMap(({ lengthMs, max }) => {
+    const blocking = times.filter((at) => now - at < lengthMs).at(-max)
+    return blocking === undefined
+      ? []
+      : [Math.max(1, Math.ceil((blocking + lengthMs - now) / 1000))]
+  })
+  return waits.length > 0 ? Math.max(...waits) : undefined
+}
+
+/** Refuses a paste past the live-paste cap or the paste or share rate; otherwise counts it. */
+const claimPasteQuota = (state: MoocMockState, exerciseId: string): MockResponse | undefined => {
+  const livePastes = callerEntriesFor(state, exerciseId).filter((record) => record.kind === "paste")
+  if (livePastes.length >= MAX_PASTES_PER_EXERCISE) {
+    return apiError(
+      "paste_limit_reached",
+      "You have stored the maximum number of pastes of this exercise.",
+    )
   }
-  return wait
+  const times = state.pasteTimesByExercise.get(exerciseId) ?? []
+  const retryAfter = retryAfterSeconds(times, PASTE_LIMITS)
+  if (retryAfter !== undefined) {
+    return rateLimited(
+      "paste_rate_limited",
+      "Too many pastes of this exercise; try again later.",
+      retryAfter,
+    )
+  }
+  const limited = claimShareLink(state)
+  if (limited) {
+    return limited
+  }
+  state.pasteTimesByExercise.set(exerciseId, [...times, Date.now()])
+  return undefined
 }
 
 const rateLimited = (
@@ -1486,31 +1510,9 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       return uploadError
     }
     // Last, so a request refused for another reason uses no quota.
-    if (kind === "paste") {
-      const livePastes = callerEntriesFor(state, exerciseId).filter(
-        (record) => record.kind === "paste",
-      )
-      if (livePastes.length >= MAX_PASTES_PER_EXERCISE) {
-        return apiError(
-          "paste_limit_reached",
-          "You have stored the maximum number of pastes of this exercise.",
-        )
-      }
-      const times = state.pasteTimesByExercise.get(exerciseId) ?? []
-      state.pasteTimesByExercise.set(exerciseId, times)
-      const retryAfter = retryAfterSeconds(times, PASTE_LIMITS)
-      if (retryAfter !== undefined) {
-        return rateLimited(
-          "paste_rate_limited",
-          "Too many pastes of this exercise; try again later.",
-          retryAfter,
-        )
-      }
-      const limited = claimShareLink(state)
-      if (limited) {
-        return limited
-      }
-      times.push(Date.now())
+    const refused = kind === "paste" ? claimPasteQuota(state, exerciseId) : undefined
+    if (refused) {
+      return refused
     }
     return retainSubmission(state, exerciseId, body.data_files, "caller", kind)
   }

@@ -50,39 +50,28 @@
   const zoomPath = uiState("zoomPath", "")
   const selectedPath = uiState<string | null>("selectedPath", null)
 
-  // The nearest folder of the zoom that is still submitted, as after its contents were deleted.
-  const folder = $derived.by((): SubmissionSizeEntry | undefined => {
-    if (!report) {
-      return undefined
-    }
-    let path = zoomPath.current
-    for (;;) {
-      const entry = findSubmissionSizeEntry(report.root, path)
-      if (entry?.isFolder || path === "") {
-        return entry
-      }
-      path = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ""
-    }
-  })
-  const selectedFile = $derived(
-    report && selectedPath.current !== null
-      ? findSubmissionSizeEntry(report.root, selectedPath.current)
-      : undefined,
-  )
+  // From the root down to the nearest folder of the zoom that is still submitted, as after its
+  // contents were deleted.
   const breadcrumbs = $derived.by((): SubmissionSizeEntry[] => {
-    if (!report || !folder) {
+    if (!report) {
       return []
     }
     const trail = [report.root]
-    for (const name of folder.path === "" ? [] : folder.path.split("/")) {
+    for (const name of zoomPath.current === "" ? [] : zoomPath.current.split("/")) {
       const next = trail.at(-1)?.children.find((child) => child.name === name)
-      if (!next) {
+      if (!next?.isFolder) {
         break
       }
       trail.push(next)
     }
     return trail
   })
+  const folder = $derived(breadcrumbs.at(-1))
+  const selectedFile = $derived(
+    report && selectedPath.current !== null
+      ? findSubmissionSizeEntry(report.root, selectedPath.current)
+      : undefined,
+  )
   const largest = $derived(report ? largestFiles(report.root, LARGEST_FILE_COUNT) : [])
 
   async function measure() {

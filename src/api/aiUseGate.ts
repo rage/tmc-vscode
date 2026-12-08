@@ -227,30 +227,34 @@ export function settingFeatureName(section: string): string {
   return SETTING_FEATURE_NAMES.find(([prefix]) => section.startsWith(prefix))?.[1] ?? section
 }
 
-/** Removes the setting that overrides the course workspace's, opening its file if VS Code refuses. */
+/**
+ * Removes the course folder's setting that overrides the course workspace's, opening its file if
+ * VS Code refuses. A User setting is only opened: removing it would change every workspace.
+ */
 async function removeOverride(
   lapse: Extract<AiRestrictionLapse, { kind: "settingOverridden" }>,
 ): Promise<unknown> {
   const { section, languageId, source } = lapse
-  const uri = source.kind === "user" ? undefined : source.folder
-  const scope: vscode.ConfigurationScope | undefined =
-    languageId === undefined ? uri : { ...(uri ? { uri } : {}), languageId }
-  const target =
-    source.kind === "user"
-      ? vscode.ConfigurationTarget.Global
-      : vscode.ConfigurationTarget.WorkspaceFolder
+  if (source.kind === "user") {
+    return vscode.commands.executeCommand("workbench.action.openSettingsJson")
+  }
+  const scope: vscode.ConfigurationScope =
+    languageId === undefined ? source.folder : { uri: source.folder, languageId }
   try {
     await vscode.workspace
       .getConfiguration(undefined, scope)
-      .update(section, undefined, target, languageId !== undefined)
+      .update(
+        section,
+        undefined,
+        vscode.ConfigurationTarget.WorkspaceFolder,
+        languageId !== undefined,
+      )
     return undefined
   } catch (error) {
     Logger.warn(`Could not remove ${section} from the settings`, error)
-    return source.kind === "user"
-      ? vscode.commands.executeCommand("workbench.action.openSettingsJson")
-      : vscode.window.showTextDocument(
-          vscode.Uri.joinPath(source.folder, ".vscode", "settings.json"),
-        )
+    return vscode.window.showTextDocument(
+      vscode.Uri.joinPath(source.folder, ".vscode", "settings.json"),
+    )
   }
 }
 
