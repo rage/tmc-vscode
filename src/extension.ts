@@ -81,13 +81,13 @@ import { openCourseId } from "./ui/courseHome"
 import { failedUpdates } from "./ui/failedUpdates"
 import { LanguageExtensionOffer } from "./ui/languageExtensionOffer"
 import { shownCourseHome } from "./ui/shownCourseHome"
-import { SidebarView } from "./ui/sidebar/sidebarView"
+import { SIDEBAR_VIEW_ID, SidebarView } from "./ui/sidebar/sidebarView"
 import type { AccountStatusBarState } from "./ui/statusBarAccount"
 import { AccountStatusBarItem, accountLabel } from "./ui/statusBarAccount"
 import { BackgroundStatusBarItem } from "./ui/statusBarBackground"
 import { ExerciseStatusBarItem } from "./ui/statusBarExercise"
 import { submissionViews } from "./ui/submissionViews"
-import CoursesTree, { COURSES_VIEW_ID } from "./ui/treeview/treeview"
+import CoursesTree from "./ui/treeview/treeview"
 import { recordCli } from "./uninstall"
 import type { VersionChange } from "./utilities"
 import {
@@ -234,9 +234,8 @@ async function activateFully(
     manifestCommandsOf(context.extension.packageJSON),
   )
   try {
-    // The Courses view shows "Starting TestMyCode…" until activation settles; this gives it
-    // a progress bar too.
-    await vscode.window.withProgress({ location: { viewId: COURSES_VIEW_ID } }, () =>
+    // The sidebar shows "starting" until activation settles; this gives it a progress bar too.
+    await vscode.window.withProgress({ location: { viewId: SIDEBAR_VIEW_ID } }, () =>
       activateInner(context, mementos, startupContext, {
         dialog,
         commandTable,
@@ -635,7 +634,7 @@ async function activateInner(
   init.registerCommands(commandTable, context, actionContext, testController)
   canOfferLogin = readyContext !== undefined
   onPanelContext(actionContext)
-  sidebar.setActionContext(actionContext)
+  sidebar.setActionContext(actionContext, globalState)
   context.subscriptions.push(
     TmcPanel.showSubmissionViews(context, actionContext),
     TmcPanel.showLoginScreens(context, actionContext),
@@ -686,7 +685,7 @@ async function activateInner(
       actionProgress.watchScreens({
         isCourseHomeVisible: (courseId) => shownCourseHome.isShowing(courseId),
         isResultsVisible: (exerciseId) => submissionViews.shownFor(exerciseId) !== undefined,
-        isCoursesViewVisible: () => coursesTree.isVisible,
+        isCoursesViewVisible: () => sidebar.isVisible,
         onDidChange: (listener) =>
           vscode.Disposable.from(
             shownCourseHome.onDidChange(listener),
@@ -942,12 +941,7 @@ async function activateInner(
     // Outside a window reload, a released VS Code opens the Explorer in place of the extension
     // view a workspace last showed in its sidebar. Activation can end after the student has
     // started typing in the new window, so the view must not take the keyboard.
-    const shownCoursesView = courseId
-      ? coursesTree.revealCourse(courseId, { isFocused: false })
-      : vscode.commands.executeCommand(`${COURSES_VIEW_ID}.focus`)
-    void Promise.resolve(shownCoursesView).catch((e) =>
-      Logger.warn("Could not show the Courses view", e),
-    )
+    void sidebar.reveal().catch((e) => Logger.warn("Could not show the sidebar", e))
     // The course home lists what to do next in the course just opened, so it goes in front of
     // the walkthrough, which still moves on to its next step behind it. Code the student opens
     // meanwhile goes in front instead: the walkthrough, once open, is the active editor, so
@@ -993,7 +987,7 @@ async function activateInner(
         ],
         [
           "Show Courses",
-          (): void => void vscode.commands.executeCommand(`${COURSES_VIEW_ID}.focus`),
+          (): void => void vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`),
         ],
       )
     } else {

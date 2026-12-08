@@ -1,7 +1,16 @@
 import * as vscode from "vscode"
 
-import type { FinishedAction, Panel, SidebarPanel, SidebarState } from "../../../shared/lib"
+import type {
+  CourseIdentifier,
+  FinishedAction,
+  Panel,
+  SidebarPanel,
+  SidebarState,
+} from "../../../shared/lib"
+import { CourseIdentifierSchema, ExerciseIdentifier } from "../../../shared/lib"
 import type { ActionContext } from "../../actions/types"
+import { isReady } from "../../actions/types"
+import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { messageHandlers } from "../../panels/handlers"
 import { postMessageToWebview } from "../../panels/panel"
 import type { PanelHost, PanelMessage } from "../../panels/router"
@@ -10,6 +19,13 @@ import { nextPanelId } from "../../panels/routes"
 import { TmcPanel, webviewContent, webviewOptions } from "../../panels/TmcPanel"
 import { cliFolder, Logger } from "../../utilities"
 import { actionRegistry } from "../actionRegistry"
+import { failedUpdates } from "../failedUpdates"
+import { lastExerciseReached } from "../lastExerciseReached"
+import { recentPolicyChanges } from "../recentPolicyChanges"
+import { recentUpdates } from "../recentUpdates"
+import { shownCourseHome } from "../shownCourseHome"
+import { submissionViews } from "../submissionViews"
+import type { SidebarSelection } from "./sidebarState"
 import { buildSidebarState } from "./sidebarState"
 
 /** The TestMyCode sidebar's view id, as package.json contributes it. */
@@ -19,6 +35,8 @@ export const SIDEBAR_VIEW_ID = "tmc.sidebar"
 const RENDER_DELAY_MS = 50
 
 const WEBVIEW_NAME = "sidebar"
+
+const PICKED_COURSE_KEY = "sidebarPickedCourse"
 
 /**
  * The TestMyCode sidebar: one webview view showing the current exercise, the course and its
@@ -32,6 +50,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   /** The screen the view's document shows; a new id per document, as for a panel. */
   private _panel: SidebarPanel = { id: nextPanelId(), type: "Sidebar" }
   private _actionContext: ActionContext | undefined
+  private _memento: vscode.Memento | undefined
+  private _lastExercise: WorkspaceExercise | undefined
   private _isWebviewReady = false
   private _pendingRender: ReturnType<typeof setTimeout> | undefined
   private _finishedActions: FinishedAction[] = []
@@ -49,6 +69,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   /** Registers the view's provider. */
   public static register(extensionContext: vscode.ExtensionContext): SidebarView {
     const sidebar = new SidebarView(extensionContext)
+    registered = sidebar
     sidebar._disposables.push(
       // Not retained: the host keeps every piece of state and resends it to a new document.
       vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, sidebar, {
@@ -58,9 +79,54 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     return sidebar
   }
 
-  /** Sets what the view is drawn from once activation has built it. Call once. */
-  public setActionContext(actionContext: ActionContext): void {
+  /**
+   * Sets what the view is drawn from once activation has built it, and follows its changes.
+   * Call once.
+   *
+   * @param memento Keeps the course picked in the dropdown across windows.
+   */
+  public setActionContext(actionContext: ActionContext, memento: vscode.Memento): void {
     this._actionContext = actionContext
+    this._memento = memento
+    const refresh = (): void => this.refresh()
+    actionContext.authState.subscribe(refresh)
+    if (isReady(actionContext)) {
+      const { userData, workspaceManager } = actionContext.startup
+      this._lastExercise = workspaceManager.activeExercise
+      this._disposables.push(
+        userData.onDidChangeCourses(refresh),
+        workspaceManager.onDidChangeExercises(refresh),
+        // Downloads, folder operations, updates and deadline ticks, gathered by the Courses view.
+        actionContext.coursesTree.onDidRender(refresh),
+        recentUpdates.onDidChange(refresh),
+        failedUpdates.onDidChange(refresh),
+        recentPolicyChanges.onDidChange(refresh),
+        lastExerciseReached.onDidChange(refresh),
+        submissionViews.onDidUpdate(refresh),
+        submissionViews.onDidClear(refresh),
+        vscode.extensions.onDidChange(refresh),
+        vscode.workspace.onDidGrantWorkspaceTrust(refresh),
+        vscode.workspace.onDidChangeWorkspaceFolders(refresh),
+        vscode.workspace.onDidChangeConfiguration((event) => {
+          if (event.affectsConfiguration("testMyCode")) {
+            refresh()
+          }
+        }),
+        vscode.window.onDidChangeActiveTextEditor(() => {
+          const active = workspaceManager.activeExercise
+          if (active) {
+            this._lastExercise = active
+            refresh()
+          }
+        }),
+        // The course the sidebar shows stands in for the course home its failures were meant for.
+        shownCourseHome.onDidFail(({ headline, error }) => {
+          if (!TmcPanel.mainPanel) {
+            void actionContext.dialog.reportError(headline, error ?? new Error(headline))
+          }
+        }),
+      )
+    }
     this.refresh()
   }
 
@@ -76,6 +142,30 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   /** Whether the student can see the view now. */
   public get isVisible(): boolean {
     return this._view?.visible ?? false
+  }
+
+  /** The course the sidebar shows, as the last render found it. */
+  public get shownCourse(): CourseIdentifier | undefined {
+    return this._shownCourse
+  }
+
+  private _shownCourse: CourseIdentifier | undefined
+
+  /** Shows `courseId` in the sidebar, the dropdown's pick, until the student picks another. */
+  public async pickCourse(courseId: CourseIdentifier): Promise<void> {
+    await this._memento?.update(PICKED_COURSE_KEY, courseId)
+    this.refresh()
+  }
+
+  /** Opens the sidebar, leaving the focus where it is unless `isFocused`. */
+  public async reveal({ isFocused = false }: { isFocused?: boolean } = {}): Promise<void> {
+    if (this._view && !isFocused) {
+      this._view.show(true)
+      return
+    }
+    await vscode.commands.executeCommand(
+      isFocused ? `${SIDEBAR_VIEW_ID}.focus` : "workbench.view.extension.tmc",
+    )
   }
 
   public resolveWebviewView(view: vscode.WebviewView): void {
@@ -106,11 +196,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
         if (!view.visible) {
           this._isWebviewReady = false
         }
+        this._recordShown()
       }),
       view.onDidDispose(() => {
         if (this._view === view) {
           this._view = undefined
           this._isWebviewReady = false
+          this._recordShown()
         }
       }),
     )
@@ -139,11 +231,41 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
   private _state(): SidebarState {
     try {
-      return buildSidebarState(this._actionContext)
+      const state = buildSidebarState(this._actionContext, this._selection())
+      this._shownCourse = state.screen === "course" ? state.course.id : undefined
+      this._recordShown()
+      return state
     } catch (error) {
       Logger.error("Could not build the sidebar's state", error)
       return { screen: "degraded" }
     }
+  }
+
+  private _selection(): SidebarSelection {
+    const picked = CourseIdentifierSchema.safeParse(this._memento?.get(PICKED_COURSE_KEY))
+    const actionContext = this._actionContext
+    const workspaceManager =
+      actionContext && isReady(actionContext) ? actionContext.startup.workspaceManager : undefined
+    const active = workspaceManager?.activeExercise
+    const last = this._lastExercise
+    // The last exercise only while its folder is still in the workspace.
+    const isLastOnDisk =
+      last !== undefined &&
+      workspaceManager
+        ?.getExercises()
+        .some((exercise) => ExerciseIdentifier.key(exercise.id) === ExerciseIdentifier.key(last.id))
+    return {
+      pickedCourse: picked.success ? picked.data : undefined,
+      currentExercise: active ?? (isLastOnDisk ? last : undefined),
+    }
+  }
+
+  /** Tells {@link shownCourseHome} which course is on screen here, unless a course home is. */
+  private _recordShown(): void {
+    if (TmcPanel.mainPanel) {
+      return
+    }
+    shownCourseHome.set(this.isVisible ? this._shownCourse : undefined)
   }
 
   private _onReady(): void {
@@ -205,6 +327,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
       },
     }
   }
+}
+
+let registered: SidebarView | undefined
+
+/** The sidebar {@link SidebarView.register} registered, for its message handlers. */
+export function registeredSidebar(): SidebarView | undefined {
+  return registered
 }
 
 function isReadyMessage(message: unknown): boolean {

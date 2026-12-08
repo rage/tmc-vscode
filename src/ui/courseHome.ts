@@ -137,8 +137,8 @@ export function buildCourseHomeView(
     backend: course.kind,
     title: course.data.title,
     organization: course.data.organization,
-    ...courseRunFields(course),
-    description: examNote(course) ?? (course.data.description || null),
+    ...courseRunFields(course, now),
+    description: examNote(course, now) ?? (course.data.description || null),
     materialUrl: LocalCourseData.getMaterialUrl(course) ?? null,
     awardedPoints: course.data.awardedPoints,
     availablePoints: course.data.availablePoints,
@@ -265,7 +265,10 @@ export function buildCourseHomeView(
 }
 
 /** Why a part takes no submissions: its chapter opens later, or chapter locking holds it. */
-function partLock(part: PartView, locale: string): Pick<CourseHomePart, "locked"> | undefined {
+export function partLock(
+  part: PartView,
+  locale: string,
+): Pick<CourseHomePart, "locked"> | undefined {
   if (part.opensAt) {
     return {
       locked: {
@@ -303,14 +306,14 @@ function partLock(part: PartView, locale: string): Pick<CourseHomePart, "locked"
 /** What a mooc course's language, run and the student's role add to its course home. */
 function courseRunFields(
   course: LocalCourseData,
+  now: Date,
 ): Pick<CourseHomeView, "languageCode" | "endedNote" | "successor" | "isStaff"> {
   if (course.kind !== "mooc") {
     return {}
   }
   const { languageCode, closedAt, successorCourseId, isStaff } = course.data
   const endedAt = closedAt ? parseDate(closedAt) : null
-  const endedOn =
-    closedAt && endedAt && endedAt.getTime() <= Date.now() ? proseDate(closedAt) : undefined
+  const endedOn = closedAt && endedAt && endedAt <= now ? proseDate(closedAt) : undefined
   return {
     ...(languageCode ? { languageCode } : {}),
     ...(endedOn ? { endedNote: `This course ended ${endedOn}.` } : {}),
@@ -370,12 +373,12 @@ function reviewFields(
 }
 
 /** When a stored exam's answers close or closed, as its course home's description. */
-function examNote(course: LocalCourseData): string | undefined {
+function examNote(course: LocalCourseData, now: Date): string | undefined {
   if (course.kind !== "mooc" || !course.data.examAnswerableUntil) {
     return undefined
   }
   const closesAt = course.data.examAnswerableUntil
-  if (LocalCourseData.isClosedExam(course, Date.now())) {
+  if (LocalCourseData.isClosedExam(course, now.getTime())) {
     const closedOn = proseDate(closesAt)
     return closedOn ? `An exam. It ended ${closedOn}.` : undefined
   }

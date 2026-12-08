@@ -78,6 +78,8 @@ export interface PartView {
   opensAt?: Date | undefined
   /** The part's browser exercises left out of `exercises`; see `showBrowserExercises`. */
   hiddenBrowserExercises?: HiddenBrowserExercises | undefined
+  /** Of every exercise in the part, those left out of `exercises` included. */
+  points: { awarded: number; available: number }
 }
 
 /** Browser exercises a part leaves out, which the student does on the course page. */
@@ -148,7 +150,24 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
         })),
   )
 
-  const parts = new Map<string, PartPlace & { exercises: ExerciseView[]; hidden: ExerciseView[] }>()
+  const parts = new Map<
+    string,
+    PartPlace & {
+      exercises: ExerciseView[]
+      hidden: ExerciseView[]
+      points: { awarded: number; available: number }
+    }
+  >()
+  const partEntry = (part: PartPlace) => {
+    const entry = parts.get(part.key) ?? {
+      ...part,
+      exercises: [],
+      hidden: [],
+      points: { awarded: 0, available: 0 },
+    }
+    parts.set(part.key, entry)
+    return entry
+  }
   const removed: ExerciseView[] = []
   const entries: { ex: LocalCourseExercise; closed?: MoocClosedChapter }[] = [
     ...LocalCourseData.getExercises(course).map((ex) => ({ ex })),
@@ -165,7 +184,9 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
     onDiskById.delete(key)
     const isRemoved = state.isRemoved(id)
     if (!isRemoved && isExerciseAwaitingUnlock(ex)) {
-      parts.set(part.key, parts.get(part.key) ?? { ...part, exercises: [], hidden: [] })
+      const { points } = partEntry(part)
+      points.awarded += ex.data.awardedPoints
+      points.available += ex.data.availablePoints
       continue
     }
     const softDeadlineText = LocalCourseExercise.getSoftDeadline(ex)
@@ -205,8 +226,9 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
       removed.push(view)
       continue
     }
-    const entry = parts.get(part.key) ?? { ...part, exercises: [], hidden: [] }
-    parts.set(part.key, entry)
+    const entry = partEntry(part)
+    entry.points.awarded += view.awardedPoints
+    entry.points.available += view.availablePoints
     const isHidden = view.status === "browserOnly" && !state.showBrowserExercises
     ;(isHidden ? entry.hidden : entry.exercises).push(view)
   }
@@ -240,7 +262,15 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
   removed.push(...Array.from(onDiskById.values(), (onDisk) => removedFromCourse(onDisk)))
   const withRemoved =
     removed.length > 0
-      ? [...sorted, { ...REMOVED_PART, exercises: removed, nextDeadline: null }]
+      ? [
+          ...sorted,
+          {
+            ...REMOVED_PART,
+            exercises: removed,
+            nextDeadline: null,
+            points: { awarded: 0, available: 0 },
+          },
+        ]
       : sorted
 
   const openPartKey = pickOpenPart(sorted)

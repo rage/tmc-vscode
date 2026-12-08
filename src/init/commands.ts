@@ -19,11 +19,12 @@ import { TmcPanel } from "../panels/TmcPanel"
 import type { ExerciseTestController } from "../testing/exerciseTestController"
 import { openCourseId } from "../ui/courseHome"
 import type { LoginOptions } from "../ui/loginScreens"
+import { SIDEBAR_VIEW_ID } from "../ui/sidebar/sidebarView"
 import { showAccountMenu } from "../ui/statusBarAccount"
 import { showExerciseActions } from "../ui/statusBarExercise"
 import * as treeCommands from "../ui/treeview/treeCommands"
 import type { BrowserExercisesTreeItem, CoursesTreeItem } from "../ui/treeview/treeview"
-import { COURSES_VIEW_ID, CourseTreeItem, ExerciseTreeItem } from "../ui/treeview/treeview"
+import { CourseTreeItem, ExerciseTreeItem } from "../ui/treeview/treeview"
 import { cliFolder, Logger } from "../utilities"
 import { openWebLink } from "../utilities/webLink"
 import { openWalkthroughWhenRegistered, walkthroughProgressOf } from "../window/walkthrough"
@@ -244,7 +245,7 @@ export function registerCommands(
       (onlyCourse && otherCourses.length === 0
         ? LocalCourseData.getCourseId(onlyCourse)
         : undefined)
-    await vscode.commands.executeCommand(`${COURSES_VIEW_ID}.focus`)
+    await vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`)
     if (courseId) {
       showCourseHome(courseId)
     }

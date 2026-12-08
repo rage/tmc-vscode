@@ -21,7 +21,6 @@ import {
 import { CorruptStoredDataError, StoredDataMigrationError, TimeoutError } from "../../errors"
 import { activate } from "../../extension"
 import { manifestCommandsOf } from "../../init/commandTable"
-import { COURSES_VIEW_ID } from "../../ui/treeview/treeview"
 import { Logger, LogLevel } from "../../utilities"
 import { WALKTHROUGH } from "../../window/walkthrough"
 import { createMockMemento } from "../mocks/vscode"
@@ -37,6 +36,7 @@ const recorded = vi.hoisted(() => ({
   commandHandlers: new Map<string, (...args: unknown[]) => unknown>(),
   /** The data providers of the tree views created with `createTreeView`. */
   treeDataProviders: [] as vscode.TreeDataProvider<unknown>[],
+  webviewViewProviders: [] as vscode.WebviewViewProvider[],
   /** A snapshot of `registeredCommandIds`, taken when the CLI download step starts. */
   commandsRegisteredBeforeCliDownload: undefined as string[] | undefined,
   treeLoggedIn: [] as boolean[],
@@ -113,7 +113,10 @@ vi.mock("vscode", async (importOriginal) => {
   return {
     ...original,
     env: { appName: "Visual Studio Code" },
-    extensions: { getExtension: () => ({ packageJSON: { version: "3.0.0" } }) },
+    extensions: {
+      getExtension: () => ({ packageJSON: { version: "3.0.0" } }),
+      onDidChange: () => registration,
+    },
     commands: {
       ...(original["commands"] as Record<string, unknown>),
       executeCommand: async (command: string, ...args: unknown[]) => {
@@ -136,6 +139,10 @@ vi.mock("vscode", async (importOriginal) => {
         options: { treeDataProvider: vscode.TreeDataProvider<unknown> },
       ) => {
         recorded.treeDataProviders.push(options.treeDataProvider)
+        return registration
+      },
+      registerWebviewViewProvider: (_id: string, provider: vscode.WebviewViewProvider) => {
+        recorded.webviewViewProviders.push(provider)
         return registration
       },
       onDidChangeWindowState: (listener: (state: { focused: boolean }) => void) => {
@@ -168,6 +175,7 @@ vi.mock("../../ui/treeview/treeview", async (importOriginal) => ({
     public refresh = (): void => {}
     public isVisible = false
     public onDidChangeVisibility = (): { dispose: () => void } => ({ dispose: () => {} })
+    public onDidRender = (): { dispose: () => void } => ({ dispose: () => {} })
     public dispose = (): void => {
       recorded.uiDisposals += 1
     }
@@ -190,6 +198,8 @@ vi.mock("../../panels/TmcPanel", () => ({
       return { dispose: () => {} }
     },
   },
+  webviewOptions: () => ({}),
+  webviewContent: () => "",
 }))
 
 // Captures the writer activation constructs the manager with; nothing else reaches that closure.
@@ -373,6 +383,7 @@ function resetActivationRecording(): void {
   recorded.registeredCommandIds.length = 0
   recorded.commandHandlers.clear()
   recorded.treeDataProviders.length = 0
+  recorded.webviewViewProviders.length = 0
   deferral.isAllowed = false
   recorded.commandsRegisteredBeforeCliDownload = undefined
   recorded.treeLoggedIn.length = 0
@@ -1007,7 +1018,7 @@ suite("the Courses view on startup", function () {
       })
     }
 
-    expect(executeCommand).toHaveBeenCalledWith(`${COURSES_VIEW_ID}.focus`)
+    expect(executeCommand).toHaveBeenCalledWith("workbench.view.extension.tmc")
   })
 
   test("reopens the walkthrough the switching window showed", async function () {
@@ -1089,7 +1100,7 @@ suite("the Courses view on startup", function () {
 
     await activate(createContext())
 
-    expect(executeCommand).not.toHaveBeenCalledWith(`${COURSES_VIEW_ID}.focus`)
+    expect(executeCommand).not.toHaveBeenCalledWith("workbench.view.extension.tmc")
   })
 })
 
@@ -1574,14 +1585,33 @@ suite("activation in a window TestMyCode has no part in yet", function () {
     expect(executeCommand).toHaveBeenCalledWith("tmc.showMoocLogin", "argument")
   })
 
-  test("showing the Courses view activates fully, once", async function () {
+  test("showing the sidebar activates fully, once", async function () {
     await activate(createContext())
-    const [view] = recorded.treeDataProviders
+    const [provider] = recorded.webviewViewProviders
 
-    void view?.getChildren?.()
-    void view?.getChildren?.()
+    for (let shown = 0; shown < 2; shown += 1) {
+      void provider?.resolveWebviewView(fakeWebviewView(), {} as never, {} as never)
+    }
 
     await vi.waitFor(() => expect(recorded.contextKeys.get("test-my-code:Initialized")).toBe(true))
     expect(recorded.serializerRegistrations).toBe(1)
   })
 })
+
+/** A visible webview view whose document never answers. */
+function fakeWebviewView(): vscode.WebviewView {
+  return {
+    visible: true,
+    webview: {
+      options: {},
+      html: "",
+      cspSource: "",
+      asWebviewUri: (uri: vscode.Uri) => uri,
+      onDidReceiveMessage: () => registration,
+      postMessage: () => Promise.resolve(true),
+    },
+    onDidChangeVisibility: () => registration,
+    onDidDispose: () => registration,
+    show: () => {},
+  } as unknown as vscode.WebviewView
+}

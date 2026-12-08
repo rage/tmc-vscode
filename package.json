@@ -399,7 +399,7 @@
         },
         "testMyCode.newExercises": {
           "type": "string",
-          "default": "ask",
+          "default": "download",
           "enum": [
             "download",
             "ask",
@@ -408,7 +408,7 @@
           "enumDescriptions": [
             "Download new exercises when they are found, then say how many were downloaded.",
             "Ask with a notification whether to download them now or later.",
-            "Only list them in the course home."
+            "Only list them in the TestMyCode sidebar."
           ],
           "description": "What to do when a course gets new exercises.",
           "order": 1
@@ -662,49 +662,39 @@
       ],
       "view/title": [
         {
-          "command": "tmc.showMoocLogin",
-          "group": "navigation@0",
-          "when": "view == tmcView && test-my-code:Initialized && !test-my-code:LoggedIn"
-        },
-        {
-          "command": "tmc.trustCourseWorkspace",
-          "group": "navigation@0",
-          "when": "view == tmcView && test-my-code:WorkspaceActive && !isWorkspaceTrusted"
-        },
-        {
           "command": "tmc.showAddCourse",
           "group": "navigation@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn"
+          "when": "view == tmc.sidebar && test-my-code:Initialized"
         },
         {
           "command": "tmcTreeView.refreshCourses",
           "group": "navigation@2",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn"
+          "when": "view == tmc.sidebar && test-my-code:Initialized && test-my-code:LoggedIn"
         },
         {
           "command": "tmc.openTMCExercisesFolder",
           "group": "1_courses@1",
-          "when": "view == tmcView && test-my-code:Initialized"
+          "when": "view == tmc.sidebar && test-my-code:Initialized"
         },
         {
           "command": "tmc.changeTmcDataPath",
           "group": "1_courses@2",
-          "when": "view == tmcView && test-my-code:Initialized"
+          "when": "view == tmc.sidebar && test-my-code:Initialized"
         },
         {
           "command": "tmc.logout",
           "group": "2_account@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn"
+          "when": "view == tmc.sidebar && test-my-code:Initialized && test-my-code:LoggedIn"
         },
         {
           "command": "tmc.settings",
           "group": "3_help@1",
-          "when": "view == tmcView"
+          "when": "view == tmc.sidebar"
         },
         {
           "command": "tmc.logs",
           "group": "3_help@2",
-          "when": "view == tmcView"
+          "when": "view == tmc.sidebar"
         }
       ],
       "view/item/context": [
@@ -914,7 +904,8 @@
         },
         {
           "id": "tmcView",
-          "name": "Courses"
+          "name": "Courses",
+          "when": "false"
         }
       ]
     },

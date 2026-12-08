@@ -231,17 +231,17 @@ function watchInstantUi(): void {
   vscode.env.openExternal = vi.fn(shows("browser"))
   vi.spyOn(Logger, "show").mockImplementation(() => void shownUi.add("output"))
   vi.spyOn(vscode.commands, "executeCommand").mockImplementation(async (id: string, ...args) => {
-    if (id.startsWith("tmc.")) {
+    // A view's focus command, `tmc.sidebar.focus` included, is VS Code's, not a TestMyCode one.
+    if (id.endsWith(".focus") || id.startsWith("workbench.view")) {
+      shownUi.add("view")
+    } else if (id.startsWith("tmc.")) {
       return handlers.get(id)?.(...args)
-    }
-    if (id.startsWith("workbench.action.openSettings")) {
+    } else if (id.startsWith("workbench.action.openSettings")) {
       shownUi.add("settings")
     } else if (id === "workbench.action.openWalkthrough") {
       shownUi.add("walkthrough")
     } else if (id === "revealFileInOS") {
       shownUi.add("fileManager")
-    } else if (id.endsWith(".focus") || id.startsWith("workbench.view")) {
-      shownUi.add("view")
     } else if (id === "workbench.trust.manage") {
       shownUi.add("modal")
     }
