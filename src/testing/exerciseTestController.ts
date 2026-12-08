@@ -9,6 +9,7 @@ import {
   submitRefusalSentence,
   withDistinctKeys,
 } from "../../shared/lib"
+import type { SubmissionView } from "../../shared/lib"
 import { checkAiUse } from "../actions/checkAiUse"
 import { exerciseResultsPanel } from "../actions/exerciseResults"
 import type { ExerciseTestOutcome } from "../actions/testExercise"
@@ -25,7 +26,8 @@ import {
   TRUST_COURSE_WORKSPACE_COMMAND,
   WorkspaceUntrustedError,
 } from "../errors"
-import { testedLocallyView } from "../panels/submissionView"
+import type { LocalRunProblems } from "../panels/submissionView"
+import { failedLocallyView, localRunErrorView, testedLocallyView } from "../panels/submissionView"
 import { submissionViews } from "../ui/submissionViews"
 import { countOf, Logger } from "../utilities"
 import { reachWalkthroughMilestone } from "../window/walkthrough"
@@ -53,6 +55,8 @@ export class ExerciseTestController implements vscode.Disposable {
   private readonly _controller: vscode.TestController
   private readonly _profile: vscode.TestRunProfile
   private readonly _exercisesByItemId = new Map<string, WorkspaceExercise>()
+  /** The item ids of the last run's exercises, whose results Test Results still shows. */
+  private _lastRunItemIds: readonly string[] = []
 
   public constructor(
     private readonly _actionContext: ReadyActionContext,
@@ -114,9 +118,8 @@ export class ExerciseTestController implements vscode.Disposable {
     }
     const cancellation = new vscode.CancellationTokenSource()
     try {
-      // An unset `preserveFocus` defaults to true, which keeps Test Results from opening.
       return await this._run(
-        new vscode.TestRunRequest([item], undefined, this._profile, false, false),
+        new vscode.TestRunRequest([item], undefined, this._profile, false, true),
         cancellation.token,
         // A check that failed otherwise is the run's to repeat and report.
         allowed.ok ? exercise : undefined,
@@ -124,6 +127,19 @@ export class ExerciseTestController implements vscode.Disposable {
     } finally {
       cancellation.dispose()
     }
+  }
+
+  /**
+   * Clears Test Results when they are of other exercises than `exercise`, as after submitting an
+   * exercise whose tests were not the last run.
+   */
+  public async clearResultsNotOf(exercise: WorkspaceExercise): Promise<void> {
+    const id = exercise.uri.toString()
+    if (this._lastRunItemIds.every((itemId) => itemId === id)) {
+      return
+    }
+    this._lastRunItemIds = []
+    await vscode.commands.executeCommand("testing.clearTestResults")
   }
 
   /** The exercise folder of a test item, or of the exercise a test belongs to. */
@@ -173,6 +189,7 @@ export class ExerciseTestController implements vscode.Disposable {
   ): Promise<Result<void, Error>> {
     const requested = this._requestedExercises(request)
     const [only] = requested
+    this._lastRunItemIds = requested.map(([item]) => item.id)
     const run = this._controller.createTestRun(
       request,
       requested.length === 1 ? only?.[1].exerciseSlug : undefined,
@@ -211,12 +228,15 @@ export class ExerciseTestController implements vscode.Disposable {
           if (outcome.val instanceof BottleneckError) {
             busy = outcome
           }
-          this._reportError(run, item, outcome.val)
+          const failure = this._reportError(run, item, outcome.val)
+          if (requested.length === 1 && failure) {
+            this._showFailure(exercise, failure)
+          }
         } else {
           reachWalkthroughMilestone("test-my-code:HasRunTests")
-          const isAllPassed = await this._reportOutcome(run, item, exercise, outcome.val)
+          const reported = await this._reportOutcome(run, item, exercise, outcome.val)
           if (requested.length === 1) {
-            this._offerSubmit(exercise, outcome.val, isAllPassed)
+            this._offerSubmit(exercise, outcome.val, reported)
           }
         }
       }
@@ -228,22 +248,27 @@ export class ExerciseTestController implements vscode.Disposable {
     return busy
   }
 
-  private _reportError(run: vscode.TestRun, item: vscode.TestItem, error: Error): void {
+  /** @returns What the run's results screen shows of a run that could not happen, if anything. */
+  private _reportError(
+    run: vscode.TestRun,
+    item: vscode.TestItem,
+    error: Error,
+  ): LocalRunFailure | undefined {
     if (!(error instanceof BottleneckError)) {
       clearTests(item)
     }
     if (error instanceof AiUseRefusedError) {
       run.errored(item, new vscode.TestMessage(refusalMessage(error)))
-      return
+      return undefined
     }
     if (error instanceof WorkspaceUntrustedError) {
       run.errored(item, new vscode.TestMessage(untrustedMessage(error)))
-      return
+      return undefined
     }
     if (error instanceof BottleneckError) {
       run.appendOutput(toTerminalText(`${error.message}\n`), undefined, item)
       run.skipped(item)
-      return
+      return undefined
     }
     const details = error instanceof BaseError ? (error.details ?? "") : ""
     const text = runFailureText(error, details, error instanceof RuntimeError)
@@ -262,15 +287,20 @@ export class ExerciseTestController implements vscode.Disposable {
         ],
       )
     }
+    const [headline = text, ...rest] = text.split("\n\n")
+    return { headline, output: rest.join("\n\n") }
   }
 
-  /** @returns Whether every test passed with nothing for the code quality checks to fault. */
+  /**
+   * @returns Whether every test passed with nothing for the code quality checks to fault, or
+   * what the results screen shows of a run that did not pass.
+   */
   private async _reportOutcome(
     run: vscode.TestRun,
     item: vscode.TestItem,
     exercise: WorkspaceExercise,
     outcome: ExerciseTestOutcome,
-  ): Promise<boolean> {
+  ): Promise<boolean | LocalRunFailure> {
     if (outcome.kind === "examMode") {
       clearTests(item)
       this._diagnostics.clear(exercise.uri)
@@ -305,15 +335,13 @@ export class ExerciseTestController implements vscode.Disposable {
       clearTests(item)
       run.appendOutput(toTerminalText(`${text}\n`), undefined, item)
       run.failed(item, new vscode.TestMessage(text))
-      // After a run this long, Test Results may well be out of view.
-      void this._actionContext.dialog.warningNotification(`${exercise.exerciseSlug}: ${text}`)
-      return false
+      return { headline: "The tests did not finish", explanation: text }
     }
     const failure = runFailure(runResult)
     if (failure !== undefined) {
       clearTests(item)
-      run.errored(item, new vscode.TestMessage(failure))
-      return false
+      run.errored(item, new vscode.TestMessage(failure.text))
+      return { headline: failure.headline, output: failure.output }
     }
 
     const results = runResult.testResults
@@ -326,6 +354,7 @@ export class ExerciseTestController implements vscode.Disposable {
         ? Object.values(styleValidation.val.validation_errors ?? {}).flat().length
         : 0
     const messages: vscode.TestMessage[] = []
+    let note: string | undefined
     if (passedCount < results.length || runResult.status !== "PASSED") {
       messages.push(
         new vscode.TestMessage(
@@ -340,6 +369,7 @@ export class ExerciseTestController implements vscode.Disposable {
       const hint = "If the exercise's tests are missing, Reset Exercise restores its template."
       run.appendOutput(toTerminalText(`${hint}\n`), undefined, item)
       messages.push(new vscode.TestMessage(hint))
+      note = hint
     }
     if (styleProblemCount > 0) {
       messages.push(
@@ -350,7 +380,13 @@ export class ExerciseTestController implements vscode.Disposable {
     }
     if (messages.length > 0) {
       run.failed(item, messages)
-      return false
+      return {
+        problems: {
+          runResult,
+          styleValidation: styleValidation.ok ? styleValidation.val : null,
+          note,
+        },
+      }
     }
     run.passed(item)
     return true
@@ -389,17 +425,37 @@ export class ExerciseTestController implements vscode.Disposable {
     }
   }
 
+  private _showFailure(exercise: WorkspaceExercise, failure: LocalRunFailure): void {
+    const isShown = showLocalRunInResults(this._actionContext, exercise, (shownAt) =>
+      "problems" in failure
+        ? failedLocallyView(failure.problems, shownAt)
+        : localRunErrorView(failure.headline, failure, shownAt),
+    )
+    if (!isShown) {
+      void this._actionContext.dialog.notification(
+        `${exercise.exerciseSlug}: ${"problems" in failure ? "the tests did not pass." : failure.headline}`,
+        [
+          "Show Test Output",
+          (): void => void vscode.commands.executeCommand("testing.showMostRecentOutput"),
+        ],
+      )
+    }
+  }
+
   private _offerSubmit(
     exercise: WorkspaceExercise,
     outcome: ExerciseTestOutcome,
-    isAllPassed: boolean,
+    reported: boolean | LocalRunFailure,
   ): void {
     // Test Results already says that exam mode runs no tests locally.
     if (outcome.kind === "examMode" || outcome.isCourseDisabled) {
       return
     }
-    if (!isAllPassed) {
-      markResultsAsOlder(exercise)
+    if (typeof reported === "object") {
+      this._showFailure(exercise, reported)
+      return
+    }
+    if (!reported) {
       return
     }
     const message = `Tests pass on your computer for ${exercise.exerciseSlug}.`
@@ -436,33 +492,21 @@ export class ExerciseTestController implements vscode.Disposable {
   }
 }
 
-/** Notes on the exercise's shown submission result that a later local test run failed. */
-function markResultsAsOlder(exercise: WorkspaceExercise): void {
-  const latest = submissionViews.latestFor(exercise.id)
-  if (!latest || !["finished", "failed", "manualReview"].includes(latest.view.phase)) {
-    return
-  }
-  submissionViews.update({
-    panel: latest.panel,
-    view: {
-      ...latest.view,
-      newerLocalRun:
-        "This is your last submission's result. A later test run on your computer failed; " +
-        "Test Results shows it.",
-    },
-    shouldReopen: false,
-  })
-}
+/** A local run that did not pass, as the results screen tells it. */
+type LocalRunFailure =
+  | { problems: LocalRunProblems }
+  | { headline: string; explanation?: string; output?: string }
 
 /**
- * Shows a local all-pass in the exercise's results panel, opening it without taking the focus,
- * which asks whether to submit it. A panel still busy with a submission keeps showing that.
+ * Shows a local run in the exercise's results panel, opening it without taking the focus. A
+ * panel still busy with a submission keeps showing that.
  *
- * @returns Whether the pass was handled here; `false` when the exercise has no results panel.
+ * @returns Whether the run was handled here; `false` when the exercise has no results panel.
  */
-function showLocalPassInResults(
+function showLocalRunInResults(
   actionContext: ReadyActionContext,
   exercise: WorkspaceExercise,
+  viewOf: (shownAt: number) => SubmissionView,
 ): boolean {
   const latest = submissionViews.latestFor(exercise.id)
   if (
@@ -477,11 +521,18 @@ function showLocalPassInResults(
   }
   submissionViews.update({
     panel: panel.val,
-    view: testedLocallyView(Date.now()),
+    view: viewOf(Date.now()),
     shouldReopen: false,
   })
   submissionViews.show(panel.val)
   return true
+}
+
+function showLocalPassInResults(
+  actionContext: ReadyActionContext,
+  exercise: WorkspaceExercise,
+): boolean {
+  return showLocalRunInResults(actionContext, exercise, testedLocallyView)
 }
 
 /** The open course workspace's exercises that are open in it; none outside a course workspace. */
@@ -521,21 +572,27 @@ function untrustedMessage(error: WorkspaceUntrustedError): vscode.MarkdownString
 }
 
 /** Why a run produced no per-test results, or `undefined` when it did. */
-function runFailure(runResult: RunResult): string | undefined {
+function runFailure(
+  runResult: RunResult,
+): { headline: string; output: string; text: string } | undefined {
   const output = Object.values(runResult.logs)
     .filter((text) => text.trim() !== "")
     .join("\n")
-  const withOutput = (headline: string): string => (output ? `${headline}\n\n${output}` : headline)
+  const failed = (headline: string): { headline: string; output: string; text: string } => ({
+    headline,
+    output,
+    text: output ? `${headline}\n\n${output}` : headline,
+  })
   switch (runResult.status) {
     case "COMPILE_FAILED":
-      return withOutput("The exercise did not compile.")
+      return failed("The exercise did not compile.")
     case "GENERIC_ERROR":
-      return withOutput("The tests could not be run.")
+      return failed("The tests could not be run.")
     case "TESTRUN_INTERRUPTED":
-      return withOutput("The test run was interrupted before it finished.")
+      return failed("The test run was interrupted before it finished.")
     default:
       return runResult.testResults.length === 0 && runResult.status !== "PASSED"
-        ? withOutput("The tests reported no results.")
+        ? failed("The tests reported no results.")
         : undefined
   }
 }

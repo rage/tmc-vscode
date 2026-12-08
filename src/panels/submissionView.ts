@@ -2,6 +2,8 @@ import type {
   ExerciseStanding,
   ExerciseTaskSubmissionStatus,
   GradingTestRun,
+  RunResult,
+  StyleValidationResult,
   SubmissionFinished,
   TestCase,
 } from "../../shared/langsSchema"
@@ -119,6 +121,94 @@ export function testedLocallyView(localPassAt: number): SubmissionView {
     tone: "passed",
     explanation: "Submit the exercise to have it graded.",
     localPassAt,
+  }
+}
+
+/** What the student's own run found wrong, for {@link failedLocallyView}. */
+export interface LocalRunProblems {
+  runResult: RunResult
+  /** `null` where the exercise's language has no code quality checks, or they could not run. */
+  styleValidation: StyleValidationResult | null
+  /** What `runResult` has no place for, e.g. the hint for a missing test folder. */
+  note?: string | undefined
+}
+
+/**
+ * A run on the student's computer that failed tests or code quality checks.
+ *
+ * @param localPassAt See {@link SubmissionView.localPassAt}.
+ */
+export function failedLocallyView(
+  { runResult, styleValidation, note }: LocalRunProblems,
+  localPassAt: number,
+): SubmissionView {
+  const testCases = runResult.testResults.map(
+    ({ name, successful, message, exception }): TestCase => ({
+      name,
+      successful,
+      message,
+      exception,
+      detailed_message: null,
+    }),
+  )
+  const validationErrors = Object.entries(styleValidation?.validation_errors ?? {})
+  const validations: SubmissionView["validations"] =
+    styleValidation === null || validationErrors.length === 0
+      ? undefined
+      : {
+          strategy: styleValidation.strategy,
+          validationErrors: Object.fromEntries(
+            validationErrors.map(([path, errors]) => [
+              path,
+              errors.map(({ source_name, ...error }) => ({ ...error, sourceName: source_name })),
+            ]),
+          ),
+        }
+  const failedCount = testCases.filter((test) => !test.successful).length
+  const isStyleFailing = styleValidation?.strategy === "FAIL" && validations !== undefined
+  const base = {
+    ...emptyView,
+    phase: "failedLocally",
+    testCases,
+    validations,
+    canPaste: true,
+    localPassAt,
+    ...(note === undefined ? {} : { explanation: note }),
+  } as const
+  if (failedCount === 0 && isStyleFailing) {
+    return {
+      ...base,
+      headline: "Code quality problems found",
+      tone: "warning",
+      explanation: "All tests passed, but the code quality checks found problems.",
+    }
+  }
+  if (failedCount === 0) {
+    return { ...base, headline: "Some tests failed", tone: "failed" }
+  }
+  const noun = testCases.length === 1 ? "test" : "tests"
+  return {
+    ...base,
+    headline: `${failedCount} of ${testCases.length} ${noun} failed`,
+    tone: failedCount === testCases.length ? "failed" : "warning",
+  }
+}
+
+/** A run on the student's computer that produced no test results. */
+export function localRunErrorView(
+  headline: string,
+  { explanation, output }: { explanation?: string | undefined; output?: string | undefined },
+  localPassAt: number,
+): SubmissionView {
+  return {
+    ...emptyView,
+    phase: "failedLocally",
+    headline,
+    tone: "failed",
+    canPaste: true,
+    localPassAt,
+    ...(explanation ? { explanation } : {}),
+    ...(output ? { serverOutput: output } : {}),
   }
 }
 

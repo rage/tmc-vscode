@@ -25,6 +25,7 @@ import { MOOC_BACKEND_URL, TMC_BACKEND_URL } from "../../config/constants"
 import { isSessionLost } from "../../errors"
 import { runAction } from "../../ui/actionRegistry"
 import { buildCourseHomeView } from "../../ui/courseHome"
+import { isCourseWorkspaceOpen, openExerciseInCourseWorkspace } from "../../ui/courseWorkspace"
 import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
 import { installWithFeedback } from "../../ui/languageExtensionOffer"
 import { lastExerciseReached } from "../../ui/lastExerciseReached"
@@ -307,13 +308,20 @@ async function runExerciseAction(
   const { workspaceManager } = actionContext.startup
   switch (action) {
     case "open": {
+      const isOutsideWorkspace = !isCourseWorkspaceOpen(actionContext, courseId)
       // Before the folder joins the workspace, which can keep VS Code busy for seconds.
       const onDisk = workspaceManager.getExercise(exerciseId)
-      if (onDisk) {
+      if (onDisk && !isOutsideWorkspace) {
         await showExerciseSourceFile(actionContext, onDisk)
       }
       await openCourseExercises(actionContext, courseId, [exerciseId], PROGRESS_PLACE, shownIn)
-      const downloaded = !onDisk && workspaceManager.getExercise(exerciseId)
+      if (
+        isOutsideWorkspace &&
+        (await openExerciseInCourseWorkspace(actionContext, courseId, exerciseId))
+      ) {
+        return
+      }
+      const downloaded = (!onDisk || isOutsideWorkspace) && workspaceManager.getExercise(exerciseId)
       if (downloaded) {
         await showExerciseSourceFile(actionContext, downloaded)
       }

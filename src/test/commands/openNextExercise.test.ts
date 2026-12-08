@@ -212,3 +212,11 @@ suite("Open Next Exercise command", function () {
     expect(vi.mocked(downloadAndOpenExercises).mock.calls[0]?.[1]).toEqual([idOfTmcExercise(3)])
   })
 })
+
+// These run in the course workspace; opening it is `openWorkspace.test.ts`'s.
+vi.mock("../../ui/courseWorkspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/courseWorkspace")>()),
+  isCourseWorkspaceOpen: () => true,
+  openCourseWorkspaceForCommand: () => Promise.resolve(false),
+  openExerciseInCourseWorkspace: () => Promise.resolve(false),
+}))

@@ -11,6 +11,7 @@ import {
   PENDING_REVIEW_ICONS,
   PENDING_REVIEW_LABELS,
   triesLeftText,
+  exerciseMaterialUrl,
 } from "../../shared/lib"
 import type Dialog from "../api/dialog"
 import type { Item } from "../api/dialog"
@@ -239,7 +240,9 @@ export async function showExerciseActions(
         : "What do you want to do with this exercise?"
   const hasBackendActions = isLoggedIn && !isUnlisted
   const materialUrl =
-    stored.ok && stored.val.exercise.kind === "mooc" ? stored.val.exercise.data.pageUrl : undefined
+    stored.ok && stored.val.exercise.kind === "mooc"
+      ? exerciseMaterialUrl(stored.val.exercise.data)
+      : undefined
   // The same actions, order and labels as the Courses view's exercise menu in package.json.
   const picked = await dialog.selectItem(
     { title: exercise.exerciseSlug, placeHolder },

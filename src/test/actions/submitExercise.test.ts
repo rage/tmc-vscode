@@ -525,7 +525,7 @@ suite("submitExercise action, mooc", () => {
 
     await submitExercise(actionContext, moocExercise)
 
-    expect(lastView()).toMatchObject({ submissionUrl: storedPage })
+    expect(lastView()).toMatchObject({ submissionUrl: `${storedPage}#mooc-ex-1` })
   })
 
   test("a completed grading below full points is recorded as not passed", async () => {

@@ -285,3 +285,11 @@ suite("Submit exercise command", function () {
     expect(context.dialog.errorNotification).toHaveBeenCalledOnce()
   })
 })
+
+// These run in the course workspace; opening it is `openWorkspace.test.ts`'s.
+vi.mock("../../ui/courseWorkspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/courseWorkspace")>()),
+  isCourseWorkspaceOpen: () => true,
+  openCourseWorkspaceForCommand: () => Promise.resolve(false),
+  openExerciseInCourseWorkspace: () => Promise.resolve(false),
+}))

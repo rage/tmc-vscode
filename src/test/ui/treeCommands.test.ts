@@ -348,7 +348,7 @@ suite("Courses view commands", function () {
     await openExerciseMaterial(actionContext, file)
     await openExerciseMaterial(actionContext, vscode.Uri.file("/elsewhere.py"))
 
-    expect(vi.mocked(openWebLink).mock.calls).toEqual([[url]])
+    expect(vi.mocked(openWebLink).mock.calls).toEqual([[`${url}#ex`]])
   })
 
   test("close closes only the open exercises", async function () {
@@ -444,3 +444,11 @@ suite("Courses view commands", function () {
     expect(clearFromNewExercises).toHaveBeenCalledExactlyOnceWith(tmcCourse)
   })
 })
+
+// These run in the course workspace; opening it is `openWorkspace.test.ts`'s.
+vi.mock("../../ui/courseWorkspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/courseWorkspace")>()),
+  isCourseWorkspaceOpen: () => true,
+  openCourseWorkspaceForCommand: () => Promise.resolve(false),
+  openExerciseInCourseWorkspace: () => Promise.resolve(false),
+}))

@@ -3,6 +3,7 @@ import * as path from "path"
 
 import * as tmp from "tmp"
 
+import { makeMoocKind } from "../../../shared/lib"
 import { CourseWorkspaceSwitches } from "../../api/courseWorkspaceSwitches"
 
 suite("CourseWorkspaceSwitches", function () {
@@ -28,6 +29,36 @@ suite("CourseWorkspaceSwitches", function () {
       aiOffSettingsWritten: [],
     })
     expect(await openedWindow.take("/w/a.code-workspace")).toBeUndefined()
+  })
+
+  test("carries the exercise to open to the window the switch opens", async function () {
+    const exerciseToOpen = makeMoocKind({ moocExerciseId: "ex-1" })
+    await switches.record("/w/a.code-workspace", {
+      isWalkthroughOpen: false,
+      aiOffSettingsWritten: [],
+      exerciseToOpen,
+    })
+
+    expect(await switches.take("/w/a.code-workspace")).toMatchObject({ exerciseToOpen })
+  })
+
+  test("drops an exercise to open that is not an exercise identifier", async function () {
+    fs.mkdirSync(globalStorage, { recursive: true })
+    fs.writeFileSync(
+      path.join(globalStorage, "course-workspace-switch.json"),
+      JSON.stringify({
+        workspaceFile: "/w/a.code-workspace",
+        switchedAt: 0,
+        isWalkthroughOpen: false,
+        aiOffSettingsWritten: [],
+        exerciseToOpen: { kind: "other" },
+      }),
+    )
+
+    expect(await switches.take("/w/a.code-workspace")).toEqual({
+      isWalkthroughOpen: false,
+      aiOffSettingsWritten: [],
+    })
   })
 
   test("a switch record that cannot be read counts as none", async function () {

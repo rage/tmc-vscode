@@ -33,6 +33,8 @@ import {
 import {
   inProgressView,
   moocGradingView,
+  failedLocallyView,
+  localRunErrorView,
   standingView,
   submitFailedView,
   testedLocallyView,
@@ -1040,6 +1042,97 @@ export const SCENARIOS: Scenario[] = [
     panel: tmcResultsPanel,
     reply: answerResultsRequests(tmcResultsPanel, []),
     pushes: [submissionViewMessage(tmcResultsPanel.id, testedLocallyView(0))],
+  },
+  {
+    id: "exercise-submission/tmc-failed-locally",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(
+        tmcResultsPanel.id,
+        failedLocallyView(
+          {
+            runResult: {
+              status: "TESTS_FAILED",
+              logs: {},
+              testResults: [
+                {
+                  name: "test_greeting",
+                  successful: true,
+                  points: ["1.1"],
+                  message: "",
+                  exception: [],
+                },
+                {
+                  name: "test_sum_of_three",
+                  successful: false,
+                  points: ["1.2"],
+                  message: "AssertionError: 7 != 6\nThe sum of 1, 2 and 3 should be 6.",
+                  exception: [],
+                },
+                {
+                  name: "test_negative_numbers",
+                  successful: false,
+                  points: ["1.3"],
+                  message: "AssertionError: -1 != -6",
+                  exception: [],
+                },
+              ],
+            },
+            styleValidation: null,
+          },
+          0,
+        ),
+      ),
+    ],
+  },
+  {
+    id: "exercise-submission/tmc-failed-locally-need-help",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(
+        tmcResultsPanel.id,
+        failedLocallyView(
+          {
+            runResult: {
+              status: "TESTS_FAILED",
+              logs: {},
+              testResults: [
+                {
+                  name: "test_sum_of_three",
+                  successful: false,
+                  points: ["1.2"],
+                  message: "AssertionError: 7 != 6",
+                  exception: [],
+                },
+              ],
+            },
+            styleValidation: null,
+          },
+          0,
+        ),
+      ),
+      openSection(tmcResultsPanel, "getHelp"),
+    ],
+  },
+  {
+    id: "exercise-submission/tmc-compile-failed-locally",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(
+        tmcResultsPanel.id,
+        localRunErrorView(
+          "The exercise did not compile.",
+          {
+            output:
+              "src/Main.java:4: error: ';' expected\n    int sum = 1 + 2\n                     ^",
+          },
+          0,
+        ),
+      ),
+    ],
   },
   {
     id: "exercise-submission/tested-locally-logged-out",

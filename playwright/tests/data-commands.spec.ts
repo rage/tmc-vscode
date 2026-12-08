@@ -41,8 +41,7 @@ async function downloadExercise(coursesView: CoursesViewPage): Promise<void> {
   await coursesView.addNewMoocCourse(COURSE)
   await coursesView.expand(coursesView.row(COURSE))
   const row = coursesView.row(EXERCISE)
-  await row.click()
-  await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
+  await coursesView.downloadExercise(row)
 }
 
 vsCodeTest(

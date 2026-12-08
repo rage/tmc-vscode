@@ -1,3 +1,4 @@
+import { exerciseMaterialUrl } from "../../shared/lib"
 import { TMC_BACKEND_URL } from "../config/constants"
 import type { StoredExercise } from "../config/userdata"
 
@@ -11,7 +12,7 @@ import type { StoredExercise } from "../config/userdata"
 export function modelSolutionUrl({ exercise, course }: StoredExercise): string | undefined {
   // courses.mooc.fi shows the model solution on the exercise's own material page.
   if (exercise.kind === "mooc") {
-    return exercise.data.hasModelSolution ? exercise.data.pageUrl : undefined
+    return exercise.data.hasModelSolution ? exerciseMaterialUrl(exercise.data) : undefined
   }
   if (!exercise.data.passed || (course.kind === "tmc" && course.data.perhapsExamMode)) {
     return undefined

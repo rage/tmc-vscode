@@ -24,6 +24,7 @@ import {
   submitRefusalSentence,
   pendingReviewSentence,
   unwrap,
+  exerciseMaterialUrl,
   WebviewStateSchema,
 } from "../../shared/lib"
 import type { ActionContext } from "../actions/types"
@@ -955,7 +956,7 @@ function withCurrentStanding(
 /** The exercise's course material page, else its course's. */
 function materialUrlOf({ exercise, course }: StoredExercise): string | undefined {
   if (exercise.kind === "mooc") {
-    return exercise.data.pageUrl
+    return exerciseMaterialUrl(exercise.data)
   }
   return course.kind === "tmc" ? (course.data.materialUrl ?? undefined) : undefined
 }

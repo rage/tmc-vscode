@@ -174,8 +174,7 @@ function refusalForLapse(lapse: AiRestrictionLapse, course: LocalCourseData): Re
       return {
         error: new AiUseRefusedError(
           `The exercises of ${LocalCourseData.getCourseTitle(course)} are tested and submitted` +
-            " in its course workspace, which keeps AI assistance off. Open the course" +
-            " workspace and try again.",
+            " in its course workspace. Open the course workspace and try again.",
           "Open Course Workspace",
         ),
         showProblem: () =>

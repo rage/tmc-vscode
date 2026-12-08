@@ -52,6 +52,7 @@ interface FakeTestRun {
   results: Reported[]
   output: { output: string; test?: vscode.TestItem }[]
   ended: boolean
+  request: vscode.TestRunRequest
   cancel: () => void
 }
 
@@ -277,6 +278,40 @@ suite("ExerciseTestController", function () {
     expect(item.children.size).toBe(2)
   })
 
+  suite("clearing results of other exercises", function () {
+    const clearCommand = "testing.clearTestResults"
+
+    test("clears Test Results when the last run was of another exercise", async function () {
+      const s = setup({ slugs: ["part01-01_hello", "part01-02_world"] })
+      await s.controller.runExercise(exerciseAt(s, 0))
+
+      await s.controller.clearResultsNotOf(exerciseAt(s, 1))
+
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(clearCommand)
+    })
+
+    test("keeps them when the last run was of the same exercise, or there was none", async function () {
+      const s = setup({ slugs: ["part01-01_hello", "part01-02_world"] })
+      await s.controller.clearResultsNotOf(exerciseAt(s, 0))
+      await s.controller.runExercise(exerciseAt(s, 0))
+      await s.controller.clearResultsNotOf(exerciseAt(s, 0))
+
+      expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(clearCommand)
+    })
+
+    test("clears them once, not again for the next submit", async function () {
+      const s = setup({ slugs: ["part01-01_hello", "part01-02_world"] })
+      await s.controller.runExercise(exerciseAt(s, 0))
+
+      await s.controller.clearResultsNotOf(exerciseAt(s, 1))
+      await s.controller.clearResultsNotOf(exerciseAt(s, 1))
+
+      expect(
+        vi.mocked(vscode.commands.executeCommand).mock.calls.filter(([id]) => id === clearCommand),
+      ).toHaveLength(1)
+    })
+  })
+
   test("a passing run reports each test, the exercise, its output and offers Submit", async function () {
     const s = setup()
     const exercise = exerciseAt(s)
@@ -330,12 +365,15 @@ suite("ExerciseTestController", function () {
     expect(submissionViews.latestFor(exerciseAt(s).id)?.view.phase).toBe("testedLocally")
   })
 
-  test("a failing run notes on the shown submission result that it is older", async function () {
+  test("a failing run replaces the shown submission result with its own failures", async function () {
     const s = setup({
       run: Ok({
         status: "TESTS_FAILED",
         logs: {},
-        testResults: [{ name: "t", successful: false, points: [], message: "no", exception: [] }],
+        testResults: [
+          { name: "a", successful: true, points: [], message: "", exception: [] },
+          { name: "b", successful: false, points: [], message: "no", exception: [] },
+        ],
       }),
     })
     const exercise = exerciseAt(s)
@@ -348,7 +386,66 @@ suite("ExerciseTestController", function () {
 
     await s.controller.runExercise(exercise)
 
-    expect(submissionViews.latestFor(exercise.id)?.view.newerLocalRun).toContain("failed")
+    const view = submissionViews.latestFor(exercise.id)?.view
+    expect(view).toMatchObject({
+      phase: "failedLocally",
+      headline: "1 of 2 tests failed",
+      tone: "warning",
+      canPaste: true,
+    })
+    expect(view?.testCases.map((test) => test.name)).toEqual(["a", "b"])
+    expect(s.actionContext.dialog.notification).not.toHaveBeenCalled()
+  })
+
+  test("a run's request keeps the bottom Test Results view closed", async function () {
+    const s = setup()
+
+    await s.controller.runExercise(exerciseAt(s))
+
+    expect(lastRun(s).request.preserveFocus).toBe(true)
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith("testing.showMostRecentOutput")
+  })
+
+  test("a compile failure shows its output in the results panel", async function () {
+    const s = setup({
+      run: Ok({
+        status: "COMPILE_FAILED",
+        logs: { stderr: "Main.java:3: error" },
+        testResults: [],
+      }),
+    })
+
+    await s.controller.runExercise(exerciseAt(s))
+
+    expect(submissionViews.latestFor(exerciseAt(s).id)?.view).toMatchObject({
+      phase: "failedLocally",
+      headline: "The exercise did not compile.",
+      serverOutput: "Main.java:3: error",
+    })
+  })
+
+  test("code quality problems with every test passing show as a warning", async function () {
+    const s = setup({
+      checkstyle: {
+        strategy: "FAIL",
+        validation_errors: {
+          "src/Main.java": [{ column: 1, line: 2, message: "bad", source_name: "x" }],
+        },
+      },
+    })
+
+    await s.controller.runExercise(exerciseAt(s))
+
+    expect(submissionViews.latestFor(exerciseAt(s).id)?.view).toMatchObject({
+      phase: "failedLocally",
+      headline: "Code quality problems found",
+      validations: {
+        strategy: "FAIL",
+        validationErrors: {
+          "src/Main.java": [{ column: 1, line: 2, message: "bad", sourceName: "x" }],
+        },
+      },
+    })
   })
 
   test("a run langs stopped for taking too long says so, not as failed tests", async function () {
@@ -379,9 +476,12 @@ suite("ExerciseTestController", function () {
       "The tests did not finish within 60 s, so they were stopped. An infinite loop is the usual cause.",
     ])
     expect(item.children.size).toBe(0)
-    expect(s.actionContext.dialog.warningNotification).toHaveBeenCalledExactlyOnceWith(
-      "part01-01_hello: The tests did not finish within 60 s, so they were stopped. An infinite loop is the usual cause.",
-    )
+    expect(submissionViews.latestFor(exercise.id)?.view).toMatchObject({
+      phase: "failedLocally",
+      headline: "The tests did not finish",
+      explanation:
+        "The tests did not finish within 60 s, so they were stopped. An infinite loop is the usual cause.",
+    })
   })
 
   test("a JDK that does not start says how to point at a working one, not to reset", async function () {

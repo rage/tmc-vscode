@@ -4,6 +4,7 @@ import type { CourseIdentifier, ExerciseIdentifier } from "../../../shared/lib"
 import {
   ActionKeys,
   CourseIdentifier as CourseIdentifierNs,
+  exerciseMaterialUrl,
   ExerciseIdentifier as ExerciseIdentifierNs,
   LocalCourseData,
   LocalCourseExercise,
@@ -22,6 +23,7 @@ import { downloadUpdates } from "../../commands/updateExercises"
 import { countOf, openWebLink } from "../../utilities"
 import type { ActionFeedback } from "../actionRegistry"
 import { folderOperation, runAction } from "../actionRegistry"
+import { isCourseWorkspaceOpen, openExerciseInCourseWorkspace } from "../courseWorkspace"
 import { showExerciseSourceFile } from "../exerciseSourceFile"
 import { updateablesRegistry } from "../updateablesRegistry"
 import type { CoursesTreeItem, CoursesViewRow } from "./treeview"
@@ -89,8 +91,12 @@ export async function openExercises(
       ? item.onDiskStatus === ExerciseStatus.Closed
       : item.status !== "opened" && item.status !== "downloading",
   )
-  // Before the folder joins the workspace, which can keep VS Code busy for seconds.
-  let isShown = false
+  const target = rows.find((row): row is ExerciseTreeItem => row instanceof ExerciseTreeItem)
+  const isOutsideWorkspace =
+    target !== undefined && !isCourseWorkspaceOpen(actionContext, target.courseId)
+  // Before the folder joins the workspace, which can keep VS Code busy for seconds. Outside the
+  // course workspace the exercise opens there instead.
+  let isShown = isOutsideWorkspace
   const showOnceDownloaded = async (): Promise<void> => {
     isShown ||= await showSourceFileOfOnlyExercise(actionContext, rows)
   }
@@ -104,7 +110,14 @@ export async function openExercises(
       showOnceDownloaded,
     )
   }
-  if (!isShown) {
+  if (
+    target &&
+    isOutsideWorkspace &&
+    (await openExerciseInCourseWorkspace(actionContext, target.courseId, target.exerciseId))
+  ) {
+    return
+  }
+  if (!isShown || isOutsideWorkspace) {
     await showSourceFileOfOnlyExercise(actionContext, rows)
   }
 }
@@ -348,6 +361,6 @@ function materialUrlOf(actionContext: ReadyActionContext, uri: vscode.Uri): stri
   const exercise = workspaceManager.getExerciseContaining(uri)
   const stored = exercise && userData.getExercise(exercise.id)
   return stored?.ok && stored.val.exercise.kind === "mooc"
-    ? stored.val.exercise.data.pageUrl
+    ? exerciseMaterialUrl(stored.val.exercise.data)
     : undefined
 }

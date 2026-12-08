@@ -15,6 +15,7 @@ import type {
 import {
   backendName,
   chapterLockText,
+  exerciseMaterialUrl,
   LocalCourseData,
   match,
   submitRefusalOf,
@@ -592,7 +593,8 @@ async function submitChecked(
     exerciseId,
     courseId,
     availablePoints: unwrap(courseExercise).availablePoints,
-    materialPageUrl: courseExercise.kind === "mooc" ? courseExercise.data.pageUrl : undefined,
+    materialPageUrl:
+      courseExercise.kind === "mooc" ? exerciseMaterialUrl(courseExercise.data) : undefined,
     accountId: moocAccountIdOf(actionContext.authState),
   }
   forgetEarlierSubmissions(submission.panel)
@@ -670,7 +672,7 @@ function refusalError(refusal: SubmitRefusal, exercise: LocalCourseExercise): Er
     case "browserOnly":
       return new BrowserOnlyExerciseError(
         sentence,
-        exercise.kind === "mooc" ? exercise.data.pageUrl : undefined,
+        exercise.kind === "mooc" ? exerciseMaterialUrl(exercise.data) : undefined,
       )
     case "chapterNotUnlockedYet":
     case "chapterCompletedAndLocked":

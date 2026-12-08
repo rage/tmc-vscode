@@ -67,7 +67,7 @@ suite("PasteHelpBox component", () => {
 
   test("says who can open the link, not the backend's host", async () => {
     render(PasteHelpBox, { props })
-    expect(await screen.findByText(/Get a link to your code/)).not.toHaveTextContent(/mooc\.fi/)
+    expect(await screen.findByText(/TMC Paste sends a copy/)).not.toHaveTextContent(/mooc\.fi/)
   })
 
   test("a paste in flight cannot be started again", async () => {
@@ -100,7 +100,7 @@ suite("PasteHelpBox component", () => {
 
   test("does not call a paste a submission", async () => {
     render(PasteHelpBox, { props })
-    expect(await screen.findByText(/Get a link to your code/)).not.toHaveTextContent(/submit|grad/i)
+    expect(await screen.findByText(/TMC Paste sends a copy/)).not.toHaveTextContent(/submit|grad/i)
   })
 
   test("says when the link is the last one, as the code is unchanged since", async () => {

@@ -8,6 +8,7 @@ import { reportFailureIn } from "../api/withOperation"
 import { exerciseFor } from "../api/workspaceManager"
 import { folderOperation, runAction } from "../ui/actionRegistry"
 import { exerciseToContinue, openCourseId } from "../ui/courseHome"
+import { isCourseWorkspaceOpen, openExerciseInCourseWorkspace } from "../ui/courseWorkspace"
 import { showExerciseSourceFile } from "../ui/exerciseSourceFile"
 import { lastExerciseReached } from "../ui/lastExerciseReached"
 import { shownCourseHome } from "../ui/shownCourseHome"
@@ -48,7 +49,8 @@ export async function openNextExercise(
     return
   }
   lastExerciseReached.clear(courseId)
-  let isShown = false
+  const isOutsideWorkspace = !isCourseWorkspaceOpen(actionContext, courseId)
+  let isShown = isOutsideWorkspace
   // Before the folder joins the workspace, which can keep VS Code busy for seconds.
   const showIfOnDisk = async (): Promise<void> => {
     const next = workspaceManager.getExercise(nextId)
@@ -74,6 +76,13 @@ export async function openNextExercise(
     reportFailureIn(dialog, shownCourseHome.failureSink(courseId), OPEN_NEXT_FAILED, opened.val)
     return
   }
+  if (
+    isOutsideWorkspace &&
+    (await openExerciseInCourseWorkspace(actionContext, courseId, nextId))
+  ) {
+    return
+  }
+  isShown &&= !isOutsideWorkspace
   await showIfOnDisk()
 }
 

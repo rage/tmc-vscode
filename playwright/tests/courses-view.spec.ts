@@ -25,6 +25,16 @@ vsCodeTest(
       await expect(failing).toHaveAccessibleName(/, (downloaded|in workspace),/)
     })
 
+    await vsCodeTest.step(
+      "open the course workspace, where selecting opens exercises",
+      async () => {
+        await coursesView.openCourseWorkspace("Python Course")
+        await coursesView.goto()
+        await coursesView.expand(coursesView.row("Python Course"))
+        await coursesView.expand(coursesView.row("Part 1"))
+      },
+    )
+
     await vsCodeTest.step("close both from one selection", async () => {
       await passing.click()
       await failing.click({ modifiers: ["ControlOrMeta"] })

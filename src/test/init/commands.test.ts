@@ -905,7 +905,11 @@ suite("registered command handlers", function () {
 
     await handlers.get("tmc.submitExercise")?.(resource)
 
-    expect(submitExercise).toHaveBeenCalledWith(actionContext, resource)
+    expect(submitExercise).toHaveBeenCalledWith(
+      actionContext,
+      resource,
+      expect.any(ExerciseTestController),
+    )
   })
 
   test("tmc.testExercise runs through the activation's test controller", async function () {

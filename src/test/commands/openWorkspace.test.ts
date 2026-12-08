@@ -1,3 +1,4 @@
+import { Ok } from "ts-results"
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
@@ -6,10 +7,18 @@ import type { ReadyActionContext } from "../../actions/types"
 import type { CourseWorkspaceSwitches } from "../../api/courseWorkspaceSwitches"
 import type Dialog from "../../api/dialog"
 import type WorkspaceManager from "../../api/workspaceManager"
-import { openWorkspace } from "../../commands/openWorkspace"
+import { ExerciseStatus } from "../../api/workspaceManager"
+import { openExerciseOpenedBySwitch, openWorkspace } from "../../commands/openWorkspace"
 import type Resources from "../../config/resources"
+import type { UserData } from "../../config/userdata"
 import { actionRegistry } from "../../ui/actionRegistry"
+import {
+  isCourseWorkspaceOpen,
+  openCourseWorkspaceForCommand,
+  openExerciseInCourseWorkspace,
+} from "../../ui/courseWorkspace"
 import { tmcLocalCourse } from "../fixtures/courses"
+import { idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
 import type { HeldAction } from "../support/actions"
@@ -258,5 +267,105 @@ suite("openWorkspace command", function () {
       error,
     )
     expect(openedFolder()).toBeUndefined()
+  })
+})
+
+suite("opening an exercise in its course workspace", function () {
+  const exercise = {
+    id: idOfTmcExercise(1),
+    courseId: idOfTmcCourse(42),
+    backend: "tmc" as const,
+    courseSlug: "python-course",
+    exerciseSlug: "ex-1",
+    status: ExerciseStatus.Open,
+    uri: vscode.Uri.file("/exercises/ex-1"),
+  }
+  const storedCourse = tmcLocalCourse({ id: 42, name: "python-course", title: "Python Course" })
+  let recordSwitch: ReturnType<typeof vi.fn>
+  let executeCommand: ReturnType<typeof vi.spyOn>
+
+  function contextIn(activeCourse: string | undefined, isOnDisk = true): ReadyActionContext {
+    return createMockActionContext({
+      startup: {
+        courseWorkspaceSwitches: { record: recordSwitch } as unknown as CourseWorkspaceSwitches,
+        resources: {
+          getWorkspaceFilePath: () => "/tmc/workspaces/python-course.code-workspace",
+        } as unknown as Resources,
+        userData: {
+          getCourse: () => Ok(storedCourse),
+        } as unknown as UserData,
+        workspaceManager: {
+          activeCourse,
+          activeCourseBackend: activeCourse === undefined ? undefined : "tmc",
+          getExercise: () => (isOnDisk ? exercise : undefined),
+          prepareWorkspaceFileToOpen: vi.fn().mockResolvedValue([]),
+        } as unknown as WorkspaceManager,
+      },
+    })
+  }
+
+  beforeEach(function () {
+    recordSwitch = vi.fn()
+    executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    stubWorkspace("workspaceFile", undefined)
+    stubWorkspace("workspaceFolders", undefined)
+  })
+
+  afterEach(function () {
+    vi.restoreAllMocks()
+  })
+
+  test("opens the course workspace, leaving the exercise to open there", async function () {
+    const handedOff = await openExerciseInCourseWorkspace(
+      contextIn(undefined),
+      exercise.courseId,
+      exercise.id,
+    )
+
+    expect(handedOff).toBe(true)
+    expect(recordSwitch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ exerciseToOpen: exercise.id }),
+    )
+    expect(executeCommand).toHaveBeenCalledWith("vscode.openFolder", expect.anything(), {
+      forceNewWindow: false,
+    })
+  })
+
+  test("does nothing in the course's own workspace, or for an exercise not on disk", async function () {
+    expect(await isCourseWorkspaceOpen(contextIn("python-course"), exercise.courseId)).toBe(true)
+    expect(
+      await openExerciseInCourseWorkspace(
+        contextIn(undefined, false),
+        exercise.courseId,
+        exercise.id,
+      ),
+    ).toBe(false)
+    expect(executeCommand).not.toHaveBeenCalled()
+  })
+
+  test("a command that needs the course workspace opens it outside, and runs in it", async function () {
+    expect(await openCourseWorkspaceForCommand(contextIn(undefined), exercise)).toBe(true)
+    expect(await openCourseWorkspaceForCommand(contextIn("python-course"), exercise)).toBe(false)
+  })
+
+  test("the window it opens opens and shows the exercise", async function () {
+    const openExercise = vi.fn().mockResolvedValue(Ok([exercise]))
+    const context = createMockActionContext({
+      startup: {
+        userData: {
+          getCourse: () => Ok(storedCourse),
+        } as unknown as UserData,
+        workspaceManager: {
+          getExercise: () => exercise,
+          openCourseExercises: openExercise,
+          getExercisesByCourseSlug: () => [exercise],
+        } as unknown as WorkspaceManager,
+      },
+    })
+
+    await openExerciseOpenedBySwitch(context, exercise.id)
+
+    expect(openExercise).toHaveBeenCalledWith("tmc", "python-course", [exercise.id])
   })
 })

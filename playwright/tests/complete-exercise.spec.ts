@@ -128,11 +128,19 @@ for (const exercise of exercises) {
       if (exercise.expected_result === "pass") {
         await expect(passedLocally(sidePanel)).toBeVisible()
       }
+      if (exercise.expected_result === "fail") {
+        await expect(
+          sidePanel.getByRole("heading", { name: "1 of 1 test failed", exact: true }),
+        ).toBeVisible()
+        await expect(sidePanel.getByRole("button", { name: "Need help?" })).toBeVisible()
+        await expect(passedLocally(sidePanel)).toBeHidden()
+        // The run shows in the results panel; the bottom view opens only on request.
+        await expect(page.getByRole("tab", { name: "Test Results" })).toBeHidden()
+      }
       await testResultsPage.open()
       await expect(testResultsPage.result(exercise.test_name).first()).toBeVisible()
       if (exercise.expected_result === "fail") {
         await expect(testResultsPage.result("1 of 1 tests failed.").first()).toBeVisible()
-        await expect(passedLocally(sidePanel)).toBeHidden()
       }
     })
 

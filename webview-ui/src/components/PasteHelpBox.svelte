@@ -60,8 +60,8 @@
 </script>
 
 <p>
-  Get a link to your code that your teacher or classmates can open, and share it on the course's
-  discussion channel to ask for help.
+  TMC Paste sends a copy of your exercise to a private link. Share that link with the course staff
+  or on the course's help channels, and they can read your code when you ask for help.
 </p>
 {#if pasted.current !== null}
   {@const { link, isReused } = pasted.current}

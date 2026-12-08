@@ -2,12 +2,15 @@ import type { Result } from "ts-results"
 import { Ok } from "ts-results"
 import * as vscode from "vscode"
 
+import type { ExerciseIdentifier } from "../../shared/lib"
 import { ActionKeys, LocalCourseData } from "../../shared/lib"
+import { openExercises } from "../actions"
 import { isDownloadKey } from "../actions/downloadOrUpdateExercises"
 import type { ReadyActionContext } from "../actions/types"
 import { isAiAllowed } from "../api/aiRestriction"
 import type { ActionRun } from "../ui/actionRegistry"
 import { actionRegistry, runAction } from "../ui/actionRegistry"
+import { showExerciseSourceFile } from "../ui/exerciseSourceFile"
 import { countOf, isSamePath, Logger } from "../utilities"
 import { isWalkthroughOpen } from "../window/walkthrough"
 import { withholdCourseWorkspaceOffer } from "./offerCourseWorkspace"
@@ -22,13 +25,17 @@ import { withholdCourseWorkspaceOffer } from "./offerCourseWorkspace"
  * Resolves once the open was handed to VS Code, which then reloads the window, or once it was
  * declined, cancelled or failed; a failure has been reported by then. A call made while an open
  * is in progress, for any course, joins that open instead of starting another.
+ *
+ * @param exerciseToOpen An exercise on disk for the opened window to open and show.
+ * @returns Whether the open was handed to VS Code.
  */
 export async function openWorkspace(
   actionContext: ReadyActionContext,
   course: LocalCourseData,
-): Promise<void> {
+  exerciseToOpen?: ExerciseIdentifier,
+): Promise<boolean> {
   const title = LocalCourseData.getCourseTitle(course)
-  await runAction(
+  const opened = await runAction(
     actionContext.dialog,
     {
       key: ActionKeys.global("openWorkspace"),
@@ -38,15 +45,17 @@ export async function openWorkspace(
       isCancellable: true,
       failure: { failure: "Failed to open the course workspace." },
     },
-    (run) => openIn(actionContext, course, run),
+    (run) => openIn(actionContext, course, run, exerciseToOpen),
   )
+  return opened.ok && opened.val
 }
 
 async function openIn(
   actionContext: ReadyActionContext,
   course: LocalCourseData,
   run: ActionRun,
-): Promise<Result<void, Error>> {
+  exerciseToOpen: ExerciseIdentifier | undefined,
+): Promise<Result<boolean, Error>> {
   const { dialog } = actionContext
   const { courseWorkspaceSwitches, resources, workspaceManager } = actionContext.startup
 
@@ -64,7 +73,7 @@ async function openIn(
   if (currentWorkspaceFile && isSamePath(currentWorkspaceFile.fsPath, workspaceAsUri.fsPath)) {
     Logger.info("Workspace already open, changing focus to this workspace.")
     await vscode.commands.executeCommand("workbench.files.action.focusFilesExplorer")
-    return Ok.EMPTY
+    return Ok(false)
   }
 
   const isEmptyWindow =
@@ -81,7 +90,7 @@ async function openIn(
           ),
         )
   if (where === undefined) {
-    return Ok.EMPTY
+    return Ok(false)
   }
   // A workspace file written mid-download misses the new exercises, and adding them once the
   // workspace is open restarts its extension host; a reload would also kill the download.
@@ -97,11 +106,11 @@ async function openIn(
   )
   if (!isDownloaded) {
     Logger.info("Opening the course workspace cancelled while downloads ran")
-    return Ok.EMPTY
+    return Ok(false)
   }
   return prepareAndOpen()
 
-  async function prepareAndOpen(): Promise<Result<void, Error>> {
+  async function prepareAndOpen(): Promise<Result<boolean, Error>> {
     const aiOffSettingsWritten = await workspaceManager.prepareWorkspaceFileToOpen(
       courseSlug,
       course.kind,
@@ -111,10 +120,34 @@ async function openIn(
     await courseWorkspaceSwitches.record(workspaceAsUri.fsPath, {
       isWalkthroughOpen: where === "here" && isWalkthroughOpen(),
       aiOffSettingsWritten,
+      exerciseToOpen,
     })
     await vscode.commands.executeCommand("vscode.openFolder", workspaceAsUri, {
       forceNewWindow: where === "newWindow",
     })
-    return Ok.EMPTY
+    return Ok(true)
   }
+}
+
+/**
+ * Opens and shows the exercise whose click switched the previous window to this course
+ * workspace; see {@link openExerciseInCourseWorkspace}. Failures are reported by `openExercises`'s
+ * own warnings and logged here.
+ */
+export async function openExerciseOpenedBySwitch(
+  actionContext: ReadyActionContext,
+  exerciseId: ExerciseIdentifier,
+): Promise<void> {
+  const { workspaceManager } = actionContext.startup
+  const exercise = workspaceManager.getExercise(exerciseId)
+  if (!exercise) {
+    Logger.warn("The exercise to open after the workspace switch is not on disk")
+    return
+  }
+  const opened = await openExercises(actionContext, [exerciseId], exercise.courseId)
+  if (opened.err) {
+    Logger.warn("Failed to open the exercise after the workspace switch", opened.val)
+    return
+  }
+  await showExerciseSourceFile(actionContext, exercise)
 }

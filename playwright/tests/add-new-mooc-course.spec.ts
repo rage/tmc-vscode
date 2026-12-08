@@ -62,14 +62,8 @@ vsCodeTest(
       await expect(coursesView.row(exerciseName)).toHaveAccessibleName(/, not downloaded,/)
     })
 
-    await vsCodeTest.step("open an exercise, downloading it on the way", async () => {
-      const row = coursesView.row(exerciseName)
-      await coursesView.runContextMenuCommand(row, "Open")
-      await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
-    })
-
-    await vsCodeTest.step("open workspace", async () => {
-      await coursesView.openCourseWorkspace(courseTitle)
+    await vsCodeTest.step("open an exercise, which opens its course workspace", async () => {
+      await coursesView.openExerciseInWorkspace(coursesView.row(exerciseName))
     })
 
     await vsCodeTest.step(
@@ -133,9 +127,7 @@ vsCodeTest("submitting an exercise gone from the server says so", async ({ page,
     await coursesView.addNewMoocCourse("MOOC Python Course")
     await coursesView.expand(coursesView.row("MOOC Python Course"))
     const row = coursesView.row("passing_exercise")
-    await coursesView.runContextMenuCommand(row, "Open")
-    await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
-    await coursesView.openCourseWorkspace("MOOC Python Course")
+    await coursesView.openExerciseInWorkspace(row)
     await explorerPage.openPath(["src", "passing_exercise.py"])
     await expect(page.getByText("def hello()")).toBeVisible()
   })

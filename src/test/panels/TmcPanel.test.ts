@@ -607,6 +607,21 @@ suite("TmcPanel handler dispatch", () => {
     expectNoNotification(actionContext)
   })
 
+  test("Show Full Test Output reveals VS Code's Test Results view", async () => {
+    const handlers = stubHandlers()
+    const shown = { ...exerciseSubmissionPanel(), exerciseId: idOfTmcExercise(7) }
+    const { listener } = await mountSidePanel(createMockActionContext(), createMockContext(), shown)
+
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "showTestOutput",
+    })
+
+    expect(handlers.openWorkspace.mock.calls).toEqual([["testing.showMostRecentOutput"]])
+  })
+
   test("Log In to Submit logs in first, then submits the exercise the host shows", async () => {
     const handlers = stubHandlers()
     handlers.openWorkspace.mockResolvedValue("loggedIn")

@@ -37,6 +37,7 @@ import { WorkspaceTrustGate } from "./api/workspaceTrustGate"
 import { promptForCourseWorkspaceTrust } from "./api/workspaceTrustPrompt"
 import { createCourseWorkspaceOffer, login, logout, refreshEverything } from "./commands"
 import { handOverExercisesOnAccountChange } from "./commands/handOverExercises"
+import { openExerciseOpenedBySwitch } from "./commands/openWorkspace"
 import {
   CLIENT_NAME,
   closedExercisesSettingKey,
@@ -634,6 +635,9 @@ async function activateInner(
   )
   if (readyContext) {
     init.registerSettingsCallbacks(readyContext)
+    if (openingSwitch?.exerciseToOpen) {
+      void openExerciseOpenedBySwitch(readyContext, openingSwitch.exerciseToOpen)
+    }
     const accountState = (): AccountStatusBarState => ({
       loggedIn: authState.loggedIn,
       isSessionExpired: authState.isSessionExpired,

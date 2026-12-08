@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The exercises of a courses.mooc.fi chapter you have not unlocked yet are no longer listed, downloaded or kept open: the chapter shows when it opens, and its exercises on this computer are closed until then and come back when it opens. Too many open exercises make VS Code slow.
+- The course points on the course home and in the Courses view count every exercise of the course, as the course page does.
+- Add Course lists courses.mooc.fi first and keeps tmc.mooc.fi collapsed until you open it or search.
+- The course home's exercise names wrap instead of being cut short.
+- Details are separated by commas or lines instead of "·".
+- Clicking an exercise, Run Tests, Submit and Get Help outside its course workspace open that workspace and the exercise there, instead of opening the file here or asking you to do it.
+- Open Course Material scrolls to the exercise.
+
+### Fixed
+
+- Test Results no longer shows another exercise's last run after you submit an exercise you did not test.
+
 ## [3.9.3] - 2026-12-07
 
 ### Added

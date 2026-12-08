@@ -45,10 +45,11 @@ vsCodeTest("can add new course", async ({ page, webview }) => {
   await vsCodeTest.step(
     "opening an exercise from its row downloads it and shows its code",
     async () => {
-      await courseHome.openExercise("01_passing_exercise")
+      await coursesView.reloadingWindow(() => courseHome.openExercise("01_passing_exercise"))
+      await expect(page).toHaveTitle(/\(Workspace\)/, { timeout: 30_000 })
       await expect(page.getByRole("tab", { name: /passing_exercise\.py/ })).toBeVisible()
       await courseHome.reveal("Python Course")
-      await courseHome.expectState("01_passing_exercise", "Downloaded")
+      await courseHome.expectState("01_passing_exercise", "In workspace")
       await expect(courseHome.row("02_failing_exercise")).toContainText("Not downloaded")
     },
   )

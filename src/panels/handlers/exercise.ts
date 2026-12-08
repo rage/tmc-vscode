@@ -19,6 +19,9 @@ import { restoreSubmission } from "../restoreSubmission"
 import type { HandlerMap, PanelHost } from "../router"
 import { screenFailureSink } from "../screenFailures"
 
+/** VS Code's own command that reveals the Test Results view with the latest run. */
+const SHOW_TEST_OUTPUT_COMMAND = "testing.showMostRecentOutput"
+
 const EXERCISE_ACTION_COMMANDS = {
   runTests: "tmc.testExercise",
   submit: "tmc.submitExercise",
@@ -150,6 +153,10 @@ export const exerciseHandlers = {
       }
       const { dialog } = actionContext
       const shownIn = screenFailureSink(host, shown)
+      if (message.action === "showTestOutput") {
+        await vscode.commands.executeCommand(SHOW_TEST_OUTPUT_COMMAND)
+        return
+      }
       if (message.action === "openExercise") {
         const stored = actionContext.startup.userData.getExercise(shown.exerciseId)
         if (stored.err) {

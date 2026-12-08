@@ -89,6 +89,7 @@
     view?.phase === "testedLocally" && !view.isLoggedOut ? undefined : view?.explanation,
   )
 
+  const isLocalRun = $derived(view?.phase === "testedLocally" || view?.phase === "failedLocally")
   const isInProgress = $derived(view?.phase === "uploading" || view?.phase === "grading")
   const canRetry = $derived(
     (view?.phase === "finished" || view?.phase === "failed") && !view.isExercisePassed,
@@ -109,6 +110,8 @@
           : ActionKeys.screen(panel.id, action)
       case "openExercise":
         return ActionKeys.exerciseFolder(panel.exerciseId)
+      case "showTestOutput":
+        return ActionKeys.screen(panel.id, action)
     }
   }
 
@@ -127,6 +130,7 @@
       case "logInToSubmit":
       case "openNextExercise":
       case "openExercise":
+      case "showTestOutput":
         return runningActions.isPending(keyOf(action))
     }
   }
@@ -158,6 +162,9 @@
   const runTests: BarAction = $derived(exerciseActionButton("runTests", "Run Tests", "beaker"))
   const logInToSubmit: BarAction = $derived(
     exerciseActionButton("logInToSubmit", "Log In to Submit", "sign-in"),
+  )
+  const showTestOutput: BarAction = $derived(
+    exerciseActionButton("showTestOutput", "Show Full Test Output", "output"),
   )
   const submitAgain: BarAction = $derived(
     view?.isLoggedOut
@@ -262,6 +269,9 @@
       }
       return view.isLoggedOut ? { primary: submit } : { primary: runTests, secondary: [submit] }
     }
+    if (view?.phase === "failedLocally") {
+      return { primary: runTests, secondary: [submit, showTestOutput] }
+    }
     if (view?.phase === "standing") {
       if (view.isExercisePassed) {
         return showSolution ? { secondary: [showSolution] } : {}
@@ -306,6 +316,9 @@
       // Always offered; the Get Help section shows unasked only on results that did not pass.
       ...(view && !view.exerciseState
         ? [{ label: "Get Help", onselect: () => openSection("getHelp") }]
+        : []),
+      ...(isLocalRun
+        ? [{ label: "Show Full Test Output", onselect: () => runExerciseAction("showTestOutput") }]
         : []),
       ...(isHistoryShown ? [{ label: "History", onselect: () => openSection("history") }] : []),
     ]
@@ -483,9 +496,6 @@
   {#if view?.pendingReview}
     <p>{view.pendingReview}</p>
   {/if}
-  {#if view?.newerLocalRun}
-    <p class="muted">{view.newerLocalRun}</p>
-  {/if}
   {#if view?.feedbackText}
     <p class="feedback-text"><span class="muted">Grader feedback:</span> {view.feedbackText}</p>
   {/if}
@@ -501,7 +511,11 @@
     {/if}
   {/if}
   {#if view?.serverOutput}
-    <CodeBlock code={view.serverOutput} label="Server output" oncopy={copyToClipboard} />
+    <CodeBlock
+      code={view.serverOutput}
+      label={isLocalRun ? "Test output" : "Server output"}
+      oncopy={copyToClipboard}
+    />
   {/if}
 </StatusBanner>
 
@@ -550,7 +564,7 @@
     <div class="more">
       {#if isGetHelpShown}
         <Disclosure
-          title="Get Help"
+          title="Need help?"
           persistAs="getHelp"
           toggleId={getHelpToggleId}
           bind:open={isGetHelpOpen}

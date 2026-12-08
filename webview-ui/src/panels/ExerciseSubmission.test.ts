@@ -16,6 +16,8 @@ import {
   moocGradingView,
   standingView,
   submitFailedView,
+  failedLocallyView,
+  localRunErrorView,
   testedLocallyView,
   tmcResultView,
 } from "../../../src/panels/submissionView"
@@ -394,7 +396,7 @@ suite("ExerciseSubmission panel (tmc results)", () => {
     render(ExerciseSubmission, { props: { panel } })
     showTmcResult(submissionFinished({ status: "fail", all_tests_passed: false, points: [] }))
     await screen.findByRole("heading", { name: "Not passed" })
-    const toggle = screen.getByRole("button", { name: "Get Help" })
+    const toggle = screen.getByRole("button", { name: "Need help?" })
     expect(toggle).toHaveAttribute("aria-expanded", "false")
 
     await chooseMenuItem("Get Help")
@@ -408,11 +410,11 @@ suite("ExerciseSubmission panel (tmc results)", () => {
     showTmcResult(submissionFinished())
 
     await screen.findByRole("heading", { name: "Passed" })
-    expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Need help?" })).not.toBeInTheDocument()
 
     await chooseMenuItem("Get Help")
 
-    expect(screen.getByRole("button", { name: "Get Help" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Need help?" })).toHaveAttribute(
       "aria-expanded",
       "true",
     )
@@ -423,7 +425,7 @@ suite("ExerciseSubmission panel (tmc results)", () => {
     showTmcResult(submissionFinished({ status: "fail", all_tests_passed: false, points: [] }))
     await screen.findByRole("heading", { name: "Not passed" })
     await chooseMenuItem("Get Help")
-    expect(screen.getByRole("button", { name: "Get Help" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Need help?" })).toHaveAttribute(
       "aria-expanded",
       "true",
     )
@@ -431,9 +433,9 @@ suite("ExerciseSubmission panel (tmc results)", () => {
     showTmcResult(submissionFinished())
 
     await screen.findByRole("heading", { name: "Passed" })
-    expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Need help?" })).not.toBeInTheDocument()
     await chooseMenuItem("Get Help")
-    expect(screen.getByRole("button", { name: "Get Help" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Need help?" })).toHaveAttribute(
       "aria-expanded",
       "true",
     )
@@ -578,7 +580,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
     const { unmount } = render(ExerciseSubmission, { props: { panel: moocPanel } })
     showMoocGrading(moocGrading({ score_given: 1 }))
     await screen.findByRole("heading", { name: "Not passed" })
-    expect(screen.getByRole("button", { name: "Get Help" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Need help?" })).toBeInTheDocument()
     expect(await menuItems()).toContain("Get Help")
     unmount()
 
@@ -603,7 +605,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
       }),
     )
     await screen.findByRole("heading", { name: "Passed" })
-    expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Need help?" })).not.toBeInTheDocument()
     expect(await menuItems()).toContain("Get Help")
   })
 
@@ -962,6 +964,98 @@ suite("ExerciseSubmission panel (results hub)", () => {
     })
   })
 
+  suite("a local run that failed", () => {
+    const failedRun = failedLocallyView(
+      {
+        runResult: {
+          status: "TESTS_FAILED",
+          logs: {},
+          testResults: [
+            { name: "test_a", successful: true, points: [], message: "", exception: [] },
+            {
+              name: "test_b",
+              successful: false,
+              points: [],
+              message: "expected 3, got 4",
+              exception: [],
+            },
+            { name: "test_c", successful: false, points: [], message: "boom", exception: [] },
+          ],
+        },
+        styleValidation: null,
+      },
+      LOCAL_PASS_AT,
+    )
+
+    test("tells how many tests failed, with each failure and its message", async () => {
+      render(ExerciseSubmission, { props: { panel } })
+      showView(panel.id, failedRun)
+
+      expect(
+        await screen.findByRole("heading", { name: "2 of 3 tests failed" }),
+      ).toBeInTheDocument()
+      expect(screen.getByText("test_b")).toBeInTheDocument()
+      expect(screen.getByText("expected 3, got 4")).toBeInTheDocument()
+      expect(screen.getByText("boom")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Run Tests" })).toBeInTheDocument()
+      expect(screen.queryByText("All tests pass. Submit for grading?")).not.toBeInTheDocument()
+    })
+
+    test("offers Need help? and pastes from it", async () => {
+      render(ExerciseSubmission, { props: { panel } })
+      showView(panel.id, failedRun)
+
+      await fireEvent.click(await screen.findByRole("button", { name: "Need help?" }))
+      expect(screen.getByText(/TMC Paste sends a copy/)).toBeInTheDocument()
+      ;(await screen.findByRole("button", { name: "Get a Link" })).click()
+      replyToRequest("pasteExercise", {
+        ok: true,
+        value: { link: "https://tmc.mooc.fi/paste/xyz", isReused: false },
+      })
+
+      expect(await screen.findByText(/paste\/xyz/)).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Copy Link" })).toBeInTheDocument()
+    })
+
+    test("Show Full Test Output asks the host for the native Test Results", async () => {
+      render(ExerciseSubmission, { props: { panel } })
+      showView(panel.id, failedRun)
+      const show = await screen.findByRole("button", { name: "Show Full Test Output" })
+      postedMessages.mockClear()
+
+      show.click()
+
+      expect(postedMessages).toHaveBeenCalledWith({
+        type: "exerciseAction",
+        actionId: expect.any(Number),
+        sourcePanel: { id: panel.id, type: panel.type },
+        action: "showTestOutput",
+      })
+    })
+
+    test("a run with no results shows its output and offers the same help", async () => {
+      render(ExerciseSubmission, { props: { panel } })
+      showView(
+        panel.id,
+        localRunErrorView("The exercise did not compile.", { output: "Main.java:3: error" }, 1),
+      )
+
+      expect(
+        await screen.findByRole("heading", { name: "The exercise did not compile." }),
+      ).toBeInTheDocument()
+      expect(screen.getByText(/Main\.java:3: error/)).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Need help?" })).toBeInTheDocument()
+    })
+
+    test("a pass offers the full output in More Actions", async () => {
+      render(ExerciseSubmission, { props: { panel } })
+      showView(panel.id, testedLocallyView(LOCAL_PASS_AT))
+      await screen.findByRole("heading", { name: "Tests pass on your computer" })
+
+      expect(await menuItems()).toContain("Show Full Test Output")
+    })
+  })
+
   test("a local pass asks to submit, and Not Now dismisses the question for that run", async () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, testedLocallyView(LOCAL_PASS_AT))
@@ -1143,11 +1237,11 @@ suite("ExerciseSubmission panel (results hub)", () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, standingView(tmcExercise(true), undefined))
     await screen.findByRole("heading", { name: "Passed" })
-    expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Need help?" })).not.toBeInTheDocument()
 
     openSection("getHelp", 1, true)
 
-    const toggle = await screen.findByRole("button", { name: "Get Help" })
+    const toggle = await screen.findByRole("button", { name: "Need help?" })
     await vi.waitFor(() => expect(toggle).toHaveFocus())
     await vi.waitFor(() =>
       expect(
@@ -1180,7 +1274,7 @@ suite("ExerciseSubmission panel (results hub)", () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, standingView(tmcExercise(false), undefined))
     openSection("getHelp", 7, true)
-    await screen.findByRole("button", { name: "Get Help" })
+    await screen.findByRole("button", { name: "Need help?" })
 
     expect(postedMessages).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "pasteExercise" }),

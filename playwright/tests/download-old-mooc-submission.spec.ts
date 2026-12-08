@@ -31,9 +31,7 @@ vsCodeTest(
       await coursesView.addNewMoocCourse(courseTitle)
       await coursesView.expand(coursesView.row(courseTitle))
       const row = coursesView.row(exerciseName)
-      await coursesView.runContextMenuCommand(row, "Open")
-      await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
-      await coursesView.openCourseWorkspace(courseTitle)
+      await coursesView.openExerciseInWorkspace(row)
     })
 
     await vsCodeTest.step("open the exercise file", async () => {

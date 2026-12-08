@@ -26,6 +26,7 @@ export async function pasteExercise(
     {
       // Checked before the panel opens, so the share can be offered again once trusted.
       trustedCommand: "tmc.pasteExercise",
+      needsCourseWorkspace: true,
       retryOffer: (exercise) => ({
         message: `The course workspace is trusted now. Get a link to ${exercise.exerciseSlug} that your teacher or classmates can open?`,
         action: "Get a Link",

@@ -23,8 +23,7 @@ vsCodeTest("a failing submission lists the server's tests", async ({ page, webvi
     await coursesView.goto()
     await coursesView.addNewMoocCourse(courseTitle)
     await coursesView.expand(coursesView.row(courseTitle))
-    await exercise.click()
-    await expect(exercise).toHaveAccessibleName(/, (downloaded|in workspace),/)
+    await coursesView.openExerciseInWorkspace(exercise)
   })
 
   await vsCodeTest.step("submit it and see which test failed, and why", async () => {
@@ -51,8 +50,7 @@ vsCodeTest(
       await coursesView.goto()
       await coursesView.addNewMoocCourse(courseTitle)
       await coursesView.expand(coursesView.row(courseTitle))
-      await exercise.click()
-      await expect(exercise).toHaveAccessibleName(/, (downloaded|in workspace),/)
+      await coursesView.downloadExercise(exercise)
     })
 
     await vsCodeTest.step("a check for updates finds it removed, without failing", async () => {
@@ -86,7 +84,7 @@ vsCodeTest(
       await coursesView.goto()
       await coursesView.addNewMoocCourse(courseTitle)
       await coursesView.expand(coursesView.row(courseTitle))
-      await exercise.click()
+      await coursesView.runInlineAction(exercise, "Download")
       await expect(exercise).toHaveAccessibleName(/, (downloaded|in workspace),.*1 try left/)
       await coursesView.openCourseWorkspace(courseTitle)
       await new ExplorerPage(page).openPath(["src", "passing_exercise.py"])

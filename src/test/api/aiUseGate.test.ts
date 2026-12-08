@@ -83,8 +83,8 @@ suite("AiUseGate", function () {
     const refusal = await refusalOf(gate)
 
     expect(refusal?.message).toBe(
-      "The exercises of Python Course are tested and submitted in its course workspace," +
-        " which keeps AI assistance off. Open the course workspace and try again.",
+      "The exercises of Python Course are tested and submitted in its course workspace." +
+        " Open the course workspace and try again.",
     )
     expect(refusal?.remedyLabel).toBe("Open Course Workspace")
   })

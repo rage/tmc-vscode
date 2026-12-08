@@ -364,14 +364,16 @@ suite("reported once: exercise commands", function () {
     expect(lastTestRunErrors()).toEqual(["The tests could not be run: compile failed"])
   })
 
-  test("a test run that cannot start shows in Test Results, and nothing else", async function () {
+  test("a test run that cannot start with no results panel is told in one notification", async function () {
     const { run, shown } = await harness({
       course: storedCourse({ id: "another-instance", exercises: [] }),
     })
 
     await run("tmc.testExercise")
 
-    expect(shown).toEqual([])
+    expect(shown).toEqual([
+      "info: loops: The tests could not be run: No stored mooc exercise mooc-ex-1.",
+    ])
     expect(lastTestRunErrors()).toEqual([
       "The tests could not be run: No stored mooc exercise mooc-ex-1.",
     ])
@@ -1085,3 +1087,11 @@ suite("refused while an AI extension runs: every entry point", function () {
     expect(waitForMoocGrading).toHaveBeenCalledOnce()
   })
 })
+
+// These run in the course workspace; opening it is `openWorkspace.test.ts`'s.
+vi.mock("../ui/courseWorkspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui/courseWorkspace")>()),
+  isCourseWorkspaceOpen: () => true,
+  openCourseWorkspaceForCommand: () => Promise.resolve(false),
+  openExerciseInCourseWorkspace: () => Promise.resolve(false),
+}))

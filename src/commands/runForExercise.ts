@@ -12,6 +12,7 @@ import { exerciseFor } from "../api/workspaceManager"
 import type { RetryOffer } from "../api/workspaceTrustGate"
 import type { ActionRun, ActionSpec } from "../ui/actionRegistry"
 import { runAction } from "../ui/actionRegistry"
+import { openCourseWorkspaceForCommand } from "../ui/courseWorkspace"
 import { Logger } from "../utilities"
 
 /**
@@ -29,6 +30,8 @@ import { Logger } from "../utilities"
  * user trusts the workspace.
  * @param options.retryOffer What to ask before running the command again once trusted; without
  * it the command runs again unasked.
+ * @param options.needsCourseWorkspace The command runs only in the exercise's course workspace:
+ * outside it, that workspace opens with the exercise and `body` does not run.
  * @param options.shownIn The screen of the exercise that shows a failure while it is on screen.
  * @param options.action The action `body` runs as, started before the trust check; `body` then
  * gets its run. Without it `body` reports through its own actions.
@@ -42,6 +45,7 @@ export async function runForExercise<T>(
   body: (exercise: WorkspaceExercise, run: ActionRun | undefined) => Promise<Result<T, Error>>,
   options: {
     trustedCommand?: string
+    needsCourseWorkspace?: boolean
     retryOffer?: (exercise: WorkspaceExercise) => RetryOffer
     shownIn?: (exercise: WorkspaceExercise) => FailureSink
     action?: (exercise: WorkspaceExercise) => ActionSpec
@@ -62,6 +66,12 @@ export async function runForExercise<T>(
     return Err(error)
   }
 
+  if (
+    options.needsCourseWorkspace &&
+    (await openCourseWorkspaceForCommand(actionContext, exercise))
+  ) {
+    return Err(new Error("Opening the course workspace."))
+  }
   const { trustedCommand, retryOffer } = options
   const runChecked = (run: ActionRun | undefined): Promise<Result<T, Error>> => {
     const trusted = trustedCommand

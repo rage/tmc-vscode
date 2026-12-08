@@ -33,9 +33,7 @@ vsCodeTest(
       await coursesView.expand(coursesView.row(courseTitle))
       const row = coursesView.row(exerciseName)
       await expect(row).toHaveAccessibleName(/, not downloaded,/)
-      await coursesView.runContextMenuCommand(row, "Open")
-      await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
-      await coursesView.openCourseWorkspace(courseTitle)
+      await coursesView.openExerciseInWorkspace(row)
     })
 
     await vsCodeTest.step("edit the exercise file and submit it", async () => {

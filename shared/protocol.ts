@@ -329,6 +329,8 @@ const SubmissionPhaseSchema = z.enum([
   "standing",
   // Every test passed in the student's own run, which the backend has not seen.
   "testedLocally",
+  // The student's own run found failing tests or code quality problems, or could not run.
+  "failedLocally",
 ])
 
 /**
@@ -394,9 +396,7 @@ export const SubmissionViewSchema = z.object({
   triesLeft: z.number().optional(),
   /** Submitting takes a login first, which Submit then offers as Log In to Submit. */
   isLoggedOut: z.boolean().optional(),
-  /** A test run on the student's computer since this submission did not pass, as a sentence. */
-  newerLocalRun: z.string().optional(),
-  /** ms timestamp of the run a `testedLocally` view shows, which tells one run from the next. */
+  /** ms timestamp of the run a `testedLocally` or `failedLocally` view shows, which tells one run from the next. */
   localPassAt: z.number().optional(),
 })
 
@@ -442,6 +442,7 @@ export const ExerciseActionSchema = z.enum([
   "logInToSubmit",
   "openNextExercise",
   "openExercise",
+  "showTestOutput",
 ])
 
 export type ExerciseAction = z.infer<typeof ExerciseActionSchema>

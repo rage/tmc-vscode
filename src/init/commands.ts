@@ -331,7 +331,7 @@ export function registerCommands(
   })
 
   register("tmc.submitExercise", ACTION, async (target: ExerciseTarget | undefined) =>
-    commands.submitExercise(readyContext, resourceOf(target)),
+    commands.submitExercise(readyContext, resourceOf(target), testController),
   )
 
   register("tmc.switchWorkspace", instant("quickPick"), async () =>

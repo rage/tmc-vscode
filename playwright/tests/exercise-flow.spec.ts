@@ -83,14 +83,14 @@ vsCodeTest(
     const code = page.locator(".monaco-editor").getByText("def hello()")
 
     await vsCodeTest.step(
-      "selecting an exercise not downloaded downloads it and shows its code",
+      "selecting an exercise not downloaded downloads it and shows its code in its workspace",
       async () => {
         await coursesView.goto()
         await coursesView.addNewMoocCourse(courseTitle)
         await coursesView.expand(coursesView.row(courseTitle))
         await expect(passed).toHaveAccessibleName(/, not downloaded,/)
-        await passed.click()
-        await expect(passed).toHaveAccessibleName(/, (downloaded|in workspace),/)
+        await coursesView.reloadingWindow(() => passed.click())
+        await expect(page).toHaveTitle(/\(mooc\) \(Workspace\)/, { timeout: 30_000 })
         await expect(code).toBeVisible()
       },
     )
@@ -98,11 +98,7 @@ vsCodeTest(
     await vsCodeTest.step(
       "in the course workspace, selecting it shows its code again",
       async () => {
-        await coursesView.openCourseWorkspace(courseTitle)
-        // Clicks sent to the window that is reloading are lost.
-        await expect(page).toHaveTitle(/\(mooc\) \(Workspace\)/, { timeout: 30_000 })
         await coursesView.goto()
-        await expect(code).toBeHidden()
         await coursesView.expand(coursesView.row(courseTitle))
         await passed.click()
         await expect(code).toBeVisible()

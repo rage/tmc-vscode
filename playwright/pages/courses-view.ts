@@ -64,6 +64,21 @@ export class CoursesViewPage extends TmcPage {
     await this.panelHeaded(course)
   }
 
+  /**
+   * Opens the exercise of `row` from its context menu, which opens its course workspace, reloads
+   * the window and shows the exercise there; returns once the workspace window has started.
+   */
+  public async openExerciseInWorkspace(row: Locator): Promise<void> {
+    await this.reloadingWindow(() => this.runContextMenuCommand(row, "Open"))
+    await expect(this.page).toHaveTitle(/\(Workspace\)/, { timeout: 30_000 })
+  }
+
+  /** Downloads the exercise of `row` with its inline action, leaving it where it is. */
+  public async downloadExercise(row: Locator): Promise<void> {
+    await this.runInlineAction(row, "Download")
+    await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
+  }
+
   /** Runs `command` from `row`'s context menu, on the rows selected with it. */
   public async runContextMenuCommand(row: Locator, command: string): Promise<void> {
     // oxlint-disable-next-line playwright/no-skipped-test -- skips whichever test needs the menu
