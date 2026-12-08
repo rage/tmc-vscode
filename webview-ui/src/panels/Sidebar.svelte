@@ -134,7 +134,7 @@
         />
         <PartTree
           bind:this={tree}
-          label="Exercises of {course.title}"
+          label="Exercises"
           {parts}
           toggledParts={toggledParts.current[courseKey] ?? []}
           ontoggle={(next) => {

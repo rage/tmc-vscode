@@ -57,7 +57,7 @@
       // oxlint-disable-next-line no-fallthrough -- every inner case returns
       case "courseEnded":
         return notice.hasSuccessor
-          ? [{ label: "Add the New Version", action: course("addSuccessorCourse") }]
+          ? [{ label: "Add Next Run", action: course("addSuccessorCourse") }]
           : []
       case "updates":
         return [{ label: "Update", action: course("updateExercises") }]
@@ -149,7 +149,7 @@
             {#if dismiss}
               <ToolbarButton
                 icon="close"
-                label="Dismiss: {notice.text}"
+                label="Dismiss"
                 pending={isPending(dismiss)}
                 onclick={() => send(dismiss)}
               />

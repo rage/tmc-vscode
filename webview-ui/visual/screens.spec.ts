@@ -61,11 +61,11 @@ const SIDEBAR_NARROW_SCENARIO_IDS = ["sidebar/course-workspace"]
 /** What a scenario's screenshot shows after it loads: a menu or popover opened. */
 const INTERACTIONS: Record<string, (page: Page) => Promise<void>> = {
   "sidebar/more-menu": async (page) => {
-    await page.getByRole("button", { name: "More Exercise Actions" }).click()
+    await page.getByRole("button", { name: "More Actions" }).click()
   },
   "sidebar/course-picker": async (page) => {
-    await page.getByRole("button", { name: /^Course: / }).click()
-    await expect(page.getByRole("dialog", { name: "Courses" })).toBeVisible()
+    await page.getByRole("button", { name: "Ohjelmoinnin perusteet 2027", exact: true }).click()
+    await expect(page.getByRole("listbox", { name: "Courses" })).toBeVisible()
   },
 }
 

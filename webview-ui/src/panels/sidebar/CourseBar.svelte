@@ -38,6 +38,13 @@
   let isOpen = $state(false)
   let trigger = $state<HTMLButtonElement | undefined>()
   let popover = $state<HTMLElement | undefined>()
+  const listboxId = `${popoverId}-courses`
+  let focusedOption = $state<string | undefined>()
+  let problemActionTops = $state<Record<string, number>>({})
+  const optionTabStop = $derived(
+    focusedOption ??
+      CourseIdentifier.key((courses.find((entry) => entry.isShown) ?? courses[0])?.id ?? course.id),
+  )
 
   const groups = $derived(
     [
@@ -64,19 +71,34 @@
     })),
   ])
 
-  function options(): HTMLButtonElement[] {
-    return [...(popover?.querySelectorAll<HTMLButtonElement>("[data-option]") ?? [])]
+  function options(): HTMLElement[] {
+    return [...(popover?.querySelectorAll<HTMLElement>("[role=option]") ?? [])]
   }
 
   async function open() {
     isOpen = true
     await tick()
-    const all = options()
-    ;(all.find((option) => option.getAttribute("aria-current") === "true") ?? all[0])?.focus()
+    options()
+      .find((option) => option.dataset.option === optionTabStop)
+      ?.focus()
+    measureProblemActions()
+  }
+
+  // Each problem button's offset in the scroller, level with the bottom line of its course's row.
+  function measureProblemActions() {
+    const tops: Record<string, number> = {}
+    for (const option of options()) {
+      const key = option.dataset.option
+      if (key !== undefined) {
+        tops[key] = option.offsetTop + option.offsetHeight - 27
+      }
+    }
+    problemActionTops = tops
   }
 
   function close({ restoreFocus }: { restoreFocus: boolean }) {
     isOpen = false
+    focusedOption = undefined
     if (restoreFocus) {
       trigger?.focus()
     }
@@ -104,17 +126,22 @@
       return
     }
     const all = options()
-    const index = all.indexOf(document.activeElement as HTMLButtonElement)
+    const index = all.indexOf(document.activeElement as HTMLElement)
+    if (index === -1) {
+      return
+    }
     const move = (to: number) => {
       event.preventDefault()
-      all[Math.min(all.length - 1, Math.max(0, to))]?.focus()
+      const option = all[Math.min(all.length - 1, Math.max(0, to))]
+      focusedOption = option?.dataset.option
+      option?.focus()
     }
     switch (event.key) {
       case "ArrowDown":
         move(index + 1)
         break
       case "ArrowUp":
-        move(index === -1 ? all.length - 1 : index - 1)
+        move(index - 1)
         break
       case "Home":
         move(0)
@@ -177,10 +204,9 @@
       bind:this={trigger}
       type="button"
       class="picker"
-      aria-label="Course: {course.title}"
-      aria-haspopup="dialog"
+      aria-haspopup="listbox"
       aria-expanded={isOpen}
-      aria-controls={isOpen ? popoverId : undefined}
+      aria-controls={isOpen ? listboxId : undefined}
       onclick={() => (isOpen ? close({ restoreFocus: false }) : open())}
       onkeydown={onTriggerKeydown}
     >
@@ -199,13 +225,14 @@
 
 {#if isOpen}
   <div class="scrim" aria-hidden="true"></div>
+  <!-- Handles the keys of the options and buttons inside it. -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
     bind:this={popover}
     id={popoverId}
     class="popover"
-    role="dialog"
-    aria-label="Courses"
-    tabindex="-1"
+    role="group"
+    aria-label="Course list"
     onkeydown={onPopoverKeydown}
     onfocusout={(event) => {
       if (!isInside(event.relatedTarget)) {
@@ -217,20 +244,27 @@
       {#if switchClosesOpenFolder}
         <p class="hint">Choose a course to open it. The course that is open now closes.</p>
       {/if}
-      {#each groups as group, groupIndex (group.label)}
-        {@const headingId = `${popoverId}-group-${groupIndex}`}
-        <h2 class="group-label" id={headingId}>{group.label}</h2>
-        <ul aria-labelledby={headingId}>
-          {#each group.entries as entry (CourseIdentifier.key(entry.id))}
-            {@const problemAction = problemActionOf(entry)}
-            <li class={["course", entry.isShown && "is-shown"]}>
-              <button
-                type="button"
-                class="course-option"
-                data-option=""
-                aria-current={entry.isShown ? "true" : undefined}
+      <div id={listboxId} class="courses" role="listbox" aria-label="Courses">
+        {#each groups as group, groupIndex (group.label)}
+          {@const labelId = `${popoverId}-group-${groupIndex}`}
+          <div role="group" aria-labelledby={labelId}>
+            <div class="group-label" id={labelId} role="presentation">{group.label}</div>
+            {#each group.entries as entry (CourseIdentifier.key(entry.id))}
+              {@const key = CourseIdentifier.key(entry.id)}
+              <div
+                class={["course-option", entry.isShown && "is-shown"]}
+                role="option"
+                aria-selected={entry.isShown}
                 aria-label={entryLabel(entry)}
+                tabindex={key === optionTabStop ? 0 : -1}
+                data-option={key}
                 onclick={() => choose(entry)}
+                onkeydown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault()
+                    choose(entry)
+                  }
+                }}
               >
                 <span class="line">
                   {#if entry.problem}<vscode-icon class="warning" name="warning" aria-hidden="true"
@@ -254,31 +288,35 @@
                     />
                   </span>
                 {/if}
-              </button>
-              {#if entry.problem && problemAction}
-                <span class="problem-action">
-                  <TextButton
-                    isLink
-                    pending={isPending(problemAction)}
-                    onclick={() => {
-                      close({ restoreFocus: true })
-                      send(problemAction)
-                    }}
-                    >{entry.problem.action === "enrollAgain"
-                      ? "Enroll Again"
-                      : "Remove Course"}</TextButton
-                  >
-                </span>
-              {/if}
-            </li>
-          {/each}
-        </ul>
+              </div>
+            {/each}
+          </div>
+        {/each}
+      </div>
+      <!-- A listbox option holds no buttons, so each problem's button sits over its row from here. -->
+      {#each courses as entry (CourseIdentifier.key(entry.id))}
+        {@const problemAction = problemActionOf(entry)}
+        {@const top = problemActionTops[CourseIdentifier.key(entry.id)]}
+        {#if entry.problem && problemAction}
+          <span class="problem-action" style:top={top === undefined ? undefined : `${top}px`}>
+            <TextButton
+              isLink
+              pending={isPending(problemAction)}
+              onclick={() => {
+                close({ restoreFocus: true })
+                send(problemAction)
+              }}
+              >{entry.problem.action === "enrollAgain"
+                ? "Enroll Again"
+                : "Remove Course"}</TextButton
+            >
+          </span>
+        {/if}
       {/each}
       <hr />
       <button
         type="button"
         class="add-course"
-        data-option=""
         onclick={() => {
           close({ restoreFocus: true })
           send({ kind: "addCourse" })
@@ -377,6 +415,7 @@
     outline: none;
   }
   .popover-scroll {
+    position: relative;
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -398,14 +437,6 @@
     text-transform: none;
     color: var(--tmc-fg-muted);
   }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .course {
-    position: relative;
-  }
   .course-option,
   .add-course {
     display: flex;
@@ -418,6 +449,7 @@
     cursor: pointer;
   }
   .course-option {
+    box-sizing: border-box;
     flex-direction: column;
     gap: 3px;
     padding: 4px 10px 7px;
@@ -426,7 +458,7 @@
   .add-course:hover {
     background: var(--tmc-list-hover);
   }
-  .is-shown .course-option {
+  .course-option.is-shown {
     background: var(--tmc-list-current);
     border-color: var(--tmc-hc-active-outline);
   }
@@ -458,7 +490,6 @@
   .problem-action {
     position: absolute;
     right: 4px;
-    bottom: 5px;
   }
   .warning {
     color: var(--tmc-status-warning);

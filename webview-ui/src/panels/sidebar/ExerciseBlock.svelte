@@ -98,12 +98,12 @@
         ]
       : []),
   ]}
-  <section class="block" aria-labelledby="sidebar-block-heading">
+  <section class="block" aria-label="Current exercise">
     {#if block.isSubmitting}
       <vscode-progress-bar class="busy" aria-label="Submitting {block.name}"></vscode-progress-bar>
     {/if}
     <div class="head">
-      <h1 id="sidebar-block-heading" class="name">{block.name}</h1>
+      <h1 class="name">{block.name}</h1>
       {#if block.partName || block.due}
         <span class="meta">{@render placeAndDue(block.partName, block.due)}</span>
       {/if}
@@ -140,7 +140,7 @@
           >{ACTION_LABELS[action]}</TextButton
         >
       {/each}
-      <ActionMenu label="More Exercise Actions" align="start" actions={menuActions} />
+      <ActionMenu align="start" actions={menuActions} />
       {#if block.rightButton !== "nextExercise" && block.nextExercise}
         {@const next = exerciseAction(block.nextExercise.id, "open")}
         <TextButton
@@ -156,9 +156,9 @@
 {:else}
   {@const exercise = block.exercise}
   {@const open = continueAction(block)}
-  <section class="block" aria-labelledby="sidebar-block-heading">
+  <section class="block" aria-label="Current exercise">
     <div class="head">
-      <h1 id="sidebar-block-heading" class="name">
+      <h1 class="name">
         {exercise ? `Continue with ${exercise.name}` : "No exercises left to do"}
       </h1>
     </div>

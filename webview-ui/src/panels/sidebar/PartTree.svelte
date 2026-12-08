@@ -192,7 +192,7 @@
   }
 
   function browserText(count: number): string {
-    return count === 1 ? "1 exercise on the course page" : `${count} exercises on the course page`
+    return count === 1 ? "1 exercise, on the course page" : `${count} exercises, on the course page`
   }
 </script>
 
@@ -262,8 +262,7 @@
             <ExerciseStatusIcon status={exercise.status} />
             <!-- Named by its content: an aria-label would hide the visible status word from the name. -->
             <span class="label"
-              >{exercise.name}<span class="visually-hidden">, {exercise.accessibleStatus}</span
-              ></span
+              >{exercise.name}<span class="name-suffix">, {exercise.accessibleStatus}</span></span
             >
             {#if exercise.statusText}<span class="end" aria-hidden="true"
                 >{exercise.statusText}</span
@@ -370,6 +369,10 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* Read with the name but not shown; in-flow, so Chrome adds no space before the comma. */
+  .name-suffix {
+    font-size: 0;
   }
   .part-name {
     font-weight: 600;
