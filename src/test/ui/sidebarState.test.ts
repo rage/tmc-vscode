@@ -424,6 +424,25 @@ describe("the exercise block", function () {
   })
 })
 
+test("rows name their standing in the words screen readers and the end-to-end tests use", function () {
+  const of = course([
+    exercise("fresh", { triesLeft: 1, maxTries: 3 }),
+    exercise("done", { passed: true, awardedPoints: 1 }),
+    exercise("spent", { outOfTries: true, triesLeft: 0, maxTries: 1 }),
+    exercise("late", { deadline: YESTERDAY }),
+  ])
+  const state = build(contextFor({ courses: [of] }))
+
+  expect(
+    ["fresh", "done", "spent", "late"].map((id) => rowOf(state, id)?.accessibleStatus),
+  ).toEqual([
+    "not started, 0 of 1 points, 1 try left",
+    "passed, 1 of 1 points",
+    "out of tries, 0 of 1 points",
+    "deadline passed, 0 of 1 points",
+  ])
+})
+
 describe("the course list", function () {
   test("lists every course, the picked one shown, with points and a problem's next step", function () {
     const python = course([exercise("a", { awardedPoints: 1, passed: true })])
@@ -461,24 +480,48 @@ describe("the course list", function () {
     expect(state.courses[2]?.problem).toMatchObject({ kind: "notEnrolled", action: "enrollAgain" })
   })
 
-  test("the course workspace's course wins over the one picked", function () {
+  test("a course picked in this window wins over its workspace's course", function () {
     const python = course([exercise("a")])
     const java = course([exercise("j")], {
       id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
       title: "Java",
     })
+    const context = contextFor({ courses: [python, java], openCourse: java })
 
-    const state = courseScreen(
-      build(
-        contextFor({ courses: [python, java], openCourse: java }),
-        undefined,
-        LocalCourseDataNs.getCourseId(python),
-      ),
-    )
+    const picked = courseScreen(build(context, undefined, LocalCourseDataNs.getCourseId(python)))
+    const unpicked = courseScreen(build(context))
 
-    expect(state.course.title).toBe("Java")
-    expect(state.courses.find((entry) => entry.isOpenNow)?.title).toBe("Java")
+    expect(picked.course.title).toBe("Ohjelmoinnin perusteet")
+    expect(picked.block).toMatchObject({ kind: "continue", isWorkspaceOpen: false })
+    expect(unpicked.course.title).toBe("Java")
+    expect(unpicked.courses.find((entry) => entry.isOpenNow)?.title).toBe("Java")
   })
+})
+
+test("failures of the shown course lead the notices", function () {
+  const of = course([exercise("a")])
+  const failure = {
+    kind: "failure",
+    serial: 5,
+    text: "Failed to download the exercises.",
+    tone: "error",
+    detailsId: "details-1",
+  } as const
+
+  const state = courseScreen(
+    buildSidebarState(
+      contextFor({ courses: [of], isLoggedIn: false }),
+      {
+        pickedCourse: undefined,
+        currentExercise: undefined,
+        failures: [failure],
+      },
+      NOW,
+    ),
+  )
+
+  expect(SidebarStateSchema.safeParse(state).success).toBe(true)
+  expect(state.notices.map((notice) => notice.kind)).toEqual(["failure", "loggedOut"])
 })
 
 /** A chapter not unlocked yet, which opens at 9.75 points in Osa 1. */

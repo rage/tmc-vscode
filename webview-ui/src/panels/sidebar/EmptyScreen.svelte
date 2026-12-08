@@ -87,10 +87,8 @@
   </div>
   <nav class="help" aria-label="Help">
     {@render link("Installation guide", view.links.installationGuide)}
-    <button
-      type="button"
-      class="link-button"
-      onclick={() => runCommand("workbench.action.openSettings")}>Settings</button
+    <button type="button" class="link-button" onclick={() => send({ kind: "openSettings" })}
+      >Settings</button
     >
     <button
       type="button"

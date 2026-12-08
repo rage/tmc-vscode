@@ -26,7 +26,7 @@ vsCodeTest(
     await expect(courseMenu.getByRole("menuitem", { name: "Find Course Online" })).toBeVisible()
     await page.keyboard.press("Escape")
 
-    await sidebar.expandPart(COURSE_TITLE)
+    await sidebar.expandPart("Exercises")
     await sidebar.openExercise("passing_exercise")
     const moreMenu = await sidebar.openMoreMenu()
     await expect(moreMenu.getByRole("menuitem", { name: "Exercise Page" })).toBeVisible()
@@ -44,7 +44,7 @@ vsCodeTest(
     await vsCodeTest.step("open the exercise in its course workspace", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(COURSE_TITLE)
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
       await expect(page).toHaveTitle(/\(mooc\) \(Workspace\)/, { timeout: 30_000 })
       await expect(code).toBeVisible()
@@ -85,7 +85,7 @@ vsCodeTest(
       await sidebar.goto()
       await sidebar.addNewMoocCourse(COURSE_TITLE)
       await sidebar.runCourseMenuAction("Download All Exercises")
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await expect(sidebar.row("passing_exercise")).toBeVisible()
     })
 

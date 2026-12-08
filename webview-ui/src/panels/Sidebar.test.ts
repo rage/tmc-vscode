@@ -123,10 +123,7 @@ suite("the sidebar", () => {
       const help = within(screen.getByRole("navigation", { name: "Help" }))
       await fireEvent.click(help.getByRole("button", { name: "Settings" }))
       await fireEvent.click(help.getByRole("button", { name: "Report a problem" }))
-      expect(postedMessages).toHaveBeenCalledWith({
-        type: "runCommand",
-        command: "workbench.action.openSettings",
-      })
+      expect(sentActions()).toEqual([{ kind: "openSettings" }])
       expect(postedMessages).toHaveBeenCalledWith({
         type: "runCommand",
         command: "workbench.action.openIssueReporter",

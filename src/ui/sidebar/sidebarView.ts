@@ -4,10 +4,12 @@ import type {
   CourseIdentifier,
   FinishedAction,
   Panel,
+  SidebarNotice,
   SidebarPanel,
   SidebarState,
 } from "../../../shared/lib"
 import {
+  CourseIdentifier as CourseIdentifierNs,
   CourseIdentifierSchema,
   ExerciseIdentifier,
   LocalCourseData,
@@ -22,6 +24,7 @@ import type { PanelHost, PanelMessage } from "../../panels/router"
 import { dispatch } from "../../panels/router"
 import { nextPanelId } from "../../panels/routes"
 import { TmcPanel, webviewContent, webviewOptions } from "../../panels/TmcPanel"
+import { toWebviewError } from "../../panels/webviewError"
 import { cliFolder, Logger, parseDate } from "../../utilities"
 import { actionRegistry } from "../actionRegistry"
 import { backendReachability } from "../backendReachability"
@@ -49,6 +52,18 @@ const DEADLINE_TICK_SLACK_MS = 500
 
 const PICKED_COURSE_KEY = "sidebarPickedCourse"
 
+/** How many failure notices the list holds; older ones drop off. */
+const MAX_FAILURES = 3
+
+let nextFailureSerial = 1
+
+interface SidebarFailure {
+  courseId: CourseIdentifier
+  /** What failed, as `FailureSink.clear` names it. */
+  operation: string
+  notice: Extract<SidebarNotice, { kind: "failure" }>
+}
+
 /**
  * The TestMyCode sidebar: one webview view showing the current exercise, the course and its
  * exercises, built from the host's state on every change.
@@ -62,6 +77,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   private _panel: SidebarPanel = { id: nextPanelId(), type: "Sidebar" }
   private _actionContext: ActionContext | undefined
   private _memento: vscode.Memento | undefined
+  private _failures: SidebarFailure[] = []
   private _lastExercise: WorkspaceExercise | undefined
   private _isWebviewReady = false
   private _pendingRender: ReturnType<typeof setTimeout> | undefined
@@ -99,7 +115,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
    * Sets what the view is drawn from once activation has built it, and follows its changes.
    * Call once.
    *
-   * @param memento Keeps the course picked in the dropdown across windows.
+   * @param memento Keeps the course picked in this window across reloads: the window's own.
    */
   public setActionContext(actionContext: ActionContext, memento: vscode.Memento): void {
     this._actionContext = actionContext
@@ -139,8 +155,36 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
           }
         }),
         // The sidebar stands in for the course home these failures were meant for.
-        shownCourseHome.onDidFail(({ headline, error }) => {
-          void actionContext.dialog.reportError(headline, error ?? new Error(headline))
+        shownCourseHome.onDidFail(({ courseId, headline, error, tone }) => {
+          const webviewError = error ? toWebviewError(error) : { message: headline }
+          this._failures = [
+            ...this._failures.filter((failure) => failure.operation !== headline),
+            {
+              courseId,
+              operation: headline,
+              notice: {
+                kind: "failure" as const,
+                serial: nextFailureSerial++,
+                text:
+                  error && tone === "error"
+                    ? `${headline} ${webviewError.message}`
+                    : webviewError.message,
+                tone,
+                detailsId: webviewError.detailsId ?? null,
+              },
+            },
+          ].slice(-MAX_FAILURES)
+          refresh()
+        }),
+        shownCourseHome.onDidClearFailures(({ courseId, operation }) => {
+          this._failures = this._failures.filter(
+            (failure) =>
+              !(
+                CourseIdentifierNs.equals(failure.courseId, courseId) &&
+                failure.operation === operation
+              ),
+          )
+          refresh()
         }),
       )
     }
@@ -167,6 +211,12 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   }
 
   private _shownCourse: CourseIdentifier | undefined
+
+  /** Takes back the failure notice `serial`. */
+  public dismissFailure(serial: number): void {
+    this._failures = this._failures.filter((failure) => failure.notice.serial !== serial)
+    this.refresh()
+  }
 
   /** Shows `courseId` in the sidebar, the dropdown's pick, until the student picks another. */
   public async pickCourse(courseId: CourseIdentifier): Promise<void> {
@@ -307,9 +357,14 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
       workspaceManager
         ?.getExercises()
         .some((exercise) => ExerciseIdentifier.key(exercise.id) === ExerciseIdentifier.key(last.id))
+    const pickedCourse = picked.success ? picked.data : undefined
+    const shown = this._shownCourse
     return {
-      pickedCourse: picked.success ? picked.data : undefined,
+      pickedCourse,
       currentExercise: active ?? (isLastOnDisk ? last : undefined),
+      failures: this._failures
+        .filter((failure) => shown && CourseIdentifierNs.equals(failure.courseId, shown))
+        .map((failure) => failure.notice),
     }
   }
 
@@ -370,6 +425,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
       },
       post: (message) => this._post(message),
       closeSidePanel: () => TmcPanel.sidePanel?.dispose(),
+      close: () => {},
       showBeside: (route) => {
         if (this._actionContext) {
           TmcPanel.renderBeside(this._extensionContext, this._actionContext, route, undefined)

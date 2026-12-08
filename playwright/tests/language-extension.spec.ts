@@ -29,7 +29,7 @@ vsCodeTest(
     })
 
     await vsCodeTest.step("opening the exercise asks once, with Install", async () => {
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
       await expect(page.getByRole("tab", { name: /passing_exercise\.py/ })).toBeVisible({
         timeout: 30_000,
@@ -49,7 +49,7 @@ vsCodeTest(
         .click()
       await expect(page.getByRole("tab", { name: /passing_exercise\.py/ })).toHaveCount(0)
       await sidebar.goto()
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
       await expect(page.getByRole("tab", { name: /passing_exercise\.py/ })).toBeVisible({
         timeout: 30_000,

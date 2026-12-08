@@ -54,6 +54,12 @@ async function runSidebarAction(
     case "trustWorkspace":
       await vscode.commands.executeCommand("tmc.trustCourseWorkspace")
       return
+    case "openSettings":
+      await vscode.commands.executeCommand("tmc.settings")
+      return
+    case "dismissFailure":
+      registeredSidebar()?.dismissFailure(action.serial)
+      return
     case "selectCourse": {
       // The id comes from the webview, so it may only name an added course.
       if (userData.getCourse(action.courseId).err) {

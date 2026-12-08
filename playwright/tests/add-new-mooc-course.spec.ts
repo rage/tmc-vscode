@@ -56,7 +56,7 @@ vsCodeTest(
 
     await vsCodeTest.step("expand the course's part and see its exercises", async () => {
       // A mooc course names no chapters, so its exercises sit in a part named after the course.
-      await sidebar.expandPart(courseTitle)
+      await sidebar.expandPart("Exercises")
       await sidebar.expectRowStatus(exerciseName, "not started")
     })
 
@@ -123,7 +123,7 @@ vsCodeTest("submitting an exercise gone from the server says so", async ({ page,
   await vsCodeTest.step("open the exercise in its workspace", async () => {
     await sidebar.goto()
     await sidebar.addNewMoocCourse("MOOC Python Course")
-    await sidebar.expandPart("MOOC Python Course")
+    await sidebar.expandPart("Exercises")
     await sidebar.openExercise("passing_exercise")
     await explorerPage.openPath(["src", "passing_exercise.py"])
     await expect(page.getByText("def hello()")).toBeVisible()

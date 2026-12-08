@@ -18,7 +18,7 @@ vsCodeTest("can add new course", async ({ page, webview }) => {
   await vsCodeTest.step("open the sidebar, which offers adding a course", async () => {
     await sidebar.goto()
     await expect(
-      sidebar.frame().getByRole("button", { name: "Add a Course", exact: true }),
+      sidebar.frame().getByRole("button", { name: "Add Course", exact: true }),
     ).toBeVisible({ timeout: 30_000 })
   })
 

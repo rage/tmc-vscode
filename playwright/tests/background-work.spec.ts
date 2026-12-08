@@ -44,7 +44,7 @@ vsCodeTest(
     await sidebar.runNoticeAction(NEW_EXERCISE_NOTICE, "Download")
 
     await expect(sidebar.notice(NEW_EXERCISE_NOTICE)).toBeHidden({ timeout: 30_000 })
-    await sidebar.expandPart(COURSE_TITLE)
+    await sidebar.expandPart("Exercises")
     await expect(sidebar.row(pendingManualExercise.slide.exercise_name)).toBeVisible()
   },
 )

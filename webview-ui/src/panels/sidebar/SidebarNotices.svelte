@@ -8,6 +8,7 @@
   import TextButton from "../../components/TextButton.svelte"
   import ToolbarButton from "../../components/ToolbarButton.svelte"
   import { reducedMotion } from "../../utilities/a11y.svelte"
+  import { vscode } from "../../utilities/vscode"
 
   interface Props {
     notices: SidebarNotice[]
@@ -78,6 +79,8 @@
             action: { kind: "installLanguageExtension", extensionId: notice.extensionId },
           },
         ]
+      case "failure":
+        return []
     }
   }
 
@@ -91,13 +94,22 @@
         return course("dismissAiPolicyChange")
       case "lastExerciseReached":
         return course("dismissLastExerciseReached")
+      case "failure":
+        return { kind: "dismissFailure", serial: notice.serial }
       default:
         return undefined
     }
   }
 
   function keyOf(notice: SidebarNotice, index: number): string {
-    return notice.kind === "updateFailed" ? `updateFailed:${index}` : notice.kind
+    switch (notice.kind) {
+      case "updateFailed":
+        return `updateFailed:${index}`
+      case "failure":
+        return `failure:${notice.serial}`
+      default:
+        return notice.kind
+    }
   }
 </script>
 
@@ -107,7 +119,10 @@
       {#each notices as notice, index (keyOf(notice, index))}
         {@const dismiss = dismissOf(notice)}
         <li class="notice">
-          {#if notice.kind === "checkingLogin"}<vscode-icon
+          {#if notice.kind === "failure"}<vscode-icon
+              name={notice.tone === "error" ? "error" : "warning"}
+              aria-hidden="true"
+            ></vscode-icon>{:else if notice.kind === "checkingLogin"}<vscode-icon
               name="loading"
               spin={!reducedMotion.current}
               aria-hidden="true"
@@ -117,6 +132,13 @@
             {#if notice.kind === "newExercises"}
               <TextButton onclick={() => onreveal(notice.partKey, notice.exerciseIds)}
                 >Show</TextButton
+              >
+            {/if}
+            {#if notice.kind === "failure" && notice.detailsId !== null}
+              {@const detailsId = notice.detailsId}
+              <TextButton
+                onclick={() => vscode.postMessage({ type: "showErrorDetails", detailsId })}
+                >Show Details</TextButton
               >
             {/if}
             {#each buttonsOf(notice) as { label, action } (label)}

@@ -29,7 +29,7 @@ vsCodeTest(
     await vsCodeTest.step("add the mooc course and open the exercise", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(courseTitle)
-      await sidebar.expandPart(courseTitle)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise(exerciseName)
     })
 

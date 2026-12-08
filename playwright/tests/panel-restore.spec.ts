@@ -34,7 +34,7 @@ vsCodeTest(
     await vsCodeTest.step("submit an exercise in its course workspace", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(courseTitle)
-      await sidebar.expandPart(courseTitle)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("mixed_task_exercise")
       await expect(code).toBeVisible()
       await code.click()

@@ -36,7 +36,7 @@ vsCodeTest(
     await vsCodeTest.step("a failure on screen shows in the sidebar alone", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(COURSE_TITLE)
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await failNextArchiveDownload()
 
       await sidebar.runCourseMenuAction("Download All Exercises")
@@ -70,7 +70,7 @@ vsCodeTest(
     await vsCodeTest.step("open the exercise in its course workspace, then log out", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(COURSE_TITLE)
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
       await new ExplorerPage(page).openPath(["src", "passing_exercise.py"])
       await expect(code).toBeVisible({ timeout: 30_000 })
@@ -129,7 +129,7 @@ vsCodeTest(
       await expect(
         sidebar.notices().getByRole("button", { name: "Log In", exact: true }),
       ).toBeVisible()
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.expectRowStatus("passing_exercise", "not started")
       await expect(sidebar.frame().getByRole("alert")).toHaveCount(0)
     })
@@ -155,7 +155,7 @@ vsCodeTest(
     await vsCodeTest.step("download the course's exercise by opening it", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(COURSE_TITLE)
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
     })
 

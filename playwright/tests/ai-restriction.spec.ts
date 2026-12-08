@@ -89,7 +89,7 @@ vsCodeTest(
     await vsCodeTest.step("open an exercise in the course's workspace", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(courseTitle)
-      await sidebar.expandPart(courseTitle)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("failing_exercise")
       await explorerPage.openPath(["src", "failing_exercise.py"])
       await expect(page.getByText("def hello()")).toBeVisible()

@@ -145,7 +145,7 @@ export const addCourseHandlers = {
         return Err(new Error("That course is no longer listed here."))
       }
       if (actionContext.startup.userData.getCourse(listed.id).ok) {
-        await vscode.commands.executeCommand("tmc.courseDetails", listed.id)
+        await showAddedCourse(host, listed.id)
         return Ok(undefined)
       }
       // Silent: the card that asked shows the failure.
@@ -164,7 +164,7 @@ export const addCourseHandlers = {
       await showNextWalkthroughStep(() => walkthroughProgressOf(actionContext)).catch((e) =>
         Logger.warn("Could not show the next walkthrough step", e),
       )
-      await vscode.commands.executeCommand("tmc.courseDetails", listed.id)
+      await showAddedCourse(host, listed.id)
       return Ok(undefined)
     },
   },
@@ -189,6 +189,12 @@ export const addCourseHandlers = {
 
 const NOT_SHOWN = new Error("The add-course screen is no longer shown.")
 const LOGGED_OUT = new Error("Log in to see the courses.")
+
+/** Closes the add-course screen and shows the course in the sidebar. */
+async function showAddedCourse(host: PanelHost, courseId: CourseIdentifier): Promise<void> {
+  await vscode.commands.executeCommand("tmc.courseDetails", courseId)
+  host.close()
+}
 
 /** A listed course, as `addCourse` needs it. */
 interface ListedCourse {

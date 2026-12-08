@@ -31,7 +31,7 @@ vsCodeTest(
     await vsCodeTest.step("download the course's exercise", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(COURSE_TITLE)
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.runCourseMenuAction("Download All Exercises")
       await sidebar.expectRowStatus("passing_exercise", "not started")
     })

@@ -11,8 +11,10 @@ import type {
 import type { ReadyActionContext } from "../../actions/types"
 import type WorkspaceManager from "../../api/workspaceManager"
 import type { UserData } from "../../config/userdata"
+import { messageHandlers } from "../../panels/handlers"
 import { sidebarHandlers } from "../../panels/handlers/sidebar"
 import type { PanelHost } from "../../panels/router"
+import { dispatch } from "../../panels/router"
 import { runCourseAction, runExerciseAction } from "../../ui/courseActions"
 import { registeredSidebar } from "../../ui/sidebar/sidebarView"
 import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
@@ -27,6 +29,7 @@ vi.mock("../../ui/courseActions", () => ({
 const sidebar = vi.hoisted(() => ({
   shownCourse: undefined as CourseIdentifier | undefined,
   pickCourse: vi.fn(async () => {}),
+  dismissFailure: vi.fn(),
 }))
 vi.mock("../../ui/sidebar/sidebarView", () => ({ registeredSidebar: vi.fn(() => sidebar) }))
 
@@ -49,6 +52,7 @@ function host(route: Panel | undefined = SIDEBAR): PanelHost {
     cliFolder: "/cli",
     post: vi.fn(),
     closeSidePanel: vi.fn(),
+    close: vi.fn(),
     showBeside: vi.fn(),
   }
 }
@@ -262,9 +266,78 @@ test.each([
   ["addCourse", "tmc.showAddCourse"],
   ["refresh", "tmcTreeView.refreshCourses"],
   ["trustWorkspace", "tmc.trustCourseWorkspace"],
+  ["openSettings", "tmc.settings"],
 ] as const)("%s runs %s", async function (kind, command) {
   await act({ kind })
 
   expect(executeCommand).toHaveBeenCalledExactlyOnceWith(command)
   expect(registeredSidebar).not.toHaveBeenCalled()
+})
+
+test("dismissFailure takes back that failure notice", async function () {
+  await act({ kind: "dismissFailure", serial: 5 })
+
+  expect(sidebar.dismissFailure).toHaveBeenCalledExactlyOnceWith(5)
+})
+
+suite("acknowledgment", function () {
+  test("every sidebar action is settled back to the sidebar document that sent it", async function () {
+    const shownHost = host()
+
+    await dispatch(
+      { ...messageHandlers, ready: { requiresReady: false, handle: () => {} } },
+      {
+        type: "sidebarAction",
+        sourcePanel: { id: SIDEBAR.id, type: "Sidebar" },
+        actionId: 4,
+        action: exerciseAction(ON_DISK, "runTests"),
+      },
+      { host: shownHost, actionContext: context() },
+    )
+
+    expect(shownHost.post).toHaveBeenCalledWith({
+      type: "actionSettled",
+      target: { id: SIDEBAR.id, type: "Sidebar" },
+      actionId: 4,
+    })
+  })
+
+  test("an action that fails is settled too", async function () {
+    const shownHost = host()
+    executeCommand.mockRejectedValue(new Error("boom"))
+
+    await dispatch(
+      { ...messageHandlers, ready: { requiresReady: false, handle: () => {} } },
+      {
+        type: "sidebarAction",
+        sourcePanel: { id: SIDEBAR.id, type: "Sidebar" },
+        actionId: 6,
+        action: { kind: "logIn" },
+      },
+      { host: shownHost, actionContext: context() },
+    )
+
+    expect(shownHost.post).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "actionSettled", actionId: 6 }),
+    )
+  })
+
+  test("a runCommand from the sidebar is settled when it carries an action id", async function () {
+    const shownHost = host()
+
+    await dispatch(
+      { ...messageHandlers, ready: { requiresReady: false, handle: () => {} } },
+      {
+        type: "runCommand",
+        command: "tmc.logs",
+        sourcePanel: { id: SIDEBAR.id, type: "Sidebar" },
+        actionId: 8,
+      },
+      { host: shownHost, actionContext: context() },
+    )
+
+    expect(shownHost.post).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "actionSettled", actionId: 8 }),
+    )
+  })
 })

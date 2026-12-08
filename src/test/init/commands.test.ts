@@ -1,11 +1,11 @@
 import * as fs from "fs"
 import * as path from "path"
 
-import { Ok } from "ts-results"
+import { Err, Ok } from "ts-results"
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
-import type { LocalCourseData } from "../../../shared/lib"
+import type { CourseIdentifier, LocalCourseData } from "../../../shared/lib"
 import type { ActionContext } from "../../actions/types"
 import { isReady } from "../../actions/types"
 import { errorDetails } from "../../api/errorDetails"
@@ -19,6 +19,7 @@ import { registerTesting } from "../../init/testing"
 import { TmcPanel } from "../../panels/TmcPanel"
 import { ExerciseTestController } from "../../testing/exerciseTestController"
 import * as exerciseFolders from "../../ui/exerciseFolders"
+import { registeredSidebar } from "../../ui/sidebar/sidebarView"
 import { Logger } from "../../utilities"
 import type { WalkthroughMilestone } from "../../window/walkthrough"
 import { tmcLocalCourse } from "../fixtures/courses"
@@ -96,6 +97,12 @@ const expectedServiceFreeCommands = [
 ]
 
 /** A ready context outside any course workspace, holding `courses`. */
+const sidebar = vi.hoisted(() => ({ pickCourse: vi.fn(async () => {}) }))
+vi.mock("../../ui/sidebar/sidebarView", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  registeredSidebar: vi.fn(() => undefined),
+}))
+
 function contextWithCourses(courses: LocalCourseData[]): ActionContext {
   return createMockActionContext({
     startup: {
@@ -341,7 +348,10 @@ suite("registerCommands", function () {
       menuCommands
         .filter(({ entry }) => entry.command === "tmc.showAddCourse")
         .map(({ menu, entry }) => [menu, entry.when === "false"]),
-    ).toEqual([["commandPalette", true]])
+    ).toEqual([
+      ["commandPalette", true],
+      ["view/title", false],
+    ])
   })
 
   // VS Code discards a rejected handler promise, so a command that throws would
@@ -856,23 +866,39 @@ suite("registered command handlers", function () {
     expect(wipe).toHaveBeenCalledWith(actionContext, context)
   })
 
-  test.each(["tmc.myCourses", "tmc.courseDetails"])(
-    "%s shows the sidebar, which picks the course itself",
-    async function (commandId) {
-      const executeCommand = vi
-        .spyOn(vscode.commands, "executeCommand")
-        .mockResolvedValue(undefined)
-      const renderMain = vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
-      const { handlers } = registerAndCollect(
-        contextWithCourses([tmcLocalCourse({ id: 1 }), tmcLocalCourse({ id: 2 })]),
-      )
+  test("tmc.myCourses shows the sidebar, which picks the course itself", async function () {
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    const renderMain = vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
+    const { handlers } = registerAndCollect(
+      contextWithCourses([tmcLocalCourse({ id: 1 }), tmcLocalCourse({ id: 2 })]),
+    )
 
-      await handlers.get(commandId)?.(idOfTmcCourse(1))
+    await handlers.get("tmc.myCourses")?.()
 
-      expect(executeCommand).toHaveBeenCalledWith("tmc.sidebar.focus")
-      expect(renderMain).not.toHaveBeenCalled()
-    },
-  )
+    expect(executeCommand).toHaveBeenCalledWith("tmc.sidebar.focus")
+    expect(renderMain).not.toHaveBeenCalled()
+  })
+
+  test("tmc.courseDetails shows the sidebar on the course it names, if added", async function () {
+    vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    vi.mocked(registeredSidebar).mockReturnValue(sidebar as never)
+    const courses = [tmcLocalCourse({ id: 1 }), tmcLocalCourse({ id: 2 })]
+    const actionContext = createMockActionContext({
+      startup: {
+        userData: {
+          getCourses: () => courses,
+          getCourse: (id: CourseIdentifier) =>
+            id.kind === "tmc" && id.data.courseId === 2 ? Ok(courses[1]) : Err(new Error("none")),
+        } as unknown as UserData,
+      },
+    })
+    const { handlers } = registerAndCollect(actionContext)
+
+    await handlers.get("tmc.courseDetails")?.(idOfTmcCourse(2))
+    await handlers.get("tmc.courseDetails")?.(idOfTmcCourse(404))
+
+    expect(sidebar.pickCourse).toHaveBeenCalledExactlyOnceWith(idOfTmcCourse(2))
+  })
 
   test("tmc.showWelcome opens the walkthrough package.json contributes, on the next step", async function () {
     const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)

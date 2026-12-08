@@ -621,7 +621,7 @@ async function activateInner(
   init.registerCommands(commandTable, context, actionContext, testController)
   canOfferLogin = readyContext !== undefined
   onPanelContext(actionContext)
-  sidebar.setActionContext(actionContext, globalState)
+  sidebar.setActionContext(actionContext, workspaceState)
   context.subscriptions.push(
     TmcPanel.showSubmissionViews(context, actionContext),
     TmcPanel.showLoginScreens(context, actionContext),

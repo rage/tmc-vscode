@@ -240,6 +240,18 @@ export const SidebarNoticeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("lastExerciseReached"), text: z.string() }),
   /** Install. */
   z.object({ kind: z.literal("languageExtension"), text: z.string(), extensionId: z.string() }),
+  /**
+   * Something the student started on the course failed. Show Details sends `showErrorDetails`
+   * with `detailsId` when set; dismissing sends `dismissFailure` with `serial`.
+   */
+  z.object({
+    kind: z.literal("failure"),
+    serial: z.number(),
+    text: z.string(),
+    /** `warning` for an action held back rather than failed. */
+    tone: z.enum(["error", "warning"]),
+    detailsId: z.string().nullable(),
+  }),
 ])
 
 export type SidebarNotice = z.infer<typeof SidebarNoticeSchema>
@@ -320,6 +332,9 @@ export const SidebarActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("addCourse") }),
   z.object({ kind: z.literal("refresh") }),
   z.object({ kind: z.literal("trustWorkspace") }),
+  /** Opens the TestMyCode settings. */
+  z.object({ kind: z.literal("openSettings") }),
+  z.object({ kind: z.literal("dismissFailure"), serial: z.number() }),
   /** Shows the course here, or opens its workspace when this window is another course's. */
   z.object({ kind: z.literal("selectCourse"), courseId: CourseIdentifierSchema }),
   z.object({ kind: z.literal("enrollAgain"), courseId: CourseIdentifierSchema }),

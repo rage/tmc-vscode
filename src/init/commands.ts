@@ -18,6 +18,7 @@ import { TmcPanel } from "../panels/TmcPanel"
 import type { ExerciseTestController } from "../testing/exerciseTestController"
 import { closeCompletedExercises } from "../ui/exerciseFolders"
 import type { LoginOptions } from "../ui/loginScreens"
+import { registeredSidebar } from "../ui/sidebar/sidebarView"
 import { SIDEBAR_VIEW_ID } from "../ui/sidebar/viewId"
 import { showAccountMenu } from "../ui/statusBarAccount"
 import { showExerciseActions } from "../ui/statusBarExercise"
@@ -136,8 +137,12 @@ export function registerCommands(
     commands.closeExercise(readyContext, resource),
   )
 
-  // The sidebar picks the course it shows; these only bring it into sight.
-  register("tmc.courseDetails", instant("view"), showSidebar)
+  register("tmc.courseDetails", instant("view"), async (courseId?: CourseIdentifier) => {
+    if (courseId && readyContext.startup.userData.getCourse(courseId).ok) {
+      await registeredSidebar()?.pickCourse(courseId)
+    }
+    await showSidebar()
+  })
   register("tmc.myCourses", instant("view"), showSidebar)
 
   register("tmc.closeCompletedExercises", ACTION, async (given?: CourseIdentifier) => {

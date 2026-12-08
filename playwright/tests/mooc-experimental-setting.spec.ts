@@ -45,7 +45,7 @@ vsCodeTest.describe(() => {
       const settings = JSON.parse(fs.readFileSync(settingsFile, "utf-8")) as Record<string, unknown>
       fs.writeFileSync(settingsFile, JSON.stringify({ ...settings, [SETTING]: false }))
       await sidebar.goto()
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
       await page.locator(".monaco-editor").first().click()
       await submitButton(page).click()

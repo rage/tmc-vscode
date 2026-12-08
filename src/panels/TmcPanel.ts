@@ -595,6 +595,7 @@ export class TmcPanel {
       },
       post: (message) => this._postMessage(message),
       closeSidePanel: () => TmcPanel.sidePanel?.dispose(),
+      close: () => this.dispose(),
       showBeside: (route) =>
         TmcPanel.renderBeside(
           extensionContext,

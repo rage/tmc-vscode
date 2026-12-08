@@ -529,13 +529,6 @@ export function downloadStatusOf(
   return downloadFailures.has(id) ? "downloadFailed" : undefined
 }
 
-/** Whether an exercise in `status` can be downloaded: it is not on disk, nor on its way. */
-export function isDownloadable(status: ExerciseView["status"]): boolean {
-  return (
-    status === "missing" || status === "new" || status === "expired" || status === "downloadFailed"
-  )
-}
-
 /** A tmc part's slug prefix as a student reads it: `part01` is "Part 1". */
 export function partLabel(name: string): string {
   const number = name.match(/^part0*(\d+)$/i)?.[1]

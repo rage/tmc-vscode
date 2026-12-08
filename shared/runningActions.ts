@@ -3,6 +3,7 @@ import { z } from "zod"
 import type { CourseHomeAction, CourseHomeExerciseAction } from "./courseHome"
 import { CourseIdentifier, ExerciseIdentifier } from "./enum"
 import type { RunnableCommand } from "./protocol"
+import type { SidebarAction } from "./sidebar"
 
 /** What runs on one exercise's files; any two of these on one exercise conflict. */
 export const ExerciseOperationSchema = z.enum([
@@ -87,21 +88,6 @@ export function isRefreshKey(key: ActionKey): boolean {
 }
 
 /**
- * The keys whose running a screen showing course `courseId` shows as a refresh of it: of the
- * course, of every course, or the exercise update check that ends each.
- */
-export function refreshKeysOf(courseId: CourseIdentifier): ActionKey[] {
-  return [
-    ActionKeys.course(courseId, "refresh"),
-    ActionKeys.course(courseId, "backgroundRefresh"),
-    ActionKeys.global("refresh"),
-    ActionKeys.global("backgroundRefresh"),
-    ActionKeys.global("updateCheck"),
-    ActionKeys.global("backgroundUpdateCheck"),
-  ]
-}
-
-/**
  * The key a course home button runs, which it shows as pending while it does: the course's
  * own action, or the one of the command it runs.
  */
@@ -141,6 +127,48 @@ export function courseHomeExerciseActionKey(
   action: CourseHomeExerciseAction,
 ): ActionKey {
   return action === "open" ? ActionKeys.exerciseFolder(exerciseId) : ActionKeys.exercise(exerciseId)
+}
+
+/**
+ * The key a sidebar button shows as pending: the running action it starts where the host has
+ * one, else a key of its own, pending from the click until the host settles the action.
+ */
+export function sidebarActionKey(action: SidebarAction): ActionKey {
+  switch (action.kind) {
+    case "logIn":
+      return ActionKeys.global("login")
+    case "logOut":
+      return ActionKeys.global("logout")
+    case "refresh":
+      return ActionKeys.global("refresh")
+    case "addCourse":
+    case "trustWorkspace":
+    case "openSettings":
+      return `sidebar/${action.kind}`
+    case "dismissFailure":
+      return `sidebar/${action.kind}/${action.serial}`
+    case "selectCourse":
+    case "enrollAgain":
+      return `sidebar/${action.kind}/${CourseIdentifier.key(action.courseId)}`
+    case "course":
+      return courseHomeActionKey(action.courseId, action.action)
+    case "installLanguageExtension":
+      return ActionKeys.languageExtension(action.extensionId)
+    case "exercise":
+      switch (action.action) {
+        case "runTests":
+          return ActionKeys.testRequest(action.exerciseId)
+        case "open":
+        case "download":
+        case "reset":
+          return courseHomeExerciseActionKey(action.exerciseId, action.action)
+        case "submit":
+        case "logInToSubmit":
+          return ActionKeys.exercise(action.exerciseId)
+        default:
+          return `sidebar/exercise/${ExerciseIdentifier.key(action.exerciseId)}/${action.action}`
+      }
+  }
 }
 
 /**

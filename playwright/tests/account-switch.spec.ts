@@ -43,7 +43,7 @@ vsCodeTest.describe(() => {
         await new AddCoursePage(page, webview).addMoocCourse(courseTitle)
         await sidebar.goto()
         await sidebar.expectCourse(courseTitle)
-        await sidebar.expandPart(courseTitle)
+        await sidebar.expandPart("Exercises")
         await sidebar.openExercise(exerciseName)
         await expect(sourceTab).toBeVisible()
       })
@@ -68,7 +68,7 @@ vsCodeTest.describe(() => {
         // Their course is set aside with the exercises.
         await expect(sidebar.courseDropdown()).toBeHidden()
         await expect(
-          sidebar.frame().getByRole("button", { name: "Add a Course", exact: true }),
+          sidebar.frame().getByRole("button", { name: "Add Course", exact: true }),
         ).toBeVisible()
         await expect(sourceTab).toBeHidden()
       })
@@ -83,7 +83,7 @@ vsCodeTest.describe(() => {
         ).toBeVisible()
         await expect(moocLoginPage.modalDialog()).toBeHidden()
         await sidebar.expectCourse(courseTitle)
-        await sidebar.expandPart(courseTitle)
+        await sidebar.expandPart("Exercises")
         await expect(sidebar.row(exerciseName)).toBeVisible()
       })
     },

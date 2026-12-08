@@ -22,7 +22,7 @@ vsCodeTest(
       async () => {
         await sidebar.goto()
         await sidebar.addNewMoocCourse(courseTitle)
-        await sidebar.expandPart(courseTitle)
+        await sidebar.expandPart("Exercises")
         await sidebar.expectRowStatus("passing_exercise", "not started")
         await expect(sidebar.block()).toContainText("Continue with")
         await expect(sidebar.notificationToast(`Added ${courseTitle}.`)).toBeHidden()
@@ -78,7 +78,7 @@ vsCodeTest(
       async () => {
         await sidebar.goto()
         await sidebar.addNewMoocCourse(courseTitle)
-        await sidebar.expandPart(courseTitle)
+        await sidebar.expandPart("Exercises")
         await sidebar.expectRowStatus("mixed_task_exercise", "not started")
         await sidebar.openExercise("mixed_task_exercise")
         await expect(page).toHaveTitle(/\(mooc\) \(Workspace\)/, { timeout: 30_000 })
@@ -90,7 +90,7 @@ vsCodeTest(
       "in the course workspace, selecting it shows its code again",
       async () => {
         await sidebar.goto()
-        await sidebar.expandPart(courseTitle)
+        await sidebar.expandPart("Exercises")
         await sidebar.openExercise("mixed_task_exercise")
         await expect(code).toBeVisible()
       },

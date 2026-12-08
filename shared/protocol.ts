@@ -676,7 +676,7 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("runCommand"),
     command: RunnableCommandSchema,
-    sourcePanel: targetPanelSchema("ExerciseSubmission").optional(),
+    sourcePanel: targetPanelSchema("ExerciseSubmission", "Sidebar").optional(),
     actionId: z.number().optional(),
   }),
 ])

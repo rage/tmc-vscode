@@ -169,11 +169,11 @@ export class SidebarPage extends TmcPage {
    * logged-in empty screen.
    */
   public async openAddCourse(): Promise<AddCoursePage> {
-    const empty = this.frame().getByRole("button", { name: "Add a Course", exact: true })
+    const empty = this.frame().getByRole("button", { name: "Add Course", exact: true })
     if (!(await empty.isVisible())) {
       await this.openCourseList()
     }
-    await this.frame().getByRole("button", { name: "Add a Course", exact: true }).click()
+    await this.frame().getByRole("button", { name: "Add Course", exact: true }).click()
     // By heading: a panel revealed again keeps its place, behind webviews opened since.
     return new AddCoursePage(this.page, await this.panelHeaded("Add Course"))
   }

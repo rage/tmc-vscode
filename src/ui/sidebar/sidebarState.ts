@@ -28,6 +28,7 @@ import {
   pendingReviewSentence,
   submitRefusalLabel,
   submitRefusalSentence,
+  triesLeftText,
 } from "../../../shared/lib"
 import type { ActionContext, ReadyActionContext } from "../../actions/types"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
@@ -61,6 +62,8 @@ export interface SidebarSelection {
   pickedCourse: CourseIdentifier | undefined
   /** The exercise the block is on: the active editor's, else the one last shown. */
   currentExercise: WorkspaceExercise | undefined
+  /** Failures of what the student started on the shown course, newest last. */
+  failures?: Extract<SidebarNotice, { kind: "failure" }>[]
 }
 
 /**
@@ -137,24 +140,23 @@ export function buildSidebarState(
     },
     switchClosesOpenFolder: isFolderOpen,
     courses: courseEntries(readyContext, courses, courseId, partsOf),
-    notices: noticesOf(readyContext, course, home.val, parts),
+    notices: [...(selection.failures ?? []), ...noticesOf(readyContext, course, home.val, parts)],
     parts: sidebarParts(parts, current?.id, now),
   }
 }
 
-/** The course workspace's course, else the one picked, else the first. */
+/** The course picked in this window, else the course workspace's course, else the first. */
 function shownCourseId(
   actionContext: ReadyActionContext,
   courses: readonly LocalCourseData[],
   picked: CourseIdentifier | undefined,
 ): CourseIdentifier {
   const ids = courses.map((course) => LocalCourseData.getCourseId(course))
-  const open = openCourseId(actionContext)
-  if (open) {
-    return open
-  }
   const isPickedAdded = picked && ids.some((id) => CourseIdentifier.equals(id, picked))
-  return isPickedAdded ? picked : (ids[0] as CourseIdentifier)
+  if (isPickedAdded) {
+    return picked
+  }
+  return openCourseId(actionContext) ?? (ids[0] as CourseIdentifier)
 }
 
 function accountOf({ authState }: ActionContext): SidebarAccount {
@@ -429,14 +431,32 @@ function partDue(part: PartView, now: Date): SidebarDue | null {
 /** Rows other than the current one name only a state that is moving or needs a hand. */
 const ALWAYS_WORDED = new Set<SidebarExerciseStatus>(["grading", "downloading", "downloadFailed"])
 
+/** How a screen reader names each standing; a closed row names its reason instead. */
+const SPOKEN_STATUS: Record<Exclude<SidebarExerciseStatus, "closed">, string> = {
+  notStarted: "not started",
+  inProgress: "in progress",
+  grading: "grading",
+  passed: "passed",
+  inReview: "in review",
+  downloading: "downloading",
+  downloadFailed: "download failed",
+  browserOnly: "on the course page",
+  removed: "removed from the course",
+}
+
 function exerciseRow(exercise: ExerciseView, isCurrent: boolean, now: Date): SidebarExerciseRow {
   const standing = standingOf(exercise, now)
   const isNew = exercise.status === "new"
+  const canEarn = standing.status === "notStarted" || standing.status === "inProgress"
+  const tries = canEarn ? triesLeftText(exercise.triesLeft) : undefined
   const spoken = [
-    standing.word ?? (standing.status === "notStarted" ? "not started" : standing.status),
+    standing.status === "closed"
+      ? (standing.word ?? "closed").toLowerCase()
+      : SPOKEN_STATUS[standing.status],
     ...(exercise.availablePoints > 0
       ? [`${exercise.awardedPoints} of ${exercise.availablePoints} points`]
       : []),
+    ...(tries ? [tries] : []),
     ...(isNew ? ["new"] : []),
     ...(exercise.isUpdateable ? ["update available"] : []),
   ]
@@ -449,7 +469,7 @@ function exerciseRow(exercise: ExerciseView, isCurrent: boolean, now: Date): Sid
     isNew,
     isOnDisk: exercise.onDisk !== undefined,
     isUpdateable: exercise.isUpdateable,
-    accessibleStatus: spoken.join(", ").toLowerCase(),
+    accessibleStatus: spoken.join(", "),
   }
 }
 

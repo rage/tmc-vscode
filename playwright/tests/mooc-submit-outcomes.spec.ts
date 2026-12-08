@@ -59,14 +59,15 @@ const allowAiIn = (courseId: string): Promise<void> =>
 
 /**
  * Adds `course`, opens `exercise` from its part and leaves its source file focused. Exercises
- * the backend gives no chapter sit in a part named after the course; `part` names the chapter of one that has it.
+ * the backend gives no chapter sit in the part "Exercises"; `part` names the chapter of one that
+ * has it.
  */
 async function openExercise(
   page: Page,
   sidebar: SidebarPage,
   course: string,
   exercise: string,
-  part = course,
+  part = "Exercises",
 ): Promise<void> {
   await allowAiIn(pythonCourse.id)
   await sidebar.goto()

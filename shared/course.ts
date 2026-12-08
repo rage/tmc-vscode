@@ -219,10 +219,6 @@ export function isSoftDeadlineBinding({
   return !!softDeadline && deadline !== null && Date.parse(softDeadline) < Date.parse(deadline)
 }
 
-/** What missing a binding soft deadline costs, as one sentence for the student. */
-export const SOFT_DEADLINE_PENALTY =
-  "An exercise submitted after its soft deadline still counts, but awards only 75% of its points."
-
 /**
  * Why the backend would refuse a submission of an exercise, as far as its stored data tells:
  * its chapter is locked (`chapterNotUnlockedYet`, `chapterCompletedAndLocked`) or has not
@@ -518,17 +514,6 @@ function chapterReference(chapter: PrecedingChapter): string {
 /** Points from courses.mooc.fi, which counts them as 32-bit floats, to at most two decimals. */
 function pointsOf(points: number): string {
   return String(Math.round(points * 100) / 100)
-}
-
-/**
- * The sentence that stands in for a part's browser exercises left out of the view, e.g. "2 more
- * exercises are done on the course page."
- *
- * @param isAll The part shows no other exercises, so these are not "more".
- */
-export function hiddenBrowserExercisesSentence(count: number, isAll: boolean): string {
-  const exercises = `${count}${isAll ? "" : " more"} ${count === 1 ? "exercise is" : "exercises are"}`
-  return `${exercises} done on the course page.`
 }
 
 /** What a teacher's review of an exercise waits for. */

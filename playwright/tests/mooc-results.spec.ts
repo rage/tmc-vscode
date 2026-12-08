@@ -20,7 +20,7 @@ vsCodeTest("a failing submission lists the server's tests", async ({ page, webvi
   await vsCodeTest.step("open the exercise", async () => {
     await sidebar.goto()
     await sidebar.addNewMoocCourse(courseTitle)
-    await sidebar.expandPart(courseTitle)
+    await sidebar.expandPart("Exercises")
     await sidebar.openExercise("failing_exercise")
   })
 
@@ -46,7 +46,7 @@ vsCodeTest(
     await vsCodeTest.step("open the exercise, which downloads it", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(courseTitle)
-      await sidebar.expandPart(courseTitle)
+      await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
       await sidebar.goto()
     })
@@ -79,7 +79,7 @@ vsCodeTest(
     await vsCodeTest.step("open the exercise, which has one try, in its workspace", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(courseTitle)
-      await sidebar.expandPart(courseTitle)
+      await sidebar.expandPart("Exercises")
       await sidebar.expectRowStatus("limited_tries_exercise", /1 try left/)
       await sidebar.openExercise("limited_tries_exercise")
       await expect(page.getByText("def hello()")).toBeVisible()
@@ -103,7 +103,7 @@ vsCodeTest(
       await expect(sidePanel.getByRole("button", { name: "Submit Again" })).toHaveCount(0)
       await expect(sidePanel.getByRole("button", { name: "Show Model Solution" })).toHaveCount(0)
       await sidebar.goto()
-      await sidebar.expandPart(courseTitle)
+      await sidebar.expandPart("Exercises")
       await sidebar.expectRowStatus("limited_tries_exercise", "out of tries")
       await expect(sidebar.blockButton("Submit")).toHaveCount(0)
       await page.getByText("def hello()").click()

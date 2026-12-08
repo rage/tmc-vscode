@@ -25,7 +25,7 @@ vsCodeTest(
     await vsCodeTest.step("the sidebar counts it as done on the course page", async () => {
       await sidebar.goto()
       await sidebar.addNewMoocCourse(COURSE_TITLE)
-      await sidebar.expandPart(COURSE_TITLE)
+      await sidebar.expandPart("Exercises")
       await expect(sidebar.row("mixed_task_exercise")).toBeVisible()
       await sidebar.expectRowStatus("1 exercise", "on the course page")
       await expect(browserRow).toHaveCount(0)
