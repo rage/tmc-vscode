@@ -5,7 +5,7 @@ import { CourseIdentifier as CourseIdentifierNs, ExerciseIdentifier } from "../.
 
 /**
  * Remembers which exercises have updates available, per course, and which downloaded ones
- * their backend no longer has, for the Courses view.
+ * their backend no longer has, for the sidebar.
  *
  * Finding them spawns several CLI processes per course, so the view cannot recompute
  * them on every render. In memory on purpose: `tmc.updateExercises silent` runs at

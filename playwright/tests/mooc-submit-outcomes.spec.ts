@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test"
 import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { failingExercise, passingExercise, pythonCourse } from "../../backend/mooc/fixtures"
 import { vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -57,31 +57,33 @@ const submitButton = (page: Page): Locator =>
 const allowAiIn = (courseId: string): Promise<void> =>
   postMock("mooc-mock/set-ai-policy", { course_id: courseId, ai_policy: "full_use" })
 
-/** Adds `course`, downloads `exercise` and leaves its source file focused. */
+/**
+ * Adds `course`, opens `exercise` from its part and leaves its source file focused. Exercises
+ * the backend gives no chapter sit in a part named after the course; `part` names the chapter of one that has it.
+ */
 async function openExercise(
   page: Page,
-  coursesView: CoursesViewPage,
+  sidebar: SidebarPage,
   course: string,
   exercise: string,
+  part = course,
 ): Promise<void> {
   await allowAiIn(pythonCourse.id)
-  await coursesView.goto()
-  await coursesView.addNewMoocCourse(course)
-  await coursesView.expand(coursesView.row(course))
-  const row = coursesView.row(exercise)
-  await row.click()
-  await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
+  await sidebar.goto()
+  await sidebar.addNewMoocCourse(course)
+  await sidebar.expandPart(part)
+  await sidebar.openExercise(exercise)
   await page.locator(".monaco-editor").first().click()
 }
 
 vsCodeTest(
   "a compile error is a graded failure that shows the server's output",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     await setOutcome(failingExercise.slide.exercise_id, "compileFailed")
 
-    await openExercise(page, coursesView, "MOOC Extra Course", "failing_exercise")
+    await openExercise(page, sidebar, "MOOC Extra Course", "failing_exercise")
     await submitButton(page).click()
 
     await expect(sidePanel.getByText("Your code did not compile on the server.")).toBeVisible()
@@ -92,11 +94,11 @@ vsCodeTest(
 vsCodeTest(
   "a run that could not be graded is reported as failed, not as a wrong answer",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     await setOutcome(failingExercise.slide.exercise_id, "genericError")
 
-    await openExercise(page, coursesView, "MOOC Extra Course", "failing_exercise")
+    await openExercise(page, sidebar, "MOOC Extra Course", "failing_exercise")
     await submitButton(page).click()
 
     await expect(
@@ -109,11 +111,11 @@ vsCodeTest(
 vsCodeTest(
   "a failed submission, an edit, and a passing one on one exercise",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     await setOutcome(passingExercise.slide.exercise_id, "failing")
 
-    await openExercise(page, coursesView, "MOOC Python Course", "passing_exercise")
+    await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise")
     await submitButton(page).click()
     await expect(sidePanel.getByRole("heading", { name: "Not passed", exact: true })).toBeVisible()
 
@@ -134,10 +136,10 @@ for (const [status, message] of [
   vsCodeTest(
     `a ${status} answer to a submit is reported, and the next submit goes through`,
     async ({ page, webview }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       const tmc = new TmcPage(page, webview)
       const sidePanel = tmc.getSidePanel()
-      await openExercise(page, coursesView, "MOOC Python Course", "passing_exercise")
+      await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise")
 
       await failNext("submitClientExercise", status)
       await submitButton(page).click()
@@ -152,7 +154,7 @@ for (const [status, message] of [
 vsCodeTest(
   "a deadline that passes between download and submit refuses the submit",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const tmc = new TmcPage(page, webview)
     const chapter = {
       id: "c0c0c0c0-0000-4000-8000-000000000009",
@@ -163,7 +165,7 @@ vsCodeTest(
       exercise_id: passingExercise.slide.exercise_id,
       chapter: { ...chapter, deadline: "2100-01-01T00:00:00.000Z" },
     })
-    await openExercise(page, coursesView, "MOOC Python Course", "passing_exercise")
+    await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise", "Loops")
 
     await postMock("mooc-mock/set-exercise-chapter", {
       exercise_id: passingExercise.slide.exercise_id,
@@ -178,10 +180,10 @@ vsCodeTest(
 vsCodeTest(
   "an unreachable backend fails a submit, and the next one succeeds",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const tmc = new TmcPage(page, webview)
     const sidePanel = tmc.getSidePanel()
-    await openExercise(page, coursesView, "MOOC Python Course", "passing_exercise")
+    await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise")
 
     await postMock("mooc-mock/set-connections-dropped", { dropped: true })
     await submitButton(page).click()
@@ -196,7 +198,7 @@ vsCodeTest(
 vsCodeTest(
   "a submit refused for a chapter that locked since the download says why it is locked",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const tmc = new TmcPage(page, webview)
     const chapter = {
       id: "c0c0c0c0-0000-4000-8000-000000000009",
@@ -207,7 +209,7 @@ vsCodeTest(
       exercise_id: passingExercise.slide.exercise_id,
       chapter,
     })
-    await openExercise(page, coursesView, "MOOC Python Course", "passing_exercise")
+    await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise", "Loops")
 
     await postMock("mooc-mock/set-exercise-chapter", {
       exercise_id: passingExercise.slide.exercise_id,
@@ -232,6 +234,12 @@ vsCodeTest(
       tmc,
       /Get 10 points in chapter 1 \(Basics\) to submit passing_exercise\. You have 3\./,
     )
-    await expect(coursesView.row("Loops")).toHaveAccessibleName(/needs 10 points in chapter 1/)
+
+    await sidebar.refresh()
+    await expect(sidebar.row("Loops")).toHaveAccessibleName(/^Loops.*locked/, { timeout: 30_000 })
+    await expect(
+      sidebar.frame().getByText("Opens at 10 points in Basics. You have 3."),
+    ).toBeVisible()
+    await expect(sidebar.row("passing_exercise")).toHaveCount(0)
   },
 )

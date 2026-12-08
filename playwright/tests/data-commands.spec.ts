@@ -4,9 +4,9 @@ import { join } from "node:path"
 import { expect } from "@playwright/test"
 
 import { vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
 import { QuickPickPage } from "../pages/quick-pick"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -36,21 +36,20 @@ function findExerciseDir(root: string): string | undefined {
   return undefined
 }
 
-async function downloadExercise(coursesView: CoursesViewPage): Promise<void> {
-  await coursesView.goto()
-  await coursesView.addNewMoocCourse(COURSE)
-  await coursesView.expand(coursesView.row(COURSE))
-  const row = coursesView.row(EXERCISE)
-  await coursesView.downloadExercise(row)
+/** Downloads the course's exercises, leaving the window where it is, and waits for the folder. */
+async function downloadExercise(sidebar: SidebarPage, projectsDir: string): Promise<void> {
+  await sidebar.goto()
+  await sidebar.addNewMoocCourse(COURSE)
+  await sidebar.runCourseMenuAction("Download All Exercises")
+  await expect.poll(() => findExerciseDir(projectsDir), { timeout: 60_000 }).toBeDefined()
 }
 
 vsCodeTest(
   "Wipe All Extension Data deletes the exercises and starts the extension over",
   async ({ page, projectsDir, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const tmc = new TmcPage(page, webview)
-    await downloadExercise(coursesView)
-    expect(findExerciseDir(projectsDir)).toBeDefined()
+    await downloadExercise(sidebar, projectsDir)
 
     await tmc.reloadingWindow(async () => {
       await tmc.runPaletteCommand("TestMyCode: Wipe All Extension Data...")
@@ -60,8 +59,8 @@ vsCodeTest(
     })
 
     await expect.poll(() => findExerciseDir(projectsDir)).toBeUndefined()
-    await coursesView.goto()
-    await expect(coursesView.row(COURSE)).toHaveCount(0)
+    await sidebar.goto()
+    await expect(sidebar.courseDropdown()).toHaveCount(0)
     await expect(
       page
         .locator('[id="workbench.parts.statusbar"]')
@@ -73,9 +72,9 @@ vsCodeTest(
 vsCodeTest(
   "Move Exercises Folder moves a downloaded exercise to the chosen folder",
   async ({ page, projectsDir, vsCode, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const target = fs.mkdtempSync(join(projectsDir, "moved-"))
-    await downloadExercise(coursesView)
+    await downloadExercise(sidebar, projectsDir)
     const before = findExerciseDir(projectsDir)
     expect(before).toBeDefined()
 
@@ -83,23 +82,23 @@ vsCodeTest(
     await vsCode.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
     }, target)
-    await coursesView.runPaletteCommand("TestMyCode: Move Exercises Folder...")
+    await sidebar.runPaletteCommand("TestMyCode: Move Exercises Folder...")
 
     await expect.poll(() => findExerciseDir(target), { timeout: 60_000 }).toBeDefined()
-    await expect(coursesView.notificationToast("Failed to move")).toBeHidden()
+    await expect(sidebar.notificationToast("Failed to move")).toBeHidden()
   },
 )
 
 vsCodeTest(
   "Delete Generated Files removes what a build left in the exercise",
   async ({ page, projectsDir, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
-    await downloadExercise(coursesView)
+    const sidebar = new SidebarPage(page, webview)
+    await downloadExercise(sidebar, projectsDir)
     const dir = findExerciseDir(projectsDir) ?? ""
     const generated = join(dir, "src", "__pycache__")
     fs.mkdirSync(generated, { recursive: true })
     fs.writeFileSync(join(generated, "passing_exercise.cpython-312.pyc"), "")
-    await coursesView.openCourseWorkspace(COURSE)
+    await sidebar.openCourseWorkspace()
     await new ExplorerPage(page).openPath(["src", "passing_exercise.py"])
     await page.getByText("def hello()").click()
 
@@ -111,10 +110,10 @@ vsCodeTest(
 )
 
 vsCodeTest("the account menu of a logged-in student logs them out", async ({ page, webview }) => {
-  const coursesView = new CoursesViewPage(page, webview)
+  const sidebar = new SidebarPage(page, webview)
   const quickPick = new QuickPickPage(page)
-  await coursesView.goto()
-  await coursesView.logInToMooc()
+  await sidebar.goto()
+  await sidebar.logInToMooc()
 
   await page
     .locator('[id="workbench.parts.statusbar"]')
@@ -123,5 +122,16 @@ vsCodeTest("the account menu of a logged-in student logs them out", async ({ pag
   await quickPick.expectItem("Log Out")
   await quickPick.selectByLabel("Log Out")
 
-  await expect(coursesView.statusBarMessage("Logged out.")).toBeVisible()
+  await expect(sidebar.statusBarMessage("Logged out.")).toBeVisible()
+})
+
+vsCodeTest("the sidebar's account line logs a student out", async ({ page, webview }) => {
+  const sidebar = new SidebarPage(page, webview)
+  await sidebar.goto()
+  await sidebar.addNewMoocCourse(COURSE)
+
+  await sidebar.logOut()
+
+  await expect(sidebar.statusBarMessage("Logged out.")).toBeVisible()
+  await expect(sidebar.notices().getByRole("button", { name: "Log In", exact: true })).toBeVisible()
 })

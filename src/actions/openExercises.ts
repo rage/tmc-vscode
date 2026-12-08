@@ -63,8 +63,8 @@ export async function openExercises(
 }
 
 /**
- * Opens given exercises, first downloading any not present locally: the Courses view offers
- * Open on exercises never downloaded.
+ * Opens given exercises, first downloading any not present locally: the sidebar opens
+ * exercises never downloaded.
  *
  * @param onDownloaded Runs once the exercises are on disk, before they join the workspace,
  * which can take seconds: e.g. to show the file the student is waiting for.

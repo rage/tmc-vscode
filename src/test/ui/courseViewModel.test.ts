@@ -9,13 +9,13 @@ import type {
 import { ExerciseIdentifier, makeTmcKind } from "../../../shared/lib"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
-import type { CourseViewState, PartView } from "../../ui/treeview/courseViewModel"
+import type { CourseViewState, PartView } from "../../ui/courseViewModel"
 import {
   buildCourseView,
   exercisesToDownload,
   nextExerciseAfter,
   onDiskByCourse,
-} from "../../ui/treeview/courseViewModel"
+} from "../../ui/courseViewModel"
 import {
   MOOC_COURSE_ID,
   moocCourseExercise,

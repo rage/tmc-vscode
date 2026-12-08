@@ -1,11 +1,6 @@
 import { getContext, setContext } from "svelte"
 
-import type {
-  CourseDetailsPanel,
-  ExerciseSubmissionPanel,
-  Remedy,
-  RunnableCommand,
-} from "../../../shared/lib"
+import type { ExerciseSubmissionPanel, Remedy, RunnableCommand } from "../../../shared/lib"
 import { runnableCommandKey } from "../../../shared/lib"
 import { runningActions } from "./runningActions.svelte"
 import { vscode } from "./vscode"
@@ -24,9 +19,7 @@ const COMMAND_RUNNER = Symbol("commandRunner")
  * Runs the commands of `panel`'s buttons as actions the host settles, for every component under
  * the screen. Call during the screen's component initialization.
  */
-export function provideCommandRunner(
-  panel: CourseDetailsPanel | ExerciseSubmissionPanel,
-): CommandRunner {
+export function provideCommandRunner(panel: ExerciseSubmissionPanel): CommandRunner {
   const sourcePanel = { id: panel.id, type: panel.type }
   const runner: CommandRunner = {
     run(command) {

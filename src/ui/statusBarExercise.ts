@@ -243,7 +243,7 @@ export async function showExerciseActions(
     stored.ok && stored.val.exercise.kind === "mooc"
       ? exerciseMaterialUrl(stored.val.exercise.data)
       : undefined
-  // The same actions, order and labels as the Courses view's exercise menu in package.json.
+  // Each label is its command's title in package.json.
   const picked = await dialog.selectItem(
     { title: exercise.exerciseSlug, placeHolder },
     action("$(beaker) Run Tests", "tmc.testExercise"),
@@ -263,7 +263,9 @@ export async function showExerciseActions(
       ? [action("$(lightbulb) Show Model Solution", "tmc.showModelSolution")]
       : []),
     ...(materialUrl ? [action("$(book) Open Course Material", "tmc.openExerciseMaterial")] : []),
-    ...(course.ok ? [action("$(list-tree) Show in Courses View", "tmc.revealInCoursesView")] : []),
+    ...(course.ok
+      ? [action("$(layout-sidebar-left) Show TestMyCode Sidebar", "tmc.myCourses")]
+      : []),
     separator("Folder"),
     action("$(trash) Delete Generated Files", "tmc.cleanExercise"),
     action("$(close) Close Exercise", "tmc.closeExercise"),

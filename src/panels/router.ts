@@ -146,10 +146,7 @@ function trackedActionOf(
   message: WebviewToExtension,
 ): Pick<Extract<PanelMessage, { type: "actionSettled" }>, "target" | "actionId"> | undefined {
   if (
-    message.type === "courseAction" ||
-    message.type === "courseExerciseAction" ||
     message.type === "exerciseAction" ||
-    message.type === "installLanguageExtension" ||
     message.type === "sidebarAction" ||
     (message.type === "runCommand" && message.actionId !== undefined)
   ) {
@@ -163,9 +160,7 @@ function trackedActionOf(
 
 /** `route`, if it is a screen that lists the failures of what it started. */
 function failureScreenOf(route: Panel | undefined): FailureScreen | undefined {
-  return route?.type === "CourseDetails" || route?.type === "ExerciseSubmission"
-    ? { id: route.id, type: route.type }
-    : undefined
+  return route?.type === "ExerciseSubmission" ? { id: route.id, type: route.type } : undefined
 }
 
 function reply(

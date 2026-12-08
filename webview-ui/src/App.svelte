@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CourseHomeView, Panel, SidebarState } from "../../shared/lib"
+  import type { Panel, SidebarState } from "../../shared/lib"
   import { assertUnreachable } from "../../shared/lib"
   import Button from "./components/Button.svelte"
   import CodeBlock from "./components/CodeBlock.svelte"
@@ -7,7 +7,6 @@
   import PanelHeader from "./components/PanelHeader.svelte"
   import Spinner from "./components/Spinner.svelte"
   import AddCourse from "./panels/AddCourse.svelte"
-  import CourseDetails from "./panels/CourseDetails.svelte"
   import ErrorHelp from "./panels/ErrorHelp.svelte"
   import ExerciseSubmission from "./panels/ExerciseSubmission.svelte"
   import Login from "./panels/Login.svelte"
@@ -66,13 +65,11 @@
   }
 
   let panel = $state.raw<Panel | undefined>(undefined)
-  let courseHomeView = $state.raw<CourseHomeView | undefined>(undefined)
   let sidebarState = $state.raw<SidebarState | undefined>(undefined)
-  onSetPanel((next, nextCourseHomeView, nextSidebarState) => {
+  onSetPanel((next, nextSidebarState) => {
     crash = null
     enterScreen(next)
     panel = next
-    courseHomeView = nextCourseHomeView
     sidebarState = nextSidebarState
   })
 
@@ -115,9 +112,7 @@
     {:else}
       {#key panel.id}
         <svelte:boundary onerror={handleRenderError}>
-          {#if panel.type === "CourseDetails"}
-            <CourseDetails {panel} initialView={courseHomeView} />
-          {:else if panel.type === "ExerciseSubmission"}
+          {#if panel.type === "ExerciseSubmission"}
             <ExerciseSubmission {panel} />
           {:else if panel.type === "ErrorHelp"}
             <ErrorHelp {panel} />

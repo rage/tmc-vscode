@@ -37,18 +37,20 @@ import {
   proseDate,
   proseDateTime,
 } from "../utilities"
+import { backendReachability } from "./backendReachability"
+import type { ExerciseView, PartView } from "./courseViewModel"
+import {
+  buildCourseView,
+  downloadStatusOf,
+  isLeftToDo,
+  onDiskByCourse,
+  partLabel,
+  shownDeadline,
+} from "./courseViewModel"
 import { failedUpdates } from "./failedUpdates"
 import { lastExerciseReached } from "./lastExerciseReached"
 import { recentPolicyChanges } from "./recentPolicyChanges"
 import { recentUpdates } from "./recentUpdates"
-import type { ExerciseView, PartView } from "./treeview/courseViewModel"
-import {
-  buildCourseView,
-  isLeftToDo,
-  onDiskByCourse,
-  shownDeadline,
-} from "./treeview/courseViewModel"
-import { downloadStatusOf, partLabel } from "./treeview/treeview"
 import { updateablesRegistry } from "./updateablesRegistry"
 
 /** The course whose workspace this window is, if it is one of a stored course. */
@@ -99,7 +101,7 @@ export function exerciseToContinue(
 }
 
 /**
- * What the course home shows of a stored course, from the state the Courses view is drawn from.
+ * What the course home shows of a stored course, from the state the sidebar is drawn from.
  *
  * @param now The instant deadlines are judged and described against.
  */
@@ -156,7 +158,7 @@ export function buildCourseHomeView(
     isDisabled: LocalCourseData.isDisabled(course),
     isNotEnrolled: LocalCourseData.isNotEnrolled(course),
     accessLoss: LocalCourseData.getAccessLoss(course) ?? null,
-    isOffline: !actionContext.coursesTree.isBackendReachable(course.kind),
+    isOffline: !backendReachability.isReachable(course.kind),
     aiPolicy:
       course.kind === "mooc"
         ? { policy: course.data.aiPolicy, isAiAllowed: isAiAllowed(course) }

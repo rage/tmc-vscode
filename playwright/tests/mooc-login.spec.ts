@@ -3,28 +3,27 @@ import { expect } from "@playwright/test"
 import { MOCK_BACKEND_URL, mockUserCode } from "../../backend/mockSession"
 import { vsCodeTest } from "../fixtures"
 import { AddCoursePage } from "../pages/add-course"
-import { CoursesViewPage } from "../pages/courses-view"
 import { MoocLoginPage } from "../pages/mooc-login"
+import { SidebarPage } from "../pages/sidebar"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 
 // E2E of the courses.mooc.fi device-flow login screen. The mock's default client approves
 // five seconds after the code is issued.
 //
-// The fixture seeds tmc credentials, so the Courses view offers no Log In; these specs
-// reach the device flow through the add-course screen, which offers it while mooc
-// credentials are missing.
+// The fixture seeds tmc credentials, so the sidebar offers no Log In; these specs reach the
+// device flow through the add-course screen, which offers it while mooc credentials are missing.
 
 vsCodeTest(
   "an approved login goes back to the add-course screen, listing the enrolled courses",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const loginScreen = new MoocLoginPage(page, webview)
 
-    await coursesView.goto()
-    await coursesView.startMoocLogin()
+    await sidebar.goto()
+    await sidebar.startMoocLogin()
 
-    await expect(coursesView.statusBarMessage("Logged in.")).toBeVisible()
+    await expect(sidebar.statusBarMessage("Logged in.")).toBeVisible()
     const addCourse = new AddCoursePage(page, webview)
     await addCourse.expectShown()
     await expect(addCourse.card("MOOC Python Course")).toBeVisible()
@@ -37,14 +36,14 @@ vsCodeTest.describe(() => {
   vsCodeTest.use({ moocClientId: "mooc-mock-deny" })
 
   vsCodeTest("a denied login says so and offers Try Again", async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const loginScreen = new MoocLoginPage(page, webview)
 
-    await coursesView.goto()
-    await coursesView.startMoocLogin()
+    await sidebar.goto()
+    await sidebar.startMoocLogin()
 
     await expect(loginScreen.failure("Login denied")).toBeVisible({ timeout: 30_000 })
-    await expect(coursesView.notificationToast("denied")).toHaveCount(0)
+    await expect(sidebar.notificationToast("denied")).toHaveCount(0)
     await loginScreen.button("Try Again").click()
     await loginScreen.expectWaiting(2)
   })
@@ -54,11 +53,11 @@ vsCodeTest.describe(() => {
   vsCodeTest.use({ moocClientId: "mooc-mock-expired" })
 
   vsCodeTest("an expired code says so and offers Try Again", async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const loginScreen = new MoocLoginPage(page, webview)
 
-    await coursesView.goto()
-    await coursesView.startMoocLogin()
+    await sidebar.goto()
+    await sidebar.startMoocLogin()
 
     await expect(loginScreen.failure("Login code expired")).toBeVisible({ timeout: 30_000 })
     await expect(loginScreen.button("Try Again")).toBeVisible()
@@ -71,11 +70,11 @@ vsCodeTest.describe(() => {
   vsCodeTest(
     "a server error says the server failed, not the connection",
     async ({ page, webview }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       const loginScreen = new MoocLoginPage(page, webview)
 
-      await coursesView.goto()
-      await coursesView.startMoocLogin()
+      await sidebar.goto()
+      await sidebar.startMoocLogin()
 
       await expect(loginScreen.failure("The server ran into a problem")).toBeVisible({
         timeout: 30_000,
@@ -96,11 +95,11 @@ vsCodeTest.describe(() => {
   vsCodeTest(
     "shows the code and opens the approval page only on request",
     async ({ page, webview, openedExternalUrls }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       const loginScreen = new MoocLoginPage(page, webview)
 
-      await coursesView.goto()
-      await coursesView.startMoocLogin()
+      await sidebar.goto()
+      await sidebar.startMoocLogin()
 
       await loginScreen.expectWaiting()
       await expect(loginScreen.webview.getByText(`${MOCK_BACKEND_URL}/oauth_device`)).toBeVisible()
@@ -116,11 +115,11 @@ vsCodeTest.describe(() => {
   vsCodeTest(
     "Cancel closes the screen, and a retry starts a clean login",
     async ({ page, webview }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       const loginScreen = new MoocLoginPage(page, webview)
 
-      await coursesView.goto()
-      await coursesView.startMoocLogin()
+      await sidebar.goto()
+      await sidebar.startMoocLogin()
       await loginScreen.expectWaiting(1)
       const shownToasts = await loginScreen.recordToasts()
 
@@ -130,7 +129,7 @@ vsCodeTest.describe(() => {
       })
 
       await vsCodeTest.step("retry lands on a fresh code with no error", async () => {
-        await coursesView.startMoocLogin()
+        await sidebar.startMoocLogin()
         await loginScreen.expectWaiting(2)
         // By now the killed attempt has long ended, so any toast it caused was shown.
         const errors = (await shownToasts()).filter((text) => /login|failed/i.test(text))
@@ -143,26 +142,45 @@ vsCodeTest.describe(() => {
         await tab.hover()
         await tab.getByRole("button", { name: /^Close/ }).click()
         await expect(tab).toHaveCount(0)
-        await coursesView.startMoocLogin()
+        await sidebar.startMoocLogin()
         await loginScreen.expectWaiting(3)
       })
     },
   )
 })
 
-// A brand-new user has no credentials, so the Courses view's welcome content offers Log In
-// (the same command as "TestMyCode: Log In").
+// A brand-new user has no credentials, so the sidebar's first-run screen offers Log In.
 vsCodeTest.describe(() => {
   vsCodeTest.use({ seedTmcCredentials: false })
 
   vsCodeTest(
-    "the Courses view's Log In opens the login screen, which goes on to adding a course",
+    "the sidebar's first-run Log In opens the login screen, which goes on to adding a course",
     async ({ page, webview }) => {
+      const sidebar = new SidebarPage(page, webview)
       const loginScreen = new MoocLoginPage(page, webview)
 
-      await loginScreen.gotoFromCoursesView()
+      await sidebar.goto()
+      await expect(sidebar.firstRunLogIn()).toBeVisible({ timeout: 30_000 })
+      await loginScreen.gotoFromSidebar()
       await expect(loginScreen.statusBarMessage("Logged in.")).toBeVisible()
       await new AddCoursePage(page, webview).expectShown()
+    },
+  )
+
+  vsCodeTest(
+    "Log Out in the sidebar leaves a course with a Log In notice",
+    async ({ page, webview }) => {
+      const sidebar = new SidebarPage(page, webview)
+      const loginScreen = new MoocLoginPage(page, webview)
+
+      await loginScreen.gotoFromSidebar()
+      await expect(loginScreen.statusBarMessage("Logged in.")).toBeVisible()
+      await new AddCoursePage(page, webview).addMoocCourse("MOOC Python Course")
+      await sidebar.expectCourse("MOOC Python Course")
+
+      await sidebar.logOut()
+
+      await expect(sidebar.notice("Log In")).toBeVisible({ timeout: 30_000 })
     },
   )
 
@@ -173,7 +191,7 @@ vsCodeTest.describe(() => {
     )
     const loginScreen = new MoocLoginPage(page, webview)
 
-    await loginScreen.gotoFromCoursesView()
+    await loginScreen.gotoFromSidebar()
     await expect(loginScreen.statusBarMessage("Logged in.")).toBeVisible()
 
     await page.getByRole("button", { name: "Accounts" }).click()

@@ -1,9 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/svelte"
 import { tick } from "svelte"
 
-import { makeTmcKind } from "../../shared/lib"
 import App from "./App.svelte"
-import { courseHomeView } from "./test/fixtures"
 import { dispatchToWebview, postedMessages } from "./test/setup"
 
 suite("App global error handling", () => {
@@ -118,21 +116,25 @@ suite("App reload handshake", () => {
     // postMessage is its own task, so the child panel has registered its listener before the
     // next lands; jsdom's dispatchEvent is synchronous, so `tick` below stands in for that gap.
     render(App)
-    const view = courseHomeView({ title: "Ordering Course" })
 
     dispatchToWebview({
       type: "setPanel",
-      panel: { id: 7, type: "CourseDetails", courseId: makeTmcKind({ courseId: 42 }) },
+      panel: { id: 7, type: "Login", isAddingCourse: false },
     })
     await tick()
 
     dispatchToWebview({
-      type: "setCourseHomeView",
-      target: { id: 7, type: "CourseDetails" },
-      view,
+      type: "loginView",
+      target: { id: 7, type: "Login" },
+      view: {
+        phase: "waiting",
+        userCode: "WXYZ-0001",
+        verificationUrl: "https://courses.mooc.fi/oauth/device",
+        expiresAt: "2099-01-01T00:00:00.000Z",
+      },
     })
 
-    expect(await screen.findByText("Ordering Course")).toBeInTheDocument()
+    expect(await screen.findByText("WXYZ-0001")).toBeInTheDocument()
   })
 })
 
@@ -147,14 +149,14 @@ suite("App navigation after a crash", () => {
     postedMessages.mockClear()
     dispatchToWebview({
       type: "setPanel",
-      panel: { id: 2, type: "CourseDetails", courseId: makeTmcKind({ courseId: 42 }) },
+      panel: { id: 2, type: "AddCourse" },
     })
 
     await waitFor(() => {
       expect(document.body.innerHTML).not.toContain("Uncaught error: boom")
     })
     expect(postedMessages).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "requestCourseDetailsData" }),
+      expect.objectContaining({ type: "requestMoocCatalog" }),
     )
   })
 })

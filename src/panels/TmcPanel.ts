@@ -1,11 +1,9 @@
 import { upperFirst } from "lodash"
 import type { Webview, WebviewOptions, WebviewPanel } from "vscode"
-import { Disposable, env, extensions, Uri, ViewColumn, window } from "vscode"
+import { Disposable, env, Uri, ViewColumn, window } from "vscode"
 import type * as vscode from "vscode"
 
 import type {
-  CourseDetailsPanel,
-  CourseHomeView,
   ExerciseSubmissionPanel,
   FinishedAction,
   LoginPanel,
@@ -14,7 +12,6 @@ import type {
 } from "../../shared/lib"
 import {
   assertUnreachable,
-  CourseIdentifier,
   ExerciseIdentifier,
   LocalCourseData,
   arePointsHeldForReview,
@@ -32,15 +29,9 @@ import { isReady } from "../actions/types"
 import type { StoredExercise, UserData } from "../config/userdata"
 import { getExerciseIncludingClosedChapters } from "../config/userdata"
 import { actionRegistry } from "../ui/actionRegistry"
-import { buildCourseHomeView } from "../ui/courseHome"
 import { exerciseStandingView, leadsOnFrom, nextExerciseOf } from "../ui/exerciseStanding"
-import { failedUpdates } from "../ui/failedUpdates"
-import { lastExerciseReached } from "../ui/lastExerciseReached"
 import { loginScreens } from "../ui/loginScreens"
 import { modelSolutionUrl } from "../ui/modelSolution"
-import { recentPolicyChanges } from "../ui/recentPolicyChanges"
-import { recentUpdates } from "../ui/recentUpdates"
-import { shownCourseHome } from "../ui/shownCourseHome"
 import { submissionViews } from "../ui/submissionViews"
 import { cliFolder, Logger } from "../utilities"
 import { getNonce } from "./getNonce"
@@ -89,8 +80,6 @@ export class TmcPanel {
   // Until "ready", messages are only buffered: that handshake is the single path that
   // renders a panel, for a new document and one reloaded after being hidden alike.
   private _isWebviewReady = false
-  // A course change came while the retained course home was hidden; it is redrawn on reveal.
-  private _isCourseHomeViewStale = false
   // The actions that ended well since the running actions were last posted.
   private _finishedActions: FinishedAction[] = []
 
@@ -224,33 +213,15 @@ export class TmcPanel {
         })
       }
     }
-    // The course home each login screen replaced on screen, by login panel id, to go back to.
-    // One hidden behind the exercise file, as at Log In to Submit, must not come back over it.
-    const replacedCourseHomes = new Map<number, CourseDetailsPanel>()
     return Disposable.from(
       loginScreens.onDidOpen((panel) => {
-        const replaced = TmcPanel.mainPanel?._route
-        if (replaced?.type === "CourseDetails" && TmcPanel.mainPanel?._panel.visible) {
-          replacedCourseHomes.set(panel.id, replaced)
-        }
         TmcPanel.renderMain(extensionContext, actionContext, panel)
         post(panel)
       }),
       loginScreens.onDidUpdate(({ panel }) => post(panel)),
       loginScreens.onDidRequestClose((panel) => {
-        const replaced = replacedCourseHomes.get(panel.id)
-        replacedCourseHomes.delete(panel.id)
         const main = TmcPanel.mainPanel
-        if (main?._route?.id !== panel.id) {
-          return
-        }
-        const isCourseAdded =
-          replaced !== undefined &&
-          isReady(actionContext) &&
-          actionContext.startup.userData.getCourse(replaced.courseId).ok
-        if (isCourseAdded) {
-          main._render({ ...replaced, id: nextPanelId() })
-        } else {
+        if (main?._route?.id === panel.id) {
           main.dispose()
         }
       }),
@@ -290,7 +261,7 @@ export class TmcPanel {
   /** Takes back every failure this panel's screen shows. */
   private _clearFailures(): void {
     const route = this._route
-    if (route?.type === "CourseDetails" || route?.type === "ExerciseSubmission") {
+    if (route?.type === "ExerciseSubmission") {
       this._postMessage(failuresClearedMessage(route))
     }
   }
@@ -440,7 +411,7 @@ export class TmcPanel {
     const webviewPanel = window.createWebviewPanel(panelViewType, "TestMyCode", showOptions, {
       ...webviewOptions(extensionContext.extensionUri),
       enableFindWidget: true,
-      // The course home hides behind every exercise file it opens, and reloading it costs seconds
+      // A screen hides behind every exercise file the student opens, and reloading it costs seconds
       // over Remote-SSH. A reloaded results panel would also drop replies still under way.
       retainContextWhenHidden: true,
     })
@@ -544,9 +515,6 @@ export class TmcPanel {
       ({ webviewPanel }) => {
         if (webviewPanel.visible) {
           this._awaitReady()
-          if (this._isCourseHomeViewStale) {
-            this._onDidChangeCourses(undefined)
-          }
         } else if (!this._isRetainedWhenHidden) {
           this._isWebviewReady = false
           this._stopAwaitingReady()
@@ -560,40 +528,6 @@ export class TmcPanel {
     this._panel.webview.html = webviewContent(this._panel.webview, extensionContext.extensionUri)
     if (this._panel.visible) {
       this._awaitReady()
-    }
-
-    if (isReady(actionContext)) {
-      this._disposables.push(
-        actionContext.startup.userData.onDidChangeCourses((changed) =>
-          this._onDidChangeCourses(changed),
-        ),
-        // Every other source of the Courses view, gathered into one change per burst.
-        actionContext.coursesTree.onDidRender(() => this._onDidChangeCourses(undefined)),
-        recentUpdates.onDidChange(() => this._onDidChangeCourses(undefined)),
-        failedUpdates.onDidChange(() => this._onDidChangeCourses(undefined)),
-        recentPolicyChanges.onDidChange(() => this._onDidChangeCourses(undefined)),
-        lastExerciseReached.onDidChange(() => this._onDidChangeCourses(undefined)),
-        shownCourseHome.onDidClearFailures(({ courseId, operation }) => {
-          const route = this._route
-          if (
-            route?.type === "CourseDetails" &&
-            CourseIdentifier.equals(route.courseId, courseId)
-          ) {
-            this._postMessage(failuresClearedMessage(route, operation))
-          }
-        }),
-        // Installing a language extension the course home asks for clears its notice.
-        extensions.onDidChange(() => this._onDidChangeCourses(undefined)),
-        shownCourseHome.onDidFail(({ courseId, headline, error, tone }) => {
-          const route = this._route
-          if (
-            route?.type === "CourseDetails" &&
-            CourseIdentifier.equals(route.courseId, courseId)
-          ) {
-            this._postMessage(screenFailureMessage(route, headline, error, tone))
-          }
-        }),
-      )
     }
 
     this._disposables.push(
@@ -634,7 +568,6 @@ export class TmcPanel {
 
     if (this._isMain) {
       TmcPanel.mainPanel = undefined
-      shownCourseHome.set(undefined)
     } else {
       TmcPanel.sidePanel = undefined
       submissionViews.setShown(undefined)
@@ -672,63 +605,15 @@ export class TmcPanel {
     }
   }
 
-  /**
-   * Keeps a CourseDetails screen and its tab title on the course's current state. Not
-   * buffered: a document that loads gets the view with its panel.
-   *
-   * @param changed The one course that changed; `undefined` when any may have.
-   */
-  private _onDidChangeCourses(changed: CourseIdentifier | undefined): void {
-    const route = this._route
-    if (route?.type !== "CourseDetails" || !isReady(this._actionContext)) {
-      return
-    }
-    if (changed && !CourseIdentifier.equals(changed, route.courseId)) {
-      return
-    }
-    // A removed course leaves nothing to show, e.g. after Remove Course in its own notice.
-    if (this._actionContext.startup.userData.getCourse(route.courseId).err) {
-      this.dispose()
-      return
-    }
-    // A document loaded on reveal gets the view with its panel.
-    if (!this._isWebviewReady) {
-      return
-    }
-    this._panel.title = panelTitle(route, this._actionContext)
-    // Building the view is the costly part, and a hidden screen has no one to show it to.
-    this._isCourseHomeViewStale = !this._panel.visible
-    if (this._isCourseHomeViewStale) {
-      return
-    }
-    const view = buildCourseHomeView(this._actionContext, route.courseId)
-    if (view.err) {
-      return
-    }
-    this._postTransient({
-      type: "setCourseHomeView",
-      target: { id: route.id, type: route.type },
-      view: view.val,
-    })
-  }
-
-  /**
-   * Tells {@link shownCourseHome} which course this main panel shows on screen, and
-   * {@link submissionViews} which submission this side panel shows, if any.
-   */
+  /** Tells {@link submissionViews} which submission this side panel shows, if any. */
   private _recordShown(): void {
-    if (this._isDisposed) {
+    if (this._isDisposed || this._isMain) {
       return
     }
     const route = this._route
-    const isVisible = this._panel.visible
-    if (this._isMain) {
-      shownCourseHome.set(route?.type === "CourseDetails" && isVisible ? route.courseId : undefined)
-    } else {
-      submissionViews.setShown(
-        route?.type === "ExerciseSubmission" && isVisible ? route : undefined,
-      )
-    }
+    submissionViews.setShown(
+      route?.type === "ExerciseSubmission" && this._panel.visible ? route : undefined,
+    )
   }
 
   /** Tells the login this panel shows, if any, that its screen is gone. */
@@ -746,9 +631,9 @@ export class TmcPanel {
     this._route = route
     this._recordShown()
     this._messageBuffer.clear()
-    this._panel.title = panelTitle(route, this._actionContext)
+    this._panel.title = panelTitle(route)
     if (this._isWebviewReady && !this._isDisposed) {
-      renderPanel(route, this._panel.webview, this._courseHomeViewOf(route))
+      renderPanel(route, this._panel.webview)
     }
   }
 
@@ -764,23 +649,6 @@ export class TmcPanel {
       { type: "runningActions", actions: actionRegistry.snapshot(), finished },
       this._webviewName,
     )
-  }
-
-  /**
-   * The view a CourseDetails `route` opens on, sent with it to save the screen asking; without
-   * one the screen asks, and shows why the view cannot be built.
-   */
-  private _courseHomeViewOf(route: Panel): CourseHomeView | undefined {
-    if (route.type !== "CourseDetails" || !isReady(this._actionContext)) {
-      return undefined
-    }
-    try {
-      const view = buildCourseHomeView(this._actionContext, route.courseId)
-      return view.ok ? view.val : undefined
-    } catch (error) {
-      Logger.warn("Could not build the course home view to send with its panel", error)
-      return undefined
-    }
   }
 
   /** Replaces this panel if the document it shows does not say "ready" in time. */
@@ -835,7 +703,7 @@ export class TmcPanel {
       return
     }
     // Not `_render`, which would clear the buffer about to be resent.
-    renderPanel(route, this._panel.webview, this._courseHomeViewOf(route))
+    renderPanel(route, this._panel.webview)
     for (const buffered of this._messageBuffer.values()) {
       postMessageToWebview(this._panel.webview, buffered, this._webviewName)
     }
@@ -849,9 +717,6 @@ export class TmcPanel {
 
 /** Whether `next` is the screen `shown` already is, which then needs only revealing. */
 function showsSameScreen(shown: Panel | undefined, next: Panel): boolean {
-  if (shown?.type === "CourseDetails" && next.type === "CourseDetails") {
-    return CourseIdentifier.equals(shown.courseId, next.courseId)
-  }
   return shown?.type === "AddCourse" && next.type === "AddCourse"
 }
 
@@ -1040,11 +905,6 @@ function restoredRoute(
   const saved = WebviewStateSchema.safeParse(state)
   const route = saved.success ? saved.data.route : undefined
   switch (route?.type) {
-    case "CourseDetails": {
-      const isCourseStored =
-        isReady(actionContext) && actionContext.startup.userData.getCourse(route.courseId).ok
-      return isCourseStored ? { id: nextPanelId(), ...route } : undefined
-    }
     case "ErrorHelp":
       if (route.kind === "operation") {
         return route.detailsId === undefined

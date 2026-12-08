@@ -7,17 +7,11 @@ import type {
   TestCase,
 } from "../../../shared/langsSchema"
 import type {
-  CourseHomeExercise,
-  CourseHomeView,
   ErrorHelpPanel,
   ExtensionToWebview,
   HelpTopic,
   SubmissionView,
 } from "../../../shared/lib"
-import { makeTmcKind } from "../../../shared/lib"
-
-// valid v4 UUIDs (version nibble 4, variant nibble 8-b); mooc ids validate as `z.uuid()`
-export const MOOC_INSTANCE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 export function testCase(overrides: Partial<TestCase> = {}): TestCase {
   return {
@@ -94,65 +88,4 @@ export function moocGrading(overrides: Partial<MoocGrading> = {}): ExerciseTaskS
 
 export function submissionViewMessage(panelId: number, view: SubmissionView): ExtensionToWebview {
   return { type: "submissionView", target: { type: "ExerciseSubmission", id: panelId }, view }
-}
-
-/** A not-downloaded, unpassed one-point exercise row of the course home. */
-export function courseHomeExercise(
-  id: number,
-  name: string,
-  overrides: Partial<CourseHomeExercise> = {},
-): CourseHomeExercise {
-  return {
-    id: makeTmcKind({ tmcExerciseId: id }),
-    name,
-    status: "missing",
-    passed: false,
-    isOutOfTries: false,
-    awardedPoints: 0,
-    availablePoints: 1,
-    isSoftDeadline: false,
-    isUpdateable: false,
-    ...overrides,
-  }
-}
-
-/** The course home of a tmc course just added: one part, nothing downloaded, nothing to say. */
-export function courseHomeView(overrides: Partial<CourseHomeView> = {}): CourseHomeView {
-  return {
-    backend: "tmc",
-    title: "Python Programming 2026",
-    organization: "mooc",
-    description: null,
-    materialUrl: null,
-    awardedPoints: 0,
-    availablePoints: 2,
-    hasSoftDeadlines: false,
-    isExamMode: false,
-    isDisabled: false,
-    isNotEnrolled: false,
-    accessLoss: null,
-    isOffline: false,
-    aiPolicy: null,
-    isLoggedIn: true,
-    isSessionExpired: false,
-    isWorkspaceOpen: false,
-    isRestricted: false,
-    isAllDone: false,
-    hasReachedLastExercise: false,
-    newExercises: [],
-    updates: [],
-    failedUpdates: [],
-    aiPolicyChange: null,
-    recentlyUpdated: [],
-    missingLanguageExtensions: [],
-    parts: [
-      {
-        key: "part01",
-        name: "Part 1",
-        isDefaultOpen: true,
-        exercises: [courseHomeExercise(1, "01_hello"), courseHomeExercise(2, "02_loops")],
-      },
-    ],
-    ...overrides,
-  }
 }

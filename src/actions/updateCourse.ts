@@ -15,6 +15,7 @@ import {
   TmcLoginUnconfirmedError,
 } from "../errors"
 import type { MoocLocalCourseData, TmcLocalCourseData } from "../storage/data"
+import { backendReachability } from "../ui/backendReachability"
 import { downloadFailures } from "../ui/downloadFailures"
 import { Logger } from "../utilities"
 import { toStoredMoocCourse, toStoredMoocExam, toStoredTmcCourse } from "../utilities/apiData"
@@ -155,7 +156,7 @@ export async function updateCourse(
     const error = updateResult.val
     const accessLoss = accessLossOf(error, enrollments)
     if (accessLoss) {
-      actionContext.coursesTree.setBackendReachable(courseId.kind, true)
+      backendReachability.set(courseId.kind, true)
       const recorded = await recordCourseAccessLoss(actionContext, courseData, accessLoss)
       return recorded.err ? recorded : Ok({ isUpdated: false, warnings: [] })
     }
@@ -173,13 +174,13 @@ export async function updateCourse(
       error instanceof TmcLoginUnconfirmedError
     ) {
       Logger.warn(`Failed to fetch data from ${backendName(courseId.kind)}, data not updated.`)
-      actionContext.coursesTree.setBackendReachable(courseId.kind, false)
+      backendReachability.set(courseId.kind, false)
       return Ok({ isUpdated: false, warnings: [] })
     }
     return updateResult
   }
 
-  actionContext.coursesTree.setBackendReachable(courseId.kind, true)
+  backendReachability.set(courseId.kind, true)
   // A refusal reported before has ended, so the next one is worth telling the user about.
   actionContext.authState.sessionRefusalsReported.delete(courseId.kind)
 

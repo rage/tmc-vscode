@@ -34,18 +34,12 @@ realTest("b3b: out of tries, after a restart", async ({ page, webview, openedExt
     await shot(page, "src-open")
   })
 
-  await step("tree row actions when out of tries", async () => {
-    await s.coursesView.goto()
+  await step("sidebar actions when out of tries", async () => {
+    await s.sidebar.goto()
     await page.waitForTimeout(1000)
-    const row = s.coursesView.row(EX)
-    await row.hover()
-    const inline = await row.locator(".actions .action-label").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))
-    console.log("INLINE ACTIONS", inline)
-    await row.click({ button: "right" })
-    await page.waitForTimeout(800)
-    await shot(page, "tree-context-menu")
-    console.log("CONTEXT MENU", await page.locator(".context-view .action-label").allTextContents())
-    await page.keyboard.press("Escape")
+    await s.sidebar.expectRowStatus(EX, "out of tries")
+    console.log("BLOCK", await s.sidebar.block().innerText())
+    await shot(page, "sidebar-out-of-tries")
   })
 
   await step("paste while out of tries", async () => {

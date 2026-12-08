@@ -8,7 +8,7 @@ import { failure } from "../api/withOperation"
 import { closeExerciseEditors } from "../window/exerciseDocuments"
 import { runForExercise } from "./runForExercise"
 
-/** Closes an exercise; its files stay, and it opens again from the Courses view. */
+/** Closes an exercise; its files stay, and it opens again from the sidebar. */
 export async function closeExercise(
   actionContext: ReadyActionContext,
   resource: vscode.Uri | undefined,

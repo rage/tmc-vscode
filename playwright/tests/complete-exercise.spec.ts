@@ -2,13 +2,13 @@ import * as fs from "fs"
 import { join } from "node:path"
 
 import { expect } from "@playwright/test"
-import type { FrameLocator, Locator, Page } from "@playwright/test"
+import type { FrameLocator, Locator } from "@playwright/test"
 
 import { VSCODE_TEST_VERSION } from "../../config"
 import { courseWorkspaceSettings } from "../courseWorkspace"
 import { BASE_USER_SETTINGS, vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TestResultsPage } from "../pages/test-results"
 import { TmcPage } from "../pages/tmc"
 
@@ -53,31 +53,24 @@ const exercises: Exercise[] = [
 for (const exercise of exercises) {
   // The title doubles as the trace filename (fixtures.ts); a constant one would overwrite traces.
   vsCodeTest(`can complete ${exercise.name}`, async ({ page, userDataDir, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const testResultsPage = new TestResultsPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     const explorerPage = new ExplorerPage(page)
 
     // The session comes from the tmc credentials the fixture seeds (fixtures.ts).
-    await vsCodeTest.step("open the Courses view", async () => {
-      await coursesView.goto()
+    await vsCodeTest.step("open the sidebar", async () => {
+      await sidebar.goto()
     })
 
-    await vsCodeTest.step("add and expand the course", async () => {
-      await coursesView.addNewCourse(exercise.course)
-      await coursesView.expand(coursesView.row(exercise.course))
-      await expect(coursesView.row("Part 1")).toHaveAttribute("aria-expanded", "true")
+    await vsCodeTest.step("add the course, whose part lists the exercise", async () => {
+      await sidebar.addNewCourse(exercise.course)
+      await sidebar.expandPart("Part 1")
+      await sidebar.expectRowStatus(exercise.name, "not started")
     })
 
-    await vsCodeTest.step("download the exercise, which opens it", async () => {
-      const row = coursesView.row(exercise.name)
-      await expect(row).toHaveAccessibleName(/, not downloaded,/)
-      await coursesView.runInlineAction(row, "Download")
-      await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
-    })
-
-    await vsCodeTest.step("open workspace", async () => {
-      await coursesView.openCourseWorkspace(exercise.course)
+    await vsCodeTest.step("open the course workspace from the sidebar", async () => {
+      await sidebar.openCourseWorkspace()
     })
 
     await vsCodeTest.step("the course workspace turns AI assistance off", async () => {
@@ -109,22 +102,14 @@ for (const exercise of exercises) {
       await expect(contents).toBeVisible()
     })
 
-    await vsCodeTest.step("reveal the exercise in the Courses view", async () => {
-      await coursesView.runExercisePaletteCommand("TestMyCode: Show in Courses View")
-      // A monaco list keeps DOM focus on itself and marks the focused row with a class.
-      await expect(coursesView.tree()).toBeFocused()
-      const row = coursesView.row(exercise.name)
-      await expect(row).toHaveClass(/\bfocused\b/)
-      await expect(row).toHaveAttribute("aria-selected", "true")
+    await vsCodeTest.step("the sidebar's block names the open exercise", async () => {
+      await sidebar.goto()
+      await sidebar.expectCurrentExercise(exercise.name)
+      await expect(sidebar.row(exercise.name)).toHaveAttribute("aria-current", "true")
     })
 
-    await vsCodeTest.step("run tests", async () => {
-      await page.getByText(exercise.file_contents).click()
-      // Contributed under `test-my-code:ActiveEditorIsExercise` (package.json), so it
-      // renders only once the extension recognises the open exercise.
-      const runTests = editorActions(page).getByLabel("Run Tests", { exact: true })
-      await expect(runTests).toBeVisible()
-      await runTests.click()
+    await vsCodeTest.step("run tests from the sidebar", async () => {
+      await sidebar.blockButton("Run Tests").click()
       if (exercise.expected_result === "pass") {
         await expect(passedLocally(sidePanel)).toBeVisible()
       }
@@ -137,6 +122,9 @@ for (const exercise of exercises) {
         // The run shows in the results panel; the bottom view opens only on request.
         await expect(page.getByRole("tab", { name: "Test Results" })).toBeHidden()
       }
+      await expect(sidebar.block()).toContainText(
+        exercise.expected_result === "pass" ? "1 of 1 tests pass" : "0 of 1 tests pass",
+      )
       await testResultsPage.open()
       await expect(testResultsPage.result(exercise.test_name).first()).toBeVisible()
       if (exercise.expected_result === "fail") {
@@ -144,43 +132,34 @@ for (const exercise of exercises) {
       }
     })
 
-    await vsCodeTest.step("submit exercise", async () => {
+    await vsCodeTest.step("submit from the sidebar", async () => {
       const expectedString = expectedResultInSubmissionView(exercise.expected_result)
       await expect(
         sidePanel.getByRole("heading", { name: expectedString, exact: true }),
       ).toBeHidden()
-      if (exercise.expected_result === "pass") {
-        await sidePanel.getByRole("button", { name: "Submit", exact: true }).click()
-      } else {
-        await editorActions(page).getByLabel("Submit", { exact: true }).click()
-      }
+      await sidebar.blockButton("Submit").click()
       await expect(
         sidePanel.getByRole("heading", { name: expectedString, exact: true }),
       ).toBeVisible()
     })
 
-    await vsCodeTest.step("the score, History and the Courses view agree", async () => {
+    await vsCodeTest.step("the score, History and the sidebar agree", async () => {
       const isPassed = exercise.expected_result === "pass"
       await expect(sidePanel.getByRole("meter", { name: "Points" })).toHaveAttribute(
         "aria-valuenow",
         isPassed ? "1" : "0",
       )
-      await coursesView.goto()
-      await expect(coursesView.row(exercise.name)).toHaveAccessibleName(
-        isPassed ? /, passed\b/ : /, not passed\b/,
-        { timeout: 30_000 },
-      )
+      await sidebar.goto()
+      await sidebar.expectRowStatus(exercise.name, isPassed ? /passed\b/ : /in progress\b/)
+      if (isPassed) {
+        await expect(sidebar.blockButton("Next Exercise")).toBeVisible()
+      }
       await sidePanel.getByRole("button", { name: "History" }).click()
       await expect(
         sidePanel.getByRole("listitem").filter({ hasText: "Latest" }).first(),
       ).toContainText(isPassed ? "1 / 1" : "0 / 1")
     })
   })
-}
-
-/** The editor title bar's actions; the Courses view's exercise rows carry the same labels. */
-function editorActions(page: Page): Locator {
-  return page.getByRole("toolbar", { name: "Editor actions" })
 }
 
 /** The results screen's heading after an all-passing local run, which offers Submit. */
@@ -216,25 +195,24 @@ function exerciseFolder(root: string, name: string): string | undefined {
 vsCodeTest(
   "submitting an exercise whose source file is gone asks first",
   async ({ page, webview, projectsDir }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const course = "Python Course"
     const exercise = "01_passing_exercise"
 
     await vsCodeTest.step("download it into the course workspace", async () => {
-      await coursesView.goto()
-      await coursesView.addNewCourse(course)
-      await coursesView.expand(coursesView.row(course))
-      await coursesView.runInlineAction(coursesView.row(exercise), "Download")
-      await coursesView.openCourseWorkspace(course)
+      await sidebar.goto()
+      await sidebar.addNewCourse(course)
+      await sidebar.expandPart("Part 1")
+      await sidebar.openExercise(exercise)
     })
 
     await vsCodeTest.step("delete its source file and submit", async () => {
       const folder = exerciseFolder(projectsDir, exercise)
       expect(folder).toBeDefined()
       fs.rmSync(join(folder ?? "", "src", "passing_exercise.py"))
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(course))
-      await coursesView.runInlineAction(coursesView.row(exercise), "Submit")
+      await sidebar.goto()
+      await sidebar.expectCurrentExercise(exercise)
+      await sidebar.blockButton("Submit").click()
       const question = page
         .locator(".monaco-dialog-box")
         .filter({ hasText: new RegExp(`is missing from \\S*${exercise}\\. Submit anyway\\?`) })

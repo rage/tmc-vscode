@@ -13,10 +13,10 @@ import type { WorkspaceExercise } from "../../api/workspaceManager"
 import type WorkspaceManager from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import type { UserData } from "../../config/userdata"
+import { backendReachability } from "../../ui/backendReachability"
 import { buildCourseHomeView } from "../../ui/courseHome"
 import { failedUpdates } from "../../ui/failedUpdates"
 import { recentUpdates } from "../../ui/recentUpdates"
-import type CoursesTree from "../../ui/treeview/treeview"
 import { updateablesRegistry } from "../../ui/updateablesRegistry"
 import {
   MOOC_COURSE_ID,
@@ -66,6 +66,7 @@ function contextFor(course: LocalCourseData, situation: Situation = {}): ReadyAc
   const { openCourse } = situation
   const [settings, settingValues] = createSettingsMock()
   settingValues.showBrowserExercises = situation.showBrowserExercises ?? false
+  backendReachability.set(course.kind, situation.isReachable ?? true)
   return {
     ...createMockActionContext({
       loggedIn: situation.isLoggedIn ?? true,
@@ -82,9 +83,6 @@ function contextFor(course: LocalCourseData, situation: Situation = {}): ReadyAc
         } as unknown as WorkspaceManager,
       },
     }),
-    coursesTree: {
-      isBackendReachable: () => situation.isReachable ?? true,
-    } as unknown as CoursesTree,
     settings,
   }
 }

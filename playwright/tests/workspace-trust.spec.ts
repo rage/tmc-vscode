@@ -3,8 +3,8 @@ import type { FrameLocator, Locator, Page } from "@playwright/test"
 
 import { VSCODE_TEST_VERSION } from "../../config"
 import { vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -57,16 +57,16 @@ async function answer(page: Page, question: string | RegExp, button: string): Pr
 }
 
 /**
- * Opens a course's workspace from the offer and answers each trust question as it opens
+ * Runs `open`, which opens a course's workspace, and answers each trust question as it opens
  * untrusted: VS Code's startup question where it asks one, else TestMyCode's and then VS Code's.
  */
 async function openCourseWorkspace(
   page: Page,
   courseTitle: string,
   isTrusted: boolean,
+  open: () => Promise<void>,
 ): Promise<void> {
-  const offer = toast(page, `The exercises of ${courseTitle} open in its course workspace.`)
-  await offer.getByRole("button", { name: "Open Course Workspace" }).click()
+  await open()
   if (isAskedOnStartup) {
     await answer(
       page,
@@ -96,24 +96,22 @@ async function expectNoFurtherDialog(page: Page): Promise<void> {
 vsCodeTest(
   "a course workspace asks for trust as it opens, and again for each exercise downloaded in it",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
 
     await vsCodeTest.step("open the course workspace and trust it", async () => {
-      await coursesView.goto()
-      await coursesView.addNewCourse(COURSE)
-      await coursesView.expand(coursesView.row(COURSE))
-      await coursesView.runInlineAction(coursesView.row(FIRST_EXERCISE), "Download")
-      await openCourseWorkspace(page, COURSE, true)
+      await sidebar.goto()
+      await sidebar.addNewCourse(COURSE)
+      await openCourseWorkspace(page, COURSE, true, () =>
+        sidebar.blockButton("Open Course Workspace").click(),
+      )
     })
 
     await vsCodeTest.step("a newly downloaded exercise asks for trust of its own", async () => {
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(COURSE))
-      await coursesView.runInlineAction(coursesView.row(SECOND_EXERCISE), "Download")
+      await sidebar.goto()
+      await sidebar.expandPart("Part 1")
+      await sidebar.row(SECOND_EXERCISE).click()
       await answer(page, FOLDER_QUESTION, "Yes")
-      await expect(coursesView.row(SECOND_EXERCISE)).toHaveAccessibleName(
-        /, (downloaded|in workspace),/,
-      )
+      await sidebar.expectCurrentExercise(SECOND_EXERCISE)
       const explorer = new ExplorerPage(page)
       const folder = page
         .locator(".explorer-folders-view")
@@ -126,8 +124,10 @@ vsCodeTest(
     })
 
     await vsCodeTest.step("runs tests without a reload", async () => {
-      await coursesView.goto()
-      await coursesView.runInlineAction(coursesView.row(FIRST_EXERCISE), "Run Tests")
+      await sidebar.goto()
+      await sidebar.row(FIRST_EXERCISE).click()
+      await sidebar.expectCurrentExercise(FIRST_EXERCISE)
+      await sidebar.blockButton("Run Tests").click()
       await expect(passedLocally(page, webview)).toBeVisible()
     })
 
@@ -137,48 +137,46 @@ vsCodeTest(
       if (isAskedOnStartup) {
         return
       }
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(MOOC_COURSE)
-      await coursesView.expand(coursesView.row(MOOC_COURSE))
-      await coursesView.runContextMenuCommand(coursesView.row(MOOC_EXERCISE), "Open")
-      await openCourseWorkspace(page, MOOC_COURSE, true)
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(MOOC_COURSE)
+      await sidebar.expandPart(MOOC_COURSE)
+      await openCourseWorkspace(page, MOOC_COURSE, true, () => sidebar.row(MOOC_EXERCISE).click())
       // The window reloaded into the course workspace, named after its file.
       await expect(page).toHaveTitle(/\(mooc\)/)
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(MOOC_COURSE))
-      await coursesView.runInlineAction(coursesView.row(MOOC_EXERCISE), "Run Tests")
+      await sidebar.goto()
+      await sidebar.expectCurrentExercise(MOOC_EXERCISE)
+      await sidebar.blockButton("Run Tests").click()
       await expect(passedLocally(page, webview)).toBeVisible()
     })
   },
 )
 
 vsCodeTest(
-  "a course workspace left untrusted keeps the Courses view, and asks again on Run Tests",
+  "a course workspace left untrusted keeps the sidebar, and asks again on Run Tests",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
 
     await vsCodeTest.step("open the course workspace and decline to trust it", async () => {
-      await coursesView.goto()
-      await coursesView.addNewCourse(COURSE)
-      await coursesView.expand(coursesView.row(COURSE))
-      await coursesView.runInlineAction(coursesView.row(FIRST_EXERCISE), "Download")
-      await openCourseWorkspace(page, COURSE, false)
-    })
-
-    await vsCodeTest.step("Restricted Mode keeps the Courses view, and says why", async () => {
-      await coursesView.goto()
-      await expect(page.getByText(RESTRICTED_MESSAGE)).toBeVisible()
-      await expect(
-        coursesView.tree().getByRole("treeitem", { name: /^Trust Course Workspace/ }),
-      ).toBeVisible()
-      await coursesView.expand(coursesView.row(COURSE))
-      await expect(coursesView.row(FIRST_EXERCISE)).toHaveAccessibleName(
-        /, (downloaded|in workspace),/,
+      await sidebar.goto()
+      await sidebar.addNewCourse(COURSE)
+      await openCourseWorkspace(page, COURSE, false, () =>
+        sidebar.blockButton("Open Course Workspace").click(),
       )
     })
 
+    await vsCodeTest.step("Restricted Mode keeps the sidebar, and says why", async () => {
+      await sidebar.goto()
+      await expect(sidebar.notice(/Restricted Mode/i)).toBeVisible()
+      await expect(
+        sidebar.notice(/Restricted Mode/i).getByRole("button", { name: "Trust Workspace" }),
+      ).toBeVisible()
+      await sidebar.expandPart("Part 1")
+      await sidebar.row(FIRST_EXERCISE).click()
+      await sidebar.expectCurrentExercise(FIRST_EXERCISE)
+    })
+
     await vsCodeTest.step("Run Tests asks for trust, and runs once trusted", async () => {
-      await coursesView.runInlineAction(coursesView.row(FIRST_EXERCISE), "Run Tests")
+      await sidebar.blockButton("Run Tests").click()
       const refusal = toast(page, RESTRICTED_MESSAGE)
       await refusal.getByRole("button", { name: "Trust Course Workspace" }).click()
       await answer(page, WORKSPACE_QUESTION, "Trust Workspace & Continue")
@@ -191,20 +189,22 @@ vsCodeTest(
 vsCodeTest(
   "a submit refused in Restricted Mode is sent only when asked again once trusted",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
 
     await vsCodeTest.step("open the course workspace and decline to trust it", async () => {
-      await coursesView.goto()
-      await coursesView.addNewCourse(COURSE)
-      await coursesView.expand(coursesView.row(COURSE))
-      await coursesView.runInlineAction(coursesView.row(FIRST_EXERCISE), "Download")
-      await openCourseWorkspace(page, COURSE, false)
+      await sidebar.goto()
+      await sidebar.addNewCourse(COURSE)
+      await openCourseWorkspace(page, COURSE, false, () =>
+        sidebar.blockButton("Open Course Workspace").click(),
+      )
     })
 
     await vsCodeTest.step("trusting after a refused submit asks before submitting", async () => {
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(COURSE))
-      await coursesView.runInlineAction(coursesView.row(FIRST_EXERCISE), "Submit")
+      await sidebar.goto()
+      await sidebar.expandPart("Part 1")
+      await sidebar.row(FIRST_EXERCISE).click()
+      await sidebar.expectCurrentExercise(FIRST_EXERCISE)
+      await sidebar.blockButton("Submit").click()
       const refusal = toast(page, RESTRICTED_MESSAGE)
       await refusal.getByRole("button", { name: "Trust Course Workspace" }).click()
       await answer(page, WORKSPACE_QUESTION, "Trust Workspace & Continue")

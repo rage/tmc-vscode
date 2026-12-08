@@ -16,7 +16,6 @@ import { manifestCommandsOf } from "../../init/commandTable"
 import type { CommandTable } from "../../init/commandTable"
 import type { ExerciseTestController } from "../../testing/exerciseTestController"
 import { FEEDBACK_DELAY_MS } from "../../ui/actionProgress"
-import type { CourseTreeItem, ExerciseTreeItem } from "../../ui/treeview/treeview"
 import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
 import { idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { exerciseLookupOver } from "../mocks/userdata"
@@ -38,7 +37,6 @@ async function loadModules() {
     registry: await import("../../ui/actionRegistry"),
     submissionViews: (await import("../../ui/submissionViews")).submissionViews,
     TmcPanel: (await import("../../panels/TmcPanel")).TmcPanel,
-    treeview: await import("../../ui/treeview/treeview"),
     ExerciseStatus: (await import("../../api/workspaceManager")).ExerciseStatus,
     Logger: (await import("../../utilities")).Logger,
     createMockActionContext: (await import("../mocks/actionContext")).createMockActionContext,
@@ -136,44 +134,20 @@ function contextHanging(): ReadyActionContext {
   }
 }
 
-function courseRow(): CourseTreeItem {
-  const { CourseTreeItem: Row } = modules.treeview
-  return Object.assign(Object.create(Row.prototype) as CourseTreeItem, { courseId: COURSE_ID })
-}
-
-function exerciseRow(status: "opened" | "missing"): ExerciseTreeItem {
-  const { ExerciseTreeItem: Row } = modules.treeview
-  const isOnDisk = status === "opened"
-  return Object.assign(Object.create(Row.prototype) as ExerciseTreeItem, {
-    courseId: COURSE_ID,
-    exerciseId: exercise().id,
-    exerciseUri: isOnDisk ? exercise().uri : undefined,
-    status,
-    onDiskStatus: isOnDisk ? modules.ExerciseStatus.Open : undefined,
-    materialUrl: "https://example.com/material",
-  })
-}
-
 /** What each command is run with, as its usual entry point passes it; nothing when it takes none. */
 const ARGUMENTS: Partial<Record<string, () => unknown[]>> = {
   "tmc.cleanExercise": () => [exercise().uri],
   "tmc.closeExercise": () => [exercise().uri],
   "tmc.courseDetails": () => [COURSE_ID],
-  "tmc.dismissNewExercises": () => [courseRow()],
   "tmc.closeCompletedExercises": () => [COURSE_ID],
-  "tmc.downloadExercises": () => [exerciseRow("missing")],
-  "tmc.openExercises": () => [exerciseRow("missing")],
-  "tmc.closeExercises": () => [exerciseRow("opened")],
   "tmc.enrollOnCourse": () => [COURSE_ID],
-  "tmc.openExerciseMaterial": () => [exerciseRow("opened")],
-  "tmc.updateCourseExercises": () => [exerciseRow("opened")],
+  "tmc.openExerciseMaterial": () => [exercise().uri],
   "tmc.downloadNewExercises": () => [COURSE_ID],
   "tmc.downloadAllExercises": () => [COURSE_ID],
   "tmc.downloadOldSubmission": () => [exercise().uri],
   "tmc.openCourseWorkspace": () => [COURSE_ID],
   "tmc.openNextExercise": () => [exercise().uri],
   "tmc.pasteExercise": () => [exercise().uri],
-  "tmc.revealInCoursesView": () => [exercise().uri],
   "tmc.removeCourse": () => [COURSE_ID],
   "tmc.resetExercise": () => [exercise().uri],
   "tmc.showExerciseActions": () => [exercise().uri],
@@ -231,16 +205,17 @@ function watchInstantUi(): void {
   vscode.env.openExternal = vi.fn(shows("browser"))
   vi.spyOn(Logger, "show").mockImplementation(() => void shownUi.add("output"))
   vi.spyOn(vscode.commands, "executeCommand").mockImplementation(async (id: string, ...args) => {
-    if (id.startsWith("tmc.")) {
+    if (id.endsWith(".focus")) {
+      shownUi.add("view")
+    } else if (id.startsWith("tmc.")) {
       return handlers.get(id)?.(...args)
-    }
-    if (id.startsWith("workbench.action.openSettings")) {
+    } else if (id.startsWith("workbench.action.openSettings")) {
       shownUi.add("settings")
     } else if (id === "workbench.action.openWalkthrough") {
       shownUi.add("walkthrough")
     } else if (id === "revealFileInOS") {
       shownUi.add("fileManager")
-    } else if (id.endsWith(".focus") || id.startsWith("workbench.view")) {
+    } else if (id.startsWith("workbench.view")) {
       shownUi.add("view")
     } else if (id === "workbench.trust.manage") {
       shownUi.add("modal")

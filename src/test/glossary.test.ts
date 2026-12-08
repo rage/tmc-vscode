@@ -26,6 +26,8 @@ const BANNED_TERMS: (string | RegExp)[] = [
   "Download Old Submission",
   "Show History",
   "Reveal in Courses View",
+  "Courses view",
+  "course home",
   "Open in Course Material",
   "The teacher has not chosen",
   "·",

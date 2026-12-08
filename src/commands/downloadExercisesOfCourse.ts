@@ -3,7 +3,7 @@ import { LocalCourseData } from "../../shared/lib"
 import { downloadCourseExercises } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { withOperation } from "../api/withOperation"
-import { exercisesToDownload, onDiskByCourse } from "../ui/treeview/courseViewModel"
+import { exercisesToDownload, onDiskByCourse } from "../ui/courseViewModel"
 import { countOf } from "../utilities"
 import { pickCourse } from "./pickCourse"
 

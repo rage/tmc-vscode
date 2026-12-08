@@ -1,10 +1,10 @@
-import type { CourseDetailsPanel, ExerciseSubmissionPanel, TargetPanel } from "../../shared/lib"
+import type { ExerciseSubmissionPanel, TargetPanel } from "../../shared/lib"
 import type { FailureSink } from "../api/withOperation"
 import type { PanelHost, PanelMessage } from "./router"
 import { toWebviewError } from "./webviewError"
 
 /** A screen that lists the failures of what it started. */
-export type FailureScreen = TargetPanel<CourseDetailsPanel> | TargetPanel<ExerciseSubmissionPanel>
+export type FailureScreen = TargetPanel<ExerciseSubmissionPanel>
 
 // Random, so a failure of this extension host is not taken for one dismissed before a reload.
 let nextSerial = Math.floor(Math.random() * 2 ** 30) + 1

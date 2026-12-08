@@ -161,7 +161,6 @@ export const addCourseHandlers = {
       if (added.err) {
         return added
       }
-      // Behind the course home, which opens next.
       await showNextWalkthroughStep(() => walkthroughProgressOf(actionContext)).catch((e) =>
         Logger.warn("Could not show the next walkthrough step", e),
       )

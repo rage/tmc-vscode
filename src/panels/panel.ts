@@ -1,17 +1,13 @@
 import type { Webview } from "vscode"
 import { z } from "zod"
 
-import type { CourseHomeView, ExtensionToWebview, Panel } from "../../shared/lib"
+import type { ExtensionToWebview, Panel } from "../../shared/lib"
 import { ExtensionToWebviewSchema } from "../../shared/lib"
 import { DEBUG_MODE } from "../config/constants"
 import { Logger, LogLevel } from "../utilities/logger"
 
-export function renderPanel(panel: Panel, webview: Webview, courseHomeView?: CourseHomeView): void {
-  postMessageToWebview(webview, {
-    type: "setPanel",
-    panel,
-    ...(courseHomeView ? { courseHomeView } : {}),
-  })
+export function renderPanel(panel: Panel, webview: Webview): void {
+  postMessageToWebview(webview, { type: "setPanel", panel })
 }
 
 // don't await this; the returned Thenable only reports whether delivery succeeded

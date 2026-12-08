@@ -4,7 +4,7 @@ import { Logger, LogLevel } from "../utilities/logger"
 
 /**
  * `testMyCode.newExercises`: download them, ask with a notification, or only list them in the
- * course home.
+ * sidebar.
  */
 export type NewExerciseHandling = "download" | "ask" | "courseHome"
 
@@ -108,7 +108,7 @@ export default class Settings implements vscode.Disposable {
   }
 
   /**
-   * Whether the Courses view and course home list the exercises meant for the course page
+   * Whether the sidebar lists the exercises meant for the course page
    * (`testMyCode.showBrowserExercises`) rather than only counting them, and tmc-langs works on
    * those it can (`--allow-browser-exercises`).
    */

@@ -11,9 +11,7 @@ import { TmcPanel, webviewContent, webviewOptions } from "../../panels/TmcPanel"
 import { cliFolder, Logger } from "../../utilities"
 import { actionRegistry } from "../actionRegistry"
 import { buildSidebarState } from "./sidebarState"
-
-/** The TestMyCode sidebar's view id, as package.json contributes it. */
-export const SIDEBAR_VIEW_ID = "tmc.sidebar"
+import { SIDEBAR_VIEW_ID } from "./viewId"
 
 /** How long a burst of changes, such as one per downloaded exercise, is gathered into one render. */
 const RENDER_DELAY_MS = 50
@@ -37,10 +35,14 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   private _finishedActions: FinishedAction[] = []
   private _onShown: (() => void) | undefined
   private readonly _viewDisposables: vscode.Disposable[] = []
+  private readonly _visibilityChanged = new vscode.EventEmitter<void>()
+  /** Fires when the view comes into sight or goes out of it. */
+  public readonly onDidChangeVisibility = this._visibilityChanged.event
   private readonly _disposables: vscode.Disposable[]
 
   private constructor(private readonly _extensionContext: vscode.ExtensionContext) {
     this._disposables = [
+      this._visibilityChanged,
       actionRegistry.onDidFinish((finished) => this._finishedActions.push(finished)),
       actionRegistry.onDidChange(() => this._postRunningActions()),
     ]
@@ -106,14 +108,17 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
         if (!view.visible) {
           this._isWebviewReady = false
         }
+        this._visibilityChanged.fire()
       }),
       view.onDidDispose(() => {
         if (this._view === view) {
           this._view = undefined
           this._isWebviewReady = false
+          this._visibilityChanged.fire()
         }
       }),
     )
+    this._visibilityChanged.fire()
     const onShown = this._onShown
     this._onShown = undefined
     onShown?.()

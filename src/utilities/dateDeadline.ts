@@ -22,7 +22,7 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 const RELATIVE_HINT_LIMIT_MS = 7 * DAY_MS
 
-// Building an Intl formatter costs far more than formatting with one; the Courses view
+// Building an Intl formatter costs far more than formatting with one; the sidebar
 // formats several dates per row.
 const dateTimeFormats = new Map<string | undefined, Intl.DateTimeFormat>()
 const relativeTimeFormats = new Map<string | undefined, Intl.RelativeTimeFormat>()

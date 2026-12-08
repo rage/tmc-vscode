@@ -8,8 +8,8 @@ import {
 import type { UserData } from "../config/userdata"
 import { getExerciseIncludingClosedChapters } from "../config/userdata"
 import { standingView } from "../panels/submissionView"
+import { nextExerciseAfter } from "./courseViewModel"
 import { modelSolutionUrl } from "./modelSolution"
-import { nextExerciseAfter } from "./treeview/courseViewModel"
 
 /**
  * Whether a results screen leads on from `exercise` to the next one: it is passed, or all that

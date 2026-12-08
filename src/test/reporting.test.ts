@@ -5,7 +5,7 @@ import { Err, Ok } from "ts-results"
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
-import type { ExerciseStatus as RowStatus, ExtensionToWebview } from "../../shared/lib"
+import type { ExtensionToWebview } from "../../shared/lib"
 import { makeMoocKind } from "../../shared/lib"
 import type { ReadyActionContext, ReadyStartup } from "../actions/types"
 import { AiUseGate } from "../api/aiUseGate"
@@ -26,8 +26,6 @@ import Storage from "../storage"
 import type { MoocLocalCourseData } from "../storage/data"
 import { failedUpdates } from "../ui/failedUpdates"
 import { submissionViews } from "../ui/submissionViews"
-import { CourseTreeItem, ExerciseTreeItem } from "../ui/treeview/treeview"
-import type CoursesTree from "../ui/treeview/treeview"
 import { updateablesRegistry } from "../ui/updateablesRegistry"
 import { moocCourseData, moocCourseExercise } from "./fixtures/courses"
 import { idOfMoocCourse, idOfMoocExercise } from "./fixtures/identifiers"
@@ -45,22 +43,6 @@ const COURSE = "mooc-course"
 const EXERCISE = "loops"
 const EXERCISE_ID = "mooc-ex-1"
 const COURSE_ID = idOfMoocCourse("instance-1")
-
-/** The stored exercise's row in the Courses view, as its commands receive it. */
-function exerciseRow(status: RowStatus): ExerciseTreeItem {
-  return Object.assign(Object.create(ExerciseTreeItem.prototype) as ExerciseTreeItem, {
-    id: EXERCISE_ID,
-    courseId: COURSE_ID,
-    exerciseId: idOfMoocExercise(EXERCISE_ID),
-    status,
-  })
-}
-
-function courseRow(): CourseTreeItem {
-  return Object.assign(Object.create(CourseTreeItem.prototype) as CourseTreeItem, {
-    courseId: COURSE_ID,
-  })
-}
 
 function storedCourse(overrides: Partial<MoocLocalCourseData> = {}): MoocLocalCourseData {
   return moocCourseData({
@@ -188,11 +170,6 @@ async function harness(
       } as Partial<ReadyStartup>,
     }),
     dialog,
-    coursesTree: {
-      setBackendReachable: vi.fn(),
-      isBackendReachable: () => true,
-      onDidRender: () => ({ dispose: vi.fn() }),
-    } as unknown as CoursesTree,
   }
 
   const commandHandlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
@@ -231,11 +208,7 @@ async function harness(
   })
   TmcPanel.mainPanel?.dispose()
   TmcPanel.sidePanel?.dispose()
-  TmcPanel.renderSide(extensionContext, actionContext, {
-    id: nextPanelId(),
-    type: "CourseDetails",
-    courseId: COURSE_ID,
-  })
+  TmcPanel.renderSide(extensionContext, actionContext, { id: nextPanelId(), type: "AddCourse" })
   const sidePanel = webviews[0]
   if (!sidePanel) {
     throw new Error("the side panel was never created")
@@ -626,7 +599,7 @@ suite("reported once: course administration", function () {
   })
 
   test("a course workspace that fails to open is one notification", async function () {
-    const { post, shown, shownPanel } = await harness({
+    const { run, shown } = await harness({
       workspaceManager: {
         prepareWorkspaceFileToOpen: async () => {
           throw offline()
@@ -634,59 +607,16 @@ suite("reported once: course administration", function () {
       },
     })
 
-    await post({
-      type: "courseAction",
-      sourcePanel: shownPanel(),
-      actionId: 1,
-      action: "openCourseWorkspace",
-    })
+    await run("tmc.openCourseWorkspace", COURSE_ID)
 
     expect(shown).toEqual(["error: Failed to open the course workspace."])
   })
 })
 
-suite("reported once: the Courses view and course details", function () {
-  test("exercises that fail to open are one notification", async function () {
-    const { run, shown } = await harness({
-      workspaceManager: { openCourseExercises: async () => Err(offline()) },
-    })
-
-    await run("tmc.openExercises", exerciseRow("closed"))
-
-    expect(shown).toEqual(["error: Failed to open the exercises."])
-  })
-
-  test("exercises that fail to close are one notification", async function () {
-    const { run, shown } = await harness({
-      workspaceManager: { closeCourseExercises: async () => Err(offline()) },
-    })
-
-    await run("tmc.closeExercises", exerciseRow("opened"))
-
-    expect(shown).toEqual(["error: Failed to close the exercises."])
-  })
-
+suite("reported once: course exercises", function () {
   const moocDownloadFails = {
     downloadMoocExercises: async () => Err(offline()),
   }
-
-  test("a failed download from the Courses view is one warning", async function () {
-    const { run, shown } = await harness({ langs: moocDownloadFails })
-
-    await run("tmc.downloadExercises", exerciseRow("missing"))
-
-    expect(shown).toEqual(["error: Failed to download the exercise loops."])
-  })
-
-  test("a failed update from the Courses view is the status bar's, not a notification", async function () {
-    const { run, shown } = await harness({ langs: moocDownloadFails })
-    updateablesRegistry.setMany([[COURSE_ID, [idOfMoocExercise(EXERCISE_ID)]]])
-
-    await run("tmc.updateCourseExercises", courseRow())
-
-    expect(shown).toEqual([])
-    expect(failedUpdates.all().map((x) => x.exerciseName)).toEqual([EXERCISE])
-  })
 
   test("a failed new-exercise download from the palette is one warning", async function () {
     const { run, shown } = await harness({
@@ -837,39 +767,6 @@ suite("reported once: the Courses view and course details", function () {
 
     expect(shown).toEqual(["status: All exercises are up to date."])
   })
-
-  test("a course that fails to refresh from its panel shows in the panel only", async function () {
-    const { post, shown, panelFailures, shownPanel } = await harness({
-      langs: {
-        getMoocCourseData: async () => Err(offline()),
-        listLocalExercises: async () => Err(new Error("rescan failed")),
-      },
-    })
-
-    await post({
-      type: "refreshCourseDetails",
-      requestId: 1,
-      sourcePanel: shownPanel(),
-    })
-
-    expect(shown).toEqual([])
-    expect(panelFailures()).toEqual(["refreshCourseDetails: Offline."])
-  })
-
-  test("a lost session scope is warned once, however often it is hit", async function () {
-    const { post, shown, shownPanel } = await harness({
-      langs: {
-        getMoocCourseData: async () => Err(new InsufficientScopeError("exercise-services")),
-        getEnrolledMoocCourses: async () => Err(new InsufficientScopeError("exercise-services")),
-      },
-    })
-    const sourcePanel = shownPanel()
-
-    await post({ type: "refreshCourseDetails", requestId: 1, sourcePanel })
-    await post({ type: "refreshCourseDetails", requestId: 2, sourcePanel })
-
-    expect(shown).toEqual(["error: Failed to update course data."])
-  })
 })
 
 suite("reported once: the refresh", function () {
@@ -930,9 +827,6 @@ const neverCalled = (): Record<string, ReturnType<typeof vi.fn>> => ({
   runCheckstyle: vi.fn(),
 })
 
-const row = (): ExerciseTreeItem =>
-  Object.assign(exerciseRow("opened"), { exerciseUri: exercise.uri })
-
 // The restriction itself holds: only the extension check refuses.
 const refusingHarness = (langs: Record<string, unknown> = {}): Promise<Harness> =>
   harness({ langs, aiUseGate: new AiUseGate({ enforce: async () => undefined }) })
@@ -963,8 +857,6 @@ suite("refused while an AI extension runs: every entry point", function () {
     ["the palette", "tmc.testExercise", () => []],
     ["an editor title button", "tmc.submitExercise", () => [exercise.uri]],
     ["an editor title button", "tmc.testExercise", () => [exercise.uri]],
-    ["a Courses view inline action", "tmc.submitExercise", () => [row()]],
-    ["a Courses view inline action", "tmc.testExercise", () => [row()]],
   ])(
     "%s's %s says why, once, with one remedy, and does nothing",
     async function (_entry, id, args) {
