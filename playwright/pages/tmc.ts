@@ -35,7 +35,8 @@ export async function clickUntilVisible(
   await expect
     .poll(
       async () => {
-        if (!(await isAnyVisible()) && remainingClicks > 0) {
+        // A trigger its own first click removed would hold a retry click until the poll times out.
+        if (!(await isAnyVisible()) && remainingClicks > 0 && (await isVisibleNow(trigger))) {
           remainingClicks--
           await trigger.click()
         }
@@ -58,6 +59,8 @@ export async function expectVisibleInWebview(target: Locator, timeout = 30_000):
     await expect(target).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout })
 }
+
+const SIDEBAR_OPEN_TIMEOUT_MS = 30_000
 
 const FRAME = 'iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'
 
@@ -113,7 +116,8 @@ export class TmcPage {
           }
           return isVisibleNow(view)
         },
-        { timeout: ACTIVATION_TIMEOUT_MS, message: "the TestMyCode sidebar did not open" },
+        // On a cold start the view's document loads only once the extension has activated.
+        { timeout: SIDEBAR_OPEN_TIMEOUT_MS, message: "the TestMyCode sidebar did not open" },
       )
       .toBe(true)
   }
