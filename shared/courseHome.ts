@@ -20,7 +20,7 @@ export const LOGIN_CHECK_RETRYING_MESSAGE =
 
 const BackendKindSchema = z.enum(["tmc", "mooc"]) satisfies z.ZodType<BackendKind>
 
-/** A deadline as the course home prints it, formatted on the host in English. */
+/** A deadline as words, formatted on the host in English. */
 const DeadlineTextSchema = z.object({
   /** ISO timestamp, for `<time datetime>`. */
   at: z.string(),
@@ -46,7 +46,7 @@ const ExerciseStatusSchema = z.enum([
   "removed",
 ])
 
-/** One exercise row of the course home. */
+/** One exercise of a course, as the sidebar is built from it. */
 export const CourseHomeExerciseSchema = z.object({
   id: ExerciseIdentifierSchema,
   name: z.string(),
@@ -99,8 +99,8 @@ export const CourseHomePartSchema = z.object({
 export type CourseHomePart = z.infer<typeof CourseHomePartSchema>
 
 /**
- * Everything the course home shows of one course, built on the host from the same view model
- * the Courses view draws, so the two never disagree.
+ * What the host knows of one course beyond its parts' rows: its run, notices and the exercise
+ * to continue with. The sidebar's state is built from it.
  */
 export const CourseHomeViewSchema = z.object({
   backend: BackendKindSchema,
@@ -177,7 +177,7 @@ export const CourseHomeViewSchema = z.object({
 
 export type CourseHomeView = z.infer<typeof CourseHomeViewSchema>
 
-/** What the course home can do to the whole course. */
+/** What the sidebar can do to the whole course. */
 export const CourseHomeActionSchema = z.enum([
   "downloadAllExercises",
   "downloadNewExercises",
@@ -197,7 +197,7 @@ export const CourseHomeActionSchema = z.enum([
 
 export type CourseHomeAction = z.infer<typeof CourseHomeActionSchema>
 
-/** What the course home can do to one of the course's exercises. */
+/** What can be done to one of a course's exercises, as `runExerciseAction` runs it. */
 export const CourseHomeExerciseActionSchema = z.enum([
   "open",
   "download",

@@ -13,8 +13,6 @@ export function registerSettingsCallbacks(actionContext: ReadyActionContext): vo
     await workspaceManager.excludeMetaFilesInWorkspace(hide)
   }
   settings.onChangeShowBrowserExercises = (): void => {
-    // The course home follows the Courses view's renders.
-    actionContext.coursesTree.refresh()
     // Which exercises stored courses mark as done on the course page depends on the setting.
     void refreshEverything(actionContext, { silent: true, isQueuedWhenBusy: true }).catch((e) =>
       Logger.error("Refreshing courses after the browser exercises setting changed failed.", e),

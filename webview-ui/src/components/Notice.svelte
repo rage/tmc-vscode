@@ -43,7 +43,6 @@
 </div>
 
 <style>
-  /* Course notices (courseHome/CourseNotices.svelte) mirror this look; change both together. */
   .notice {
     display: flex;
     align-items: flex-start;

@@ -178,7 +178,7 @@ realTest("b4: fresh-machine open, syntax errors, no tests, per-test results, qui
     }
     walk(dir)
     console.log("NOTESTS FILES", files)
-    await s.coursesView.goto()
+    await s.sidebar.goto()
     await shot(page, "notests-opened")
     const src = files.find((f) => /\.(py|java|c|R|cs)$/.test(f) && !/test/i.test(f))
     console.log("NOTESTS SRC", src)

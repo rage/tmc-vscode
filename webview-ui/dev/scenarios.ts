@@ -2,10 +2,6 @@ import type { ExerciseTaskSubmissionStatus, SubmissionFinished } from "../../sha
 import type {
   AddCoursePanel,
   CatalogCourse,
-  CourseDetailsPanel,
-  CourseHomeExercise,
-  CourseHomeView,
-  DeadlineText,
   ExerciseSection,
   ExtensionToWebview,
   LoginPanel,
@@ -13,39 +9,43 @@ import type {
   MoocCatalog,
   Panel,
   RequestType,
-  PendingReview,
+  SidebarPanel,
+  SidebarState,
   SubmissionHistoryEntry,
-  SubmitRefusal,
+  SubmissionSizeEntry,
+  SubmissionSizePanel,
+  SubmissionSizeReport,
   TmcOrganizations,
   WebviewState,
   WebviewToExtension,
 } from "../../shared/lib"
-import {
-  makeMoocKind,
-  makeTmcKind,
-  PENDING_REVIEW_ICONS,
-  PENDING_REVIEW_LABELS,
-  pendingReviewSentence,
-  SUBMIT_REFUSAL_ICONS,
-  SUBMIT_REFUSAL_LABELS,
-  submitRefusalSentence,
-} from "../../shared/lib"
+import { ExerciseIdentifier, makeMoocKind, makeTmcKind } from "../../shared/lib"
 import {
   inProgressView,
   moocGradingView,
+  failedLocallyView,
+  localRunErrorView,
   standingView,
   submitFailedView,
   testedLocallyView,
   tmcResultView,
 } from "../../src/panels/submissionView"
 import {
-  courseHomeExercise,
-  courseHomeView,
-  MOOC_INSTANCE_ID,
   moocGrading as baseMoocGrading,
   submissionFinished as baseSubmissionFinished,
   submissionViewMessage,
 } from "../src/test/fixtures"
+import {
+  courseState,
+  deadlinePassedState,
+  gradingState,
+  LOGGED_OUT_STATE,
+  NEW_EXERCISES_NOTICE,
+  NO_COURSE_STATE,
+  outOfTriesState,
+  outsideWorkspaceState,
+  passedState,
+} from "../src/test/sidebarFixtures"
 
 /** One screen in one state, reproduced by answering the panel the way the extension host would. */
 export interface Scenario {
@@ -60,291 +60,7 @@ export interface Scenario {
   savedState?: WebviewState
 }
 
-function deadline(
-  at: string,
-  absolute: string,
-  relative: string | null,
-  brief: string,
-): DeadlineText {
-  return { at, absolute, relative, brief }
-}
-
-const DUE_SOON = deadline(
-  "2026-10-23T20:59:00Z",
-  "Oct 23, 2026, 11:59 PM",
-  "in 3 days",
-  "in 3 days",
-)
-const DUE_LATER = deadline("2026-11-06T21:59:00Z", "Nov 6, 2026, 11:59 PM", null, "Nov 6, 2026")
-const PAST = deadline("2026-10-09T20:59:00Z", "Oct 9, 2026, 11:59 PM", null, "Oct 9, 2026")
-
-const tmcCourse = courseHomeView({
-  title: "Python Programming 2026",
-  organization: "mooc",
-  description: "An introduction to programming in Python.",
-  materialUrl: "https://example.com/python-programming-2026",
-  awardedPoints: 9,
-  availablePoints: 16,
-  nextDeadline: DUE_SOON,
-  hasSoftDeadlines: true,
-  isWorkspaceOpen: true,
-  updates: [{ id: makeTmcKind({ tmcExerciseId: 103 }), name: "03_sum_of_numbers" }],
-  parts: [
-    {
-      key: "part01",
-      name: "Part 1",
-      isDefaultOpen: false,
-      exercises: [
-        courseHomeExercise(101, "01_hello_world", {
-          status: "closed",
-          passed: true,
-          awardedPoints: 1,
-          deadline: PAST,
-        }),
-        courseHomeExercise(102, "02_greeting", {
-          status: "closed",
-          passed: true,
-          awardedPoints: 2,
-          availablePoints: 2,
-          deadline: PAST,
-        }),
-      ],
-    },
-    {
-      key: "part02",
-      name: "Part 2",
-      isDefaultOpen: true,
-      exercises: [
-        courseHomeExercise(103, "03_sum_of_numbers", {
-          status: "opened",
-          passed: true,
-          awardedPoints: 2,
-          availablePoints: 2,
-          isUpdateable: true,
-          deadline: DUE_SOON,
-        }),
-        courseHomeExercise(104, "04_loops", {
-          status: "opened",
-          passed: true,
-          awardedPoints: 4,
-          availablePoints: 4,
-          deadline: DUE_SOON,
-        }),
-        courseHomeExercise(105, "05_fizz_buzz", {
-          status: "opened",
-          availablePoints: 2,
-          deadline: DUE_SOON,
-          isSoftDeadline: true,
-        }),
-        courseHomeExercise(106, "06_prime_numbers", {
-          availablePoints: 3,
-          deadline: DUE_LATER,
-        }),
-        courseHomeExercise(107, "07_matrix", { status: "new", availablePoints: 2 }),
-      ],
-    },
-  ],
-  newExercises: [{ id: makeTmcKind({ tmcExerciseId: 107 }), name: "07_matrix" }],
-})
-
 const MOOC_COURSE_URL = "https://courses.mooc.fi/org/uh-cs/courses/introduction-to-programming"
-
-function moocExercise(id: number, name: string, overrides: Partial<CourseHomeExercise> = {}) {
-  return courseHomeExercise(id, name, {
-    id: makeMoocKind({ moocExerciseId: moocExerciseUuid(id) }),
-    materialUrl: `${MOOC_COURSE_URL}/chapter-1/exercise-${id}`,
-    ...overrides,
-  })
-}
-
-function moocExerciseUuid(id: number): string {
-  return `cccccccc-cccc-4ccc-accc-${String(id).padStart(12, "0")}`
-}
-
-const moocParts = (downloading: boolean): CourseHomeView["parts"] => [
-  {
-    key: "chapter:1",
-    name: "Getting started",
-    isDefaultOpen: true,
-    exercises: [
-      moocExercise(1, "Hello, world!", {
-        status: downloading ? "opened" : "missing",
-        deadline: DUE_SOON,
-      }),
-      moocExercise(2, "Reading input", {
-        status: downloading ? "downloading" : "missing",
-        deadline: DUE_SOON,
-      }),
-      moocExercise(3, "Arithmetic", {
-        status: downloading ? "downloading" : "missing",
-        availablePoints: 2,
-        deadline: DUE_SOON,
-      }),
-    ],
-  },
-  {
-    key: "chapter:2",
-    name: "Conditionals and loops",
-    isDefaultOpen: true,
-    exercises: [
-      moocExercise(4, "Is it even?", {
-        status: downloading ? "downloading" : "missing",
-        deadline: DUE_LATER,
-      }),
-      moocExercise(5, "Counting down", { deadline: DUE_LATER }),
-    ],
-  },
-]
-
-const moocCourse = courseHomeView({
-  backend: "mooc",
-  title: "Introduction to Programming",
-  organization: "University of Helsinki",
-  description: null,
-  materialUrl: MOOC_COURSE_URL,
-  availablePoints: 6,
-  nextDeadline: DUE_SOON,
-  aiPolicy: { policy: "no_ai", isAiAllowed: false },
-  parts: moocParts(false),
-})
-
-const moocCourseInWorkspace = courseHomeView({
-  ...moocCourse,
-  isWorkspaceOpen: true,
-  nextExercise: {
-    id: makeMoocKind({ moocExerciseId: moocExerciseUuid(2) }),
-    name: "Reading input",
-    isOnDisk: true,
-  },
-  parts: moocParts(false).map((part) => ({
-    ...part,
-    exercises: part.exercises.map((ex, index) => ({
-      ...ex,
-      status: "opened",
-      ...(part.key === "chapter:1" && index === 0 ? { passed: true, awardedPoints: 1 } : {}),
-    })),
-  })),
-})
-
-/** A course home row's pending review as the host builds it, with its points still held. */
-function rowReview(review: PendingReview) {
-  return {
-    label: PENDING_REVIEW_LABELS[review],
-    sentence: pendingReviewSentence(review, 0),
-    icon: PENDING_REVIEW_ICONS[review],
-  }
-}
-
-/** A course home row's refusal as the host builds it. */
-function rowRefusal(refusal: SubmitRefusal, exerciseName: string, chapterName?: string) {
-  return {
-    label: SUBMIT_REFUSAL_LABELS[refusal],
-    sentence: submitRefusalSentence(
-      refusal,
-      exerciseName,
-      chapterName === undefined ? undefined : { name: chapterName },
-    ),
-    icon: SUBMIT_REFUSAL_ICONS[refusal],
-  }
-}
-
-/** The course in its workspace once its backend refuses it: what is on disk stays. */
-function moocCourseOutOfReach(accessLoss: "forbidden" | "notFound"): CourseHomeView {
-  const refusal = accessLoss === "forbidden" ? "courseForbidden" : "courseNotFound"
-  const { nextExercise: _none, nextDeadline: _passed, ...rest } = moocCourseInWorkspace
-  return courseHomeView({
-    ...rest,
-    accessLoss,
-    parts: rest.parts.map((part) => ({
-      ...part,
-      exercises: part.exercises.map((ex) => ({
-        ...ex,
-        submitRefusal: rowRefusal(refusal, ex.name),
-      })),
-    })),
-  })
-}
-
-const moocCourseWithRules = courseHomeView({
-  ...moocCourse,
-  isWorkspaceOpen: true,
-  parts: [
-    {
-      key: "chapter:1",
-      name: "Getting started",
-      isDefaultOpen: true,
-      exercises: [
-        moocExercise(1, "Hello, world!", { status: "opened", triesLeft: 2, deadline: DUE_SOON }),
-        moocExercise(2, "Reading input", {
-          status: "opened",
-          submitRefusal: rowRefusal("deadlinePassed", "Reading input"),
-        }),
-        moocExercise(3, "Arithmetic", {
-          status: "opened",
-          isOutOfTries: true,
-          submitRefusal: rowRefusal("outOfTries", "Arithmetic"),
-        }),
-        moocExercise(5, "Variables", {
-          status: "opened",
-          submitRefusal: rowRefusal("exerciseLocked", "Variables"),
-        }),
-        moocExercise(6, "Strings", {
-          status: "opened",
-          awardedPoints: 0,
-          pendingReview: rowReview("awaits_teacher"),
-        }),
-      ],
-    },
-    {
-      key: "chapter:2",
-      name: "Conditionals and loops",
-      isDefaultOpen: true,
-      locked: {
-        reason: "Complete earlier chapters first.",
-        icon: SUBMIT_REFUSAL_ICONS.chapterNotUnlockedYet,
-      },
-      exercises: [
-        moocExercise(4, "Is it even?", {
-          submitRefusal: rowRefusal(
-            "chapterNotUnlockedYet",
-            "Is it even?",
-            "Conditionals and loops",
-          ),
-        }),
-      ],
-    },
-  ],
-})
-
-const restrictedCourse = courseHomeView({
-  ...tmcCourse,
-  // The updates were just applied, which is what the notice says.
-  parts: tmcCourse.parts.map((part) => ({
-    ...part,
-    exercises: part.exercises.map((ex) => ({ ...ex, isUpdateable: false })),
-  })),
-  isRestricted: true,
-  isOffline: true,
-  newExercises: [],
-  updates: [],
-  recentlyUpdated: ["03_sum_of_numbers", "04_loops"],
-})
-
-function courseDetailsPanel(id: number, courseId: CourseDetailsPanel["courseId"]): Panel {
-  return { id, type: "CourseDetails", courseId }
-}
-
-function answerCourseDetails(panel: { id: number }, view: CourseHomeView) {
-  return (message: WebviewToExtension): ExtensionToWebview[] => {
-    if (message.type !== "requestCourseDetailsData") {
-      return []
-    }
-    const target = { type: "CourseDetails" as const, id: panel.id }
-    return [
-      { type: "reply", target, requestId: message.requestId, outcome: { ok: true, value: view } },
-    ]
-  }
-}
 
 const submissionPanel = {
   id: 30,
@@ -627,210 +343,177 @@ function answerLogTail(panelId: number): NonNullable<Scenario["reply"]> {
       : []
 }
 
-const { nextExercise: _nextExercise, ...tmcCourseWithoutNext } = tmcCourse
-const allDoneCourse: CourseHomeView = {
-  ...tmcCourseWithoutNext,
-  awardedPoints: tmcCourse.availablePoints,
-  isAllDone: true,
-  newExercises: [],
-  updates: [],
-  parts: tmcCourse.parts.map((part) => ({
-    ...part,
-    exercises: part.exercises.map((exercise) => ({
-      ...exercise,
-      passed: true,
-      status: "closed",
-      isUpdateable: false,
-      awardedPoints: exercise.availablePoints,
-    })),
-  })),
+const sidebarPanel: SidebarPanel = { id: 90, type: "Sidebar" }
+
+function sidebarScenario(
+  id: string,
+  state: SidebarState,
+  savedUi?: Record<string, unknown>,
+): Scenario {
+  return {
+    id: `sidebar/${id}`,
+    panel: sidebarPanel,
+    pushes: [{ type: "sidebarState", target: sidebarPanel, state }],
+    ...(savedUi ? { savedState: { screen: "Sidebar", ui: savedUi } } : {}),
+  }
 }
 
-/** Everything passed but one exercise, whose points wait for a teacher's review. */
-const awaitingReviewCourse: CourseHomeView = courseHomeView({
-  ...moocCourseInWorkspace,
-  nextExercise: undefined,
-  isAllDone: true,
-  parts: moocCourseInWorkspace.parts.map((part, partIndex) => ({
-    ...part,
-    exercises: part.exercises.map((ex, index) =>
-      partIndex === 0 && index === 1
-        ? { ...ex, awardedPoints: 0, pendingReview: rowReview("awaits_teacher") }
-        : { ...ex, passed: true, awardedPoints: ex.availablePoints },
-    ),
-  })),
+function sizeFile(path: string, bytes: number): SubmissionSizeEntry {
+  return {
+    name: path.slice(path.lastIndexOf("/") + 1),
+    path,
+    isFolder: false,
+    bytes,
+    fileCount: 1,
+    children: [],
+  }
+}
+
+function sizeFolder(path: string, children: SubmissionSizeEntry[]): SubmissionSizeEntry {
+  return {
+    name: path.slice(path.lastIndexOf("/") + 1),
+    path,
+    isFolder: true,
+    bytes: children.reduce((sum, child) => sum + child.bytes, 0),
+    fileCount: children.reduce((sum, child) => sum + child.fileCount, 0),
+    children: children.toSorted((a, b) => b.bytes - a.bytes),
+  }
+}
+
+function sizeReport(root: SubmissionSizeEntry): SubmissionSizeReport {
+  const limitBytes = 1_000_000
+  return {
+    totalBytes: root.bytes,
+    limitBytes,
+    isOverLimit: root.bytes > limitBytes,
+    isLimitFromCourse: false,
+    root,
+  }
+}
+
+const OVER_LIMIT_SIZE = sizeReport({
+  ...sizeFolder("", [
+    sizeFolder("src", [
+      sizeFolder("src/data", [
+        sizeFile("src/data/measurements.csv", 1_600_000),
+        sizeFile("src/data/sample.csv", 420_000),
+      ]),
+      sizeFile("src/analysis.ipynb", 310_000),
+      sizeFile("src/main.py", 3400),
+      sizeFile("src/helpers.py", 1900),
+    ]),
+    sizeFile("notes.py", 64_700),
+  ]),
+  name: "part01-03_exercise",
 })
 
+const UNDER_LIMIT_SIZE = sizeReport({
+  ...sizeFolder("", [
+    sizeFolder("src", [
+      sizeFile("src/analysis.ipynb", 210_000),
+      sizeFile("src/main.py", 3400),
+      sizeFile("src/helpers.py", 1900),
+    ]),
+  ]),
+  name: "part01-03_exercise",
+})
+
+const SIZE_EXERCISE_ID = makeTmcKind({ tmcExerciseId: 103 })
+
+function submissionSizePanel(id: number, isSubmitBlocked: boolean): SubmissionSizePanel {
+  return {
+    id,
+    type: "SubmissionSize",
+    exerciseId: SIZE_EXERCISE_ID,
+    exerciseName: "part01-03_exercise",
+    isSubmitBlocked,
+  }
+}
+
+/** Answers the size screen's measurement with `report`; a delete is cancelled. */
+function answerSubmissionSize(
+  panelId: number,
+  report: SubmissionSizeReport,
+): NonNullable<Scenario["reply"]> {
+  return (message) => {
+    if (message.type !== "requestSubmissionSize" && message.type !== "deleteSubmittedPath") {
+      return []
+    }
+    return [
+      {
+        type: "reply",
+        target: { id: panelId, type: "SubmissionSize" },
+        requestId: message.requestId,
+        outcome: {
+          ok: true,
+          value: message.type === "requestSubmissionSize" ? report : "cancelled",
+        },
+      },
+    ]
+  }
+}
+
 export const SCENARIOS: Scenario[] = [
-  {
-    id: "course-details/tmc",
-    panel: courseDetailsPanel(3, makeTmcKind({ courseId: 42 })),
-    reply: answerCourseDetails({ id: 3 }, tmcCourse),
-  },
-  {
-    id: "course-details/mooc",
-    panel: courseDetailsPanel(4, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails({ id: 4 }, moocCourse),
-  },
-  {
-    id: "course-details/mooc-in-workspace",
-    panel: courseDetailsPanel(60, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails(
-      { id: 60 },
-      {
-        ...moocCourseInWorkspace,
-        parts: moocCourseInWorkspace.parts.map((part) =>
-          part.key === "chapter:2"
-            ? { ...part, browserExercises: { count: 2, url: `${MOOC_COURSE_URL}/chapter-2` } }
-            : part,
-        ),
-      },
-    ),
-  },
-  {
-    id: "course-details/missing-extension",
-    panel: courseDetailsPanel(65, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails(
-      { id: 65 },
-      {
-        ...moocCourseInWorkspace,
-        missingLanguageExtensions: [
-          {
-            extensionId: "ms-python.python",
-            installSentence: "Install the Python extension to run and debug your code.",
-          },
-        ],
-      },
-    ),
-  },
-  {
-    id: "course-details/mooc-not-enrolled",
-    panel: courseDetailsPanel(61, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails(
-      { id: 61 },
-      {
-        ...moocCourse,
-        isNotEnrolled: true,
-        parts: moocCourse.parts.map((part) => ({
-          ...part,
-          exercises: part.exercises.map((ex) =>
-            ex.passed ? ex : { ...ex, submitRefusal: rowRefusal("notEnrolled", ex.name) },
-          ),
-        })),
-      },
-    ),
-  },
-  {
-    id: "course-details/mooc-no-access",
-    panel: courseDetailsPanel(63, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails({ id: 63 }, moocCourseOutOfReach("forbidden")),
-  },
-  {
-    id: "course-details/mooc-course-removed",
-    panel: courseDetailsPanel(64, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails({ id: 64 }, moocCourseOutOfReach("notFound")),
-  },
-  {
-    id: "course-details/mooc-downloading",
-    panel: courseDetailsPanel(6, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails(
-      { id: 6 },
-      { ...moocCourse, isWorkspaceOpen: true, parts: moocParts(true) },
-    ),
-  },
-  {
-    id: "course-details/mooc-submission-rules",
-    panel: courseDetailsPanel(62, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails({ id: 62 }, moocCourseWithRules),
-  },
-  {
-    id: "course-details/restricted",
-    panel: courseDetailsPanel(7, makeTmcKind({ courseId: 42 })),
-    reply: answerCourseDetails({ id: 7 }, restrictedCourse),
-  },
-  {
-    id: "course-details/last-exercise-reached",
-    panel: courseDetailsPanel(66, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails(
-      { id: 66 },
-      { ...moocCourseInWorkspace, hasReachedLastExercise: true },
-    ),
-  },
-  {
-    id: "course-details/waiting-for-review",
-    panel: courseDetailsPanel(67, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails({ id: 67 }, awaitingReviewCourse),
-  },
-  {
-    id: "course-details/all-done",
-    panel: courseDetailsPanel(9, makeTmcKind({ courseId: 42 })),
-    reply: answerCourseDetails({ id: 9 }, allDoneCourse),
-  },
-  {
-    id: "course-details/update-failed",
-    panel: courseDetailsPanel(10, makeTmcKind({ courseId: 42 })),
-    reply: answerCourseDetails(
-      { id: 10 },
-      {
-        ...tmcCourse,
-        failedUpdates: [
-          {
-            id: makeTmcKind({ tmcExerciseId: 103 }),
-            name: "03_sum_of_numbers",
-            reason: "Could not reach the server. Check your network connection.",
-          },
-        ],
-      },
-    ),
-  },
-  {
-    id: "course-details/ai-policy-changed",
-    panel: courseDetailsPanel(11, makeMoocKind({ moocCourseId: MOOC_INSTANCE_ID })),
-    reply: answerCourseDetails(
-      { id: 11 },
-      {
-        ...moocCourse,
-        aiPolicy: { policy: "no_ai", isAiAllowed: false },
-        aiPolicyChange: "AI may not be used at any point. AI assistance is off in this course.",
-      },
-    ),
-  },
-  {
-    id: "course-details/action-failed",
-    panel: courseDetailsPanel(8, makeTmcKind({ courseId: 42 })),
-    reply: answerCourseDetails({ id: 8 }, tmcCourse),
-    pushes: [
-      {
-        type: "operationFailed",
-        target: { id: 8, type: "CourseDetails" },
-        failure: {
+  sidebarScenario("starting", { screen: "starting" }),
+  sidebarScenario("degraded", { screen: "degraded" }),
+  sidebarScenario("first-run", LOGGED_OUT_STATE),
+  sidebarScenario("no-course", NO_COURSE_STATE),
+  sidebarScenario("course-workspace", courseState()),
+  sidebarScenario("more-menu", courseState()),
+  sidebarScenario("course-picker", courseState()),
+  sidebarScenario("grading", gradingState()),
+  sidebarScenario("passed", passedState()),
+  sidebarScenario("out-of-tries", outOfTriesState()),
+  sidebarScenario("deadline-passed", deadlinePassedState()),
+  sidebarScenario("outside-workspace", outsideWorkspaceState()),
+  sidebarScenario("short-window", courseState({ notices: [] }), { listScrollTop: 400 }),
+  sidebarScenario(
+    "notices",
+    courseState({
+      account: null,
+      notices: [
+        { kind: "loggedOut", text: "Log in to submit and to see your points." },
+        { kind: "restricted", text: "Trust this workspace to run the tests." },
+        { ...NEW_EXERCISES_NOTICE, canDownload: true },
+        { kind: "updates", text: "2 exercises have updates" },
+        { kind: "lastExerciseReached", text: "You reached the last exercise of the course." },
+      ],
+    }),
+  ),
+  sidebarScenario(
+    "failure",
+    courseState({
+      notices: [
+        {
+          kind: "failure",
           serial: 1,
+          text: "Failed to download the exercises. The server did not answer in time.",
           tone: "error",
-          title: "Failed to download the exercises.",
-          operation: "Failed to download the exercises.",
-          error: {
-            message: "The server ran into a problem. Try again later.",
-            detailsId: "download-failure",
-          },
+          detailsId: "failure-1",
         },
-      },
-      {
-        type: "operationFailed",
-        target: { id: 8, type: "CourseDetails" },
-        failure: {
+        {
+          kind: "failure",
           serial: 2,
+          text: "Another download of this course is already running.",
           tone: "warning",
-          operation: "Failed to open the exercises.",
-          error: {
-            message:
-              "You have over 50 exercises open, which can slow VS Code down. Close the ones you have finished.",
-          },
+          detailsId: null,
         },
+      ],
+    }),
+  ),
+  sidebarScenario(
+    "soft-deadline",
+    {
+      ...courseState({ notices: [] }),
+      course: {
+        ...courseState().course,
+        softDeadlinePenalty:
+          "An exercise submitted after its soft deadline still counts, but awards only 75% of its " +
+          "points. A hard deadline cannot be exceeded.",
       },
-    ],
-  },
-  // Never answered, so the panel shows its loading state until the request times out.
-  { id: "course-details/loading", panel: courseDetailsPanel(5, makeTmcKind({ courseId: 42 })) },
+    },
+    { listScrollTop: 100_000 },
+  ),
   {
     id: "exercise-submission/processing",
     panel: submissionPanel,
@@ -1048,6 +731,97 @@ export const SCENARIOS: Scenario[] = [
     panel: tmcResultsPanel,
     reply: answerResultsRequests(tmcResultsPanel, []),
     pushes: [submissionViewMessage(tmcResultsPanel.id, testedLocallyView(0))],
+  },
+  {
+    id: "exercise-submission/tmc-failed-locally",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(
+        tmcResultsPanel.id,
+        failedLocallyView(
+          {
+            runResult: {
+              status: "TESTS_FAILED",
+              logs: {},
+              testResults: [
+                {
+                  name: "test_greeting",
+                  successful: true,
+                  points: ["1.1"],
+                  message: "",
+                  exception: [],
+                },
+                {
+                  name: "test_sum_of_three",
+                  successful: false,
+                  points: ["1.2"],
+                  message: "AssertionError: 7 != 6\nThe sum of 1, 2 and 3 should be 6.",
+                  exception: [],
+                },
+                {
+                  name: "test_negative_numbers",
+                  successful: false,
+                  points: ["1.3"],
+                  message: "AssertionError: -1 != -6",
+                  exception: [],
+                },
+              ],
+            },
+            styleValidation: null,
+          },
+          0,
+        ),
+      ),
+    ],
+  },
+  {
+    id: "exercise-submission/tmc-failed-locally-need-help",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(
+        tmcResultsPanel.id,
+        failedLocallyView(
+          {
+            runResult: {
+              status: "TESTS_FAILED",
+              logs: {},
+              testResults: [
+                {
+                  name: "test_sum_of_three",
+                  successful: false,
+                  points: ["1.2"],
+                  message: "AssertionError: 7 != 6",
+                  exception: [],
+                },
+              ],
+            },
+            styleValidation: null,
+          },
+          0,
+        ),
+      ),
+      openSection(tmcResultsPanel, "getHelp"),
+    ],
+  },
+  {
+    id: "exercise-submission/tmc-compile-failed-locally",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(
+        tmcResultsPanel.id,
+        localRunErrorView(
+          "The exercise did not compile.",
+          {
+            output:
+              "src/Main.java:4: error: ';' expected\n    int sum = 1 + 2\n                     ^",
+          },
+          0,
+        ),
+      ),
+    ],
   },
   {
     id: "exercise-submission/tested-locally-logged-out",
@@ -1343,6 +1117,25 @@ export const SCENARIOS: Scenario[] = [
       },
     },
     reply: answerLogTail(53),
+  },
+  {
+    id: "submission-size/over-limit",
+    panel: submissionSizePanel(70, true),
+    reply: answerSubmissionSize(70, OVER_LIMIT_SIZE),
+  },
+  {
+    id: "submission-size/under-limit",
+    panel: submissionSizePanel(71, false),
+    reply: answerSubmissionSize(71, UNDER_LIMIT_SIZE),
+  },
+  {
+    id: "submission-size/zoomed-in",
+    panel: submissionSizePanel(72, true),
+    reply: answerSubmissionSize(72, OVER_LIMIT_SIZE),
+    savedState: {
+      screen: `SubmissionSize:${ExerciseIdentifier.key(SIZE_EXERCISE_ID)}`,
+      ui: { zoomPath: "src/data", selectedPath: "src/data/measurements.csv" },
+    },
   },
 ]
 

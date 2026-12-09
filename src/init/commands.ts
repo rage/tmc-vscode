@@ -1,7 +1,6 @@
 import * as vscode from "vscode"
 
 import type { CourseIdentifier } from "../../shared/lib"
-import { LocalCourseData } from "../../shared/lib"
 import type { ActionContext, ReadyActionContext } from "../actions/types"
 import { isReady } from "../actions/types"
 import { SHOW_ERROR_DETAILS_COMMAND } from "../api/dialog"
@@ -11,39 +10,29 @@ import { EXTENSION_ID, TROUBLESHOOTING_URL } from "../config/constants"
 import {
   ENROLL_ON_COURSE_COMMAND,
   SHOW_AI_USE_PROBLEM_COMMAND,
+  SHOW_SUBMISSION_SIZE_COMMAND,
   TROUBLESHOOTING_COMMAND,
   TRUST_COURSE_WORKSPACE_COMMAND,
 } from "../errors"
 import { errorDetailsPanel, initializationErrorHelpPanel, nextPanelId } from "../panels/routes"
 import { TmcPanel } from "../panels/TmcPanel"
 import type { ExerciseTestController } from "../testing/exerciseTestController"
-import { openCourseId } from "../ui/courseHome"
+import { closeCompletedExercises } from "../ui/exerciseFolders"
 import type { LoginOptions } from "../ui/loginScreens"
+import { registeredSidebar } from "../ui/sidebar/sidebarView"
+import { SIDEBAR_VIEW_ID } from "../ui/sidebar/viewId"
 import { showAccountMenu } from "../ui/statusBarAccount"
 import { showExerciseActions } from "../ui/statusBarExercise"
-import * as treeCommands from "../ui/treeview/treeCommands"
-import type { BrowserExercisesTreeItem, CoursesTreeItem } from "../ui/treeview/treeview"
-import { COURSES_VIEW_ID, CourseTreeItem, ExerciseTreeItem } from "../ui/treeview/treeview"
 import { cliFolder, Logger } from "../utilities"
 import { openWebLink } from "../utilities/webLink"
 import { openWalkthroughWhenRegistered, walkthroughProgressOf } from "../window/walkthrough"
 import type { CommandFeedback, CommandTable, InstantUi } from "./commandTable"
 
-/** A course command's argument: a course id from code, or the Courses view item it runs on. */
-type CourseTarget = CourseIdentifier | CourseTreeItem
-
-function courseIdOf(target: CourseTarget | undefined): CourseIdentifier | undefined {
-  return target instanceof CourseTreeItem ? target.courseId : target
-}
-
-/** An exercise command's argument: a file in the exercise, or its Courses view row. */
-type ExerciseTarget = vscode.Uri | ExerciseTreeItem
-
-function resourceOf(target: ExerciseTarget | undefined): vscode.Uri | undefined {
-  return target instanceof ExerciseTreeItem ? target.exerciseUri : target
-}
-
 const ACTION: CommandFeedback = { kind: "action" }
+
+async function showSidebar(): Promise<void> {
+  await vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`)
+}
 
 function instant(ui: InstantUi): CommandFeedback {
   return { kind: "instant", ui }
@@ -141,148 +130,81 @@ export function registerCommands(
     commands.changeTmcDataPath(readyContext),
   )
 
-  register("tmc.cleanExercise", ACTION, async (target: ExerciseTarget | undefined) =>
-    commands.cleanExercise(readyContext, resourceOf(target)),
+  register("tmc.cleanExercise", ACTION, async (resource: vscode.Uri | undefined) =>
+    commands.cleanExercise(readyContext, resource),
   )
 
   register("tmc.closeExercise", ACTION, async (resource: vscode.Uri | undefined) =>
     commands.closeExercise(readyContext, resource),
   )
 
-  const showCourseHome = (courseId: CourseIdentifier): void =>
-    TmcPanel.renderMain(context, readyContext, {
-      id: nextPanelId(),
-      type: "CourseDetails",
-      courseId,
-    })
-
-  register("tmc.courseDetails", instant("panel"), async (target?: CourseTarget) => {
-    const courseId =
-      courseIdOf(target) ??
-      (await commands.pickCourse(readyContext, {
-        title: "Open Course Home",
-        placeHolder: "Which course do you want to open?",
-      }))
-    if (courseId) {
-      showCourseHome(courseId)
+  register("tmc.courseDetails", instant("view"), async (courseId?: CourseIdentifier) => {
+    if (courseId && readyContext.startup.userData.getCourse(courseId).ok) {
+      await registeredSidebar()?.pickCourse(courseId)
     }
-    if (target instanceof CourseTreeItem) {
-      await readyContext.coursesTree.expandCourse(target.courseId)
-    }
+    await showSidebar()
   })
+  register("tmc.myCourses", instant("view"), showSidebar)
 
-  register("tmc.dismissNewExercises", ACTION, async (target: CourseTreeItem) =>
-    treeCommands.dismissNewExercises(readyContext, target.courseId),
-  )
-
-  register("tmc.closeCompletedExercises", ACTION, async (target?: CourseTarget) => {
+  register("tmc.closeCompletedExercises", ACTION, async (given?: CourseIdentifier) => {
     const courseId =
-      courseIdOf(target) ??
+      given ??
       (await commands.pickCourse(readyContext, {
         title: "Close Completed Exercises",
         placeHolder: "Which course's completed exercises do you want to close?",
       }))
     if (courseId) {
-      await treeCommands.closeCompletedExercises(readyContext, courseId)
+      await closeCompletedExercises(readyContext, courseId)
     }
   })
 
-  register(
-    "tmc.downloadExercises",
-    ACTION,
-    async (row?: CoursesTreeItem, rows?: CoursesTreeItem[]) =>
-      treeCommands.downloadExercises(readyContext, treeCommands.targetRows(row, rows)),
+  register(ENROLL_ON_COURSE_COMMAND, instant("browser"), async (courseId?: CourseIdentifier) =>
+    commands.enrollOnCourse(readyContext, courseId),
   )
 
-  register("tmc.openExercises", ACTION, async (row?: CoursesTreeItem, rows?: CoursesTreeItem[]) =>
-    treeCommands.openExercises(readyContext, treeCommands.targetRows(row, rows)),
+  register("tmc.openExerciseMaterial", instant("browser"), async (uri?: vscode.Uri) =>
+    commands.openExerciseMaterial(readyContext, uri),
   )
 
-  register("tmc.closeExercises", ACTION, async (row?: CoursesTreeItem, rows?: CoursesTreeItem[]) =>
-    treeCommands.closeExercises(readyContext, treeCommands.targetRows(row, rows)),
+  register("tmc.downloadNewExercises", ACTION, async (courseId?: CourseIdentifier) =>
+    commands.downloadNewExercises(readyContext, courseId),
   )
 
-  register(ENROLL_ON_COURSE_COMMAND, instant("browser"), async (target?: CourseTarget) =>
-    commands.enrollOnCourse(readyContext, courseIdOf(target)),
-  )
-
-  register(
-    "tmc.openExerciseMaterial",
-    instant("browser"),
-    async (target?: CoursesTreeItem | BrowserExercisesTreeItem | vscode.Uri) =>
-      treeCommands.openExerciseMaterial(readyContext, target),
-  )
-
-  register("tmc.updateCourseExercises", ACTION, async (row: CoursesTreeItem) =>
-    treeCommands.updateCourseExercises(readyContext, row),
-  )
-
-  register("tmc.downloadNewExercises", ACTION, async (target?: CourseTarget) =>
-    commands.downloadNewExercises(readyContext, courseIdOf(target)),
-  )
-
-  register("tmc.downloadAllExercises", ACTION, async (target?: CourseTarget) =>
-    commands.downloadExercisesOfCourse(readyContext, courseIdOf(target)),
+  register("tmc.downloadAllExercises", ACTION, async (courseId?: CourseIdentifier) =>
+    commands.downloadExercisesOfCourse(readyContext, courseId),
   )
 
   register(
     "tmc.downloadOldSubmission",
     instant("panel"),
-    async (target: ExerciseTarget | undefined) =>
-      commands.downloadOldSubmission(readyContext, resourceOf(target)),
+    async (resource: vscode.Uri | undefined) =>
+      commands.downloadOldSubmission(readyContext, resource),
   )
 
   register("tmc.logout", ACTION, async () => commands.logout(readyContext))
 
-  // The course home of the course at hand: the open workspace's, or the only one. With several
-  // and none open, the Courses view lists them to pick from.
-  register("tmc.myCourses", instant("view"), async () => {
-    const courses = readyContext.startup.userData.getCourses()
-    const [onlyCourse, ...otherCourses] = courses
-    const courseId =
-      openCourseId(readyContext) ??
-      (onlyCourse && otherCourses.length === 0
-        ? LocalCourseData.getCourseId(onlyCourse)
-        : undefined)
-    await vscode.commands.executeCommand(`${COURSES_VIEW_ID}.focus`)
-    if (courseId) {
-      showCourseHome(courseId)
-    }
-  })
-
-  register("tmc.openCourseWorkspace", ACTION, async (target?: CourseTarget) =>
-    commands.openCourseWorkspace(readyContext, courseIdOf(target)),
+  register("tmc.openCourseWorkspace", ACTION, async (courseId?: CourseIdentifier) =>
+    commands.openCourseWorkspace(readyContext, courseId),
   )
 
   register("tmc.openTMCExercisesFolder", instant("fileManager"), async () =>
     commands.openExercisesFolder(readyContext),
   )
 
-  register("tmc.openNextExercise", ACTION, async (target: ExerciseTarget | undefined) =>
-    commands.openNextExercise(readyContext, resourceOf(target)),
+  register("tmc.openNextExercise", ACTION, async (resource: vscode.Uri | undefined) =>
+    commands.openNextExercise(readyContext, resource),
   )
 
-  register("tmc.pasteExercise", instant("panel"), async (target: ExerciseTarget | undefined) =>
-    commands.pasteExercise(readyContext, resourceOf(target)),
+  register("tmc.pasteExercise", instant("panel"), async (resource: vscode.Uri | undefined) =>
+    commands.pasteExercise(readyContext, resource),
   )
 
-  register(
-    "tmc.revealInCoursesView",
-    instant("view"),
-    async (target: ExerciseTarget | undefined) => {
-      const uri = resourceOf(target) ?? vscode.window.activeTextEditor?.document.uri
-      if (uri && !(await readyContext.coursesTree.revealExercise(uri))) {
-        void readyContext.dialog.notification("This exercise is not in the Courses view.")
-      }
-    },
+  register("tmc.removeCourse", instant("modal"), async (courseId?: CourseIdentifier) =>
+    commands.removeCourse(readyContext, courseId),
   )
 
-  register("tmc.removeCourse", instant("modal"), async (target?: CourseTarget) =>
-    commands.removeCourse(readyContext, courseIdOf(target)),
-  )
-
-  register("tmc.resetExercise", ACTION, async (target: ExerciseTarget | undefined) =>
-    commands.resetExercise(readyContext, resourceOf(target)),
+  register("tmc.resetExercise", ACTION, async (resource: vscode.Uri | undefined) =>
+    commands.resetExercise(readyContext, resource),
   )
 
   register("tmc.showAccountMenu", instant("quickPick"), async () =>
@@ -301,45 +223,43 @@ export function registerCommands(
       ),
   )
 
-  register(
-    "tmc.showExerciseResults",
-    instant("panel"),
-    async (target: ExerciseTarget | undefined) =>
-      commands.showExerciseResults(readyContext, resourceOf(target)),
+  register("tmc.showExerciseResults", instant("panel"), async (resource: vscode.Uri | undefined) =>
+    commands.showExerciseResults(readyContext, resource),
+  )
+
+  register(SHOW_SUBMISSION_SIZE_COMMAND, instant("panel"), (resource: vscode.Uri | undefined) =>
+    commands.showSubmissionSize(readyContext, resource),
   )
 
   register("tmc.showWelcome", instant("walkthrough"), () =>
     openWalkthroughWhenRegistered(() => walkthroughProgressOf(readyContext)),
   )
 
-  // Also run from the Courses view's exercise menu, whose row is no `LoginOptions`.
+  // Also run with arguments that are no `LoginOptions`, such as a file's uri.
   register("tmc.showMoocLogin", instant("panel"), async (options?: LoginOptions) =>
     commands.login(readyContext, { isAddingCourse: options?.isAddingCourse === true }),
   )
 
-  register(
-    "tmc.showModelSolution",
-    instant("browser"),
-    async (target: ExerciseTarget | undefined) =>
-      commands.showModelSolution(readyContext, resourceOf(target)),
+  register("tmc.showModelSolution", instant("browser"), async (resource: vscode.Uri | undefined) =>
+    commands.showModelSolution(readyContext, resource),
   )
 
   register(SHOW_AI_USE_PROBLEM_COMMAND, instant("view"), async () => {
     if (!(await readyContext.startup.aiUseGate.showProblem())) {
-      void readyContext.dialog.notification("Nothing keeps AI assistance on any more.")
+      void readyContext.dialog.notification("Nothing is blocking this exercise anymore.")
     }
   })
 
-  register("tmc.submitExercise", ACTION, async (target: ExerciseTarget | undefined) =>
-    commands.submitExercise(readyContext, resourceOf(target)),
+  register("tmc.submitExercise", ACTION, async (resource: vscode.Uri | undefined) =>
+    commands.submitExercise(readyContext, resource, testController),
   )
 
   register("tmc.switchWorkspace", instant("quickPick"), async () =>
     commands.switchWorkspace(readyContext),
   )
 
-  register("tmc.testExercise", ACTION, async (target: ExerciseTarget | undefined) =>
-    commands.testExercise(readyContext, testController, resourceOf(target)),
+  register("tmc.testExercise", ACTION, async (resource: vscode.Uri | undefined) =>
+    commands.testExercise(readyContext, testController, resource),
   )
 
   register(

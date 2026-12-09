@@ -201,12 +201,11 @@ realTest("b3: max tries 2, pastes/backups vs tries, out of tries", async ({ page
     await server("final")
   })
 
-  await step("course home webview", async () => {
-    await s.coursesView.goto()
-    await s.coursesView.row("Introduction to everything").click()
+  await step("sidebar", async () => {
+    await s.sidebar.goto()
     await page.waitForTimeout(4000)
-    await shot(page, "course-home")
-    const txt = await webview.locator("body").innerText().catch(() => "?")
-    console.log("COURSE HOME", txt.slice(0, 3000))
+    await shot(page, "sidebar")
+    const txt = await s.sidebar.frame().locator("body").innerText().catch(() => "?")
+    console.log("SIDEBAR", txt.slice(0, 3000))
   })
 })

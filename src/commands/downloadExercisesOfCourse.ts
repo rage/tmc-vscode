@@ -3,7 +3,7 @@ import { LocalCourseData } from "../../shared/lib"
 import { downloadCourseExercises } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { withOperation } from "../api/withOperation"
-import { exercisesToDownload, onDiskByCourse } from "../ui/treeview/courseViewModel"
+import { exercisesToDownload, onDiskByCourse } from "../ui/courseViewModel"
 import { countOf } from "../utilities"
 import { pickCourse } from "./pickCourse"
 
@@ -31,7 +31,7 @@ export async function downloadExercisesOfCourse(
   }
   const course = userData.getCourse(courseId)
   if (course.err) {
-    void dialog.reportError("Failed to download the course's exercises.", course.val)
+    void dialog.reportError("Could not download the course's exercises.", course.val)
     return
   }
   const title = LocalCourseData.getCourseTitle(course.val)
@@ -43,7 +43,7 @@ export async function downloadExercisesOfCourse(
   }
   const downloaded = await withOperation(
     dialog,
-    { failure: `Failed to download the exercises of ${title}.` },
+    { failure: `Could not download the exercises of ${title}.` },
     () => downloadCourseExercises(actionContext, courseId, ids),
   )
   if (downloaded.ok && downloaded.val.warnings.length === 0) {

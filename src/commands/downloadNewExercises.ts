@@ -33,7 +33,7 @@ export async function downloadNewExercises(
   }
   const courseResult = userData.getCourse(courseId)
   if (courseResult.err) {
-    void dialog.reportError("Failed to read the selected course.", courseResult.val)
+    void dialog.reportError("Could not read the selected course.", courseResult.val)
     return
   }
   if (LocalCourseData.getNewExercises(courseResult.val).length === 0) {
@@ -43,7 +43,7 @@ export async function downloadNewExercises(
   const title = LocalCourseData.getCourseTitle(courseResult.val)
   await withOperation<Warned>(
     dialog,
-    { failure: `Failed to download the new exercises of ${title}.` },
+    { failure: `Could not download the new exercises of ${title}.` },
     () => downloadNewExercisesForCourse(actionContext, courseId),
   )
 }

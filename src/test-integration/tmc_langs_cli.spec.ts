@@ -43,8 +43,9 @@ import {
   NotFoundError,
   OutOfTriesError,
   ExerciseLockedError,
-  RateLimitedError,
+  PasteRateLimitedError,
   RuntimeError,
+  SubmissionTooLargeError,
 } from "../errors"
 import { idOfMoocCourse, idOfMoocExercise, idOfTmcExercise } from "../test/fixtures/identifiers"
 import { getLangsCLIForPlatform, getPlatform } from "../utilities"
@@ -352,6 +353,28 @@ suite("tmc langs cli spec", function () {
         // State saving check is based on a side effect of making a new submission.
         const newSubmissions = await unwrapResult(tmcSubmissions(tmc, 1))
         expect(newSubmissions.length).to.be.equal(submissions.length)
+      })
+
+      test("should be able to measure what submitting the exercise would send", async function () {
+        const size = await unwrapResult(tmc.getSubmissionSize(exercisePath))
+        expect(size.isOverLimit).to.be.equal(false)
+        expect(size.limitBytes).to.be.equal(1_000_000)
+        expect(size.root.fileCount).to.be.greaterThan(0)
+        expect(size.totalBytes).to.be.equal(size.root.bytes)
+      })
+
+      test("should refuse to submit files over the size limit, saying by how much", async function () {
+        fs.writeFileSync(path.join(exercisePath, "big_data.py"), "#".repeat(1_500_000))
+
+        const size = await unwrapResult(tmc.getSubmissionSize(exercisePath))
+        expect(size.isOverLimit).to.be.equal(true)
+        expect(size.root.children.map((entry) => entry.path)).to.include("big_data.py")
+
+        const submitted = await tmc.submitTmcExerciseAndWaitForResults(1, exercisePath)
+        expect(submitted.val).to.be.instanceOf(SubmissionTooLargeError)
+        const error = submitted.val as SubmissionTooLargeError
+        expect(error.limitBytes).to.be.equal(1_000_000)
+        expect(error.actualBytes).to.be.equal(size.totalBytes)
       })
 
       test("should be able to submit the exercise for evaluation", async function () {
@@ -744,13 +767,26 @@ suite("tmc langs cli spec", function () {
       expect(status.grading.grading_progress).to.equal("FullyGraded")
     })
 
+    test("should refuse a mooc submission over the size limit, saying by how much", async function () {
+      const dir = writeSubmittableProject("mooc-submit-too-large")
+      fs.writeFileSync(path.join(dir, "src", "data.py"), "#".repeat(1_500_000))
+      const size = (await tmc.getSubmissionSize(dir)).unwrap()
+
+      const result = await tmc.submitMoocExercise(PASSING_EXERCISE_ID, dir)
+
+      expect(result.val).to.be.instanceOf(SubmissionTooLargeError)
+      const error = result.val as SubmissionTooLargeError
+      expect(error.limitBytes).to.be.equal(1_000_000)
+      expect(error.actualBytes).to.be.equal(size.totalBytes)
+    })
+
     test("should report submitting a nonexistent mooc exercise as the exercise being gone", async function () {
       const dir = writeSubmittableProject("mooc-submit-nonexistent")
       const result = await tmc.submitMoocExercise(NONEXISTENT_EXERCISE_ID, dir)
       expect(result.val).to.be.instanceOf(ExerciseNotFoundError)
     })
 
-    // The refusal the course home reports, and the list that clears it.
+    // The refusal the sidebar reports, and the list that clears it.
     test("should report submitting to a course the student is not enrolled on as not enrolled", async function () {
       const dir = writeSubmittableProject("mooc-submit-not-enrolled")
       const result = await tmc.submitMoocExercise(NOT_ENROLLED_EXERCISE_ID, dir)
@@ -917,7 +953,7 @@ suite("tmc langs cli spec", function () {
         ;(await tmc.paste(exerciseId, dir)).unwrap()
       }
       const refused = await tmc.paste(exerciseId, dir)
-      expect(refused.val).to.be.instanceOf(RateLimitedError)
+      expect(refused.val).to.be.instanceOf(PasteRateLimitedError)
     })
 
     test("should back up, not submit, the current state before a reset", async function () {

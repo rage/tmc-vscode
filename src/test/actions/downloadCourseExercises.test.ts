@@ -83,7 +83,10 @@ suite("downloadCourseExercises", function () {
     const result = await downloadCourseExercises(actionContext, COURSE_ID, requested)
 
     expect(result.unwrap().warnings).toEqual([
-      { headline: "Failed to refresh local exercises.", error: expect.any(Error) },
+      {
+        headline: "Could not update the list of exercises on this computer.",
+        error: expect.any(Error),
+      },
     ])
   })
 })

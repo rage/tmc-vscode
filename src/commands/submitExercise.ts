@@ -8,6 +8,7 @@ import type { Warned } from "../api/withOperation"
 import { failure, reportFailureIn } from "../api/withOperation"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { isSubmitRefusal } from "../errors"
+import type { ExerciseTestController } from "../testing/exerciseTestController"
 import type { ActionRun } from "../ui/actionRegistry"
 import { exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { submissionViews } from "../ui/submissionViews"
@@ -91,10 +92,13 @@ function refusedOrFailed(
 /**
  * Submits the exercise after its checks and the questions they raise, all under one submit
  * action, so a second click is refused at once and the results screen shows it from the click.
+ *
+ * @param testController Whose Test Results are cleared when they are of another exercise.
  */
 export async function submitExercise(
   actionContext: ReadyActionContext,
   resource: vscode.Uri | undefined,
+  testController?: ExerciseTestController,
 ): Promise<Result<Warned, Error>> {
   let resetInstead: WorkspaceExercise | undefined
   const submitted = await runForExercise(
@@ -128,6 +132,7 @@ export async function submitExercise(
       if (ready.err) {
         return refusedOrFailed(actionContext, exercise, ready.val)
       }
+      await testController?.clearResultsNotOf(exercise)
       const result = await actions.submitExercise(actionContext, exercise, {
         checked: ready.val,
         run,
@@ -136,6 +141,7 @@ export async function submitExercise(
     },
     {
       trustedCommand: "tmc.submitExercise",
+      needsCourseWorkspace: true,
       shownIn: (exercise) => submissionViews.failureSink(exercise.id),
       action: (exercise) =>
         exerciseOperation(
@@ -145,11 +151,9 @@ export async function submitExercise(
           { kind: "screen", screen: resultsScreenOf(exercise) },
         ),
       retryOffer: (exercise) => ({
-        message: `The course workspace is trusted now. Submit ${exercise.exerciseSlug}?`,
+        message: `Submit ${exercise.exerciseSlug} now?`,
         action: "Submit",
-        expiredMessage:
-          `That offer to submit ${exercise.exerciseSlug} has expired, so nothing was sent. ` +
-          "Submit it again to send your code as it is now.",
+        expiredMessage: `Nothing was sent. Submit ${exercise.exerciseSlug} again to send your current code.`,
       }),
     },
   )

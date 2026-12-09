@@ -9,7 +9,7 @@ import type { ReadyActionContext } from "./types"
 
 /**
  * Records on a stored mooc course whether a call about it showed the student not enrolled on
- * it, so the course home can say so: a `NotEnrolledError` marks the course, a call that
+ * it, so the sidebar can say so: a `NotEnrolledError` marks the course, a call that
  * succeeded clears the mark, and any other error leaves it alone. Does nothing for tmc.
  *
  * A 404 is no sign of lost access: courses.mooc.fi answers it for a single exercise it does not

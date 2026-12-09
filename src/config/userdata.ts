@@ -423,7 +423,7 @@ export class UserData {
   }
 
   /**
-   * Clears a course's new exercises: all of them, or only `exercisesToClear`.
+   * Clears a course's new exercises: those it shows, or only `exercisesToClear`.
    */
   public async clearFromNewExercises(
     courseId: CourseIdentifier,
@@ -434,30 +434,28 @@ export class UserData {
       return courseResult
     }
     const courseData = courseResult.val
-    const newExercises = LocalCourseData.getNewExercises(courseData)
+    // Not `getNewExercises`, which leaves out the ones waiting for their chapter to unlock.
+    const newExercises: ExerciseIdentifier[] = match(
+      courseData,
+      (tmc) => tmc.newExercises.map((id) => makeTmcKind({ tmcExerciseId: id })),
+      (mooc) => mooc.newExercises.map((id) => makeMoocKind({ moocExerciseId: id })),
+    )
     Logger.info(`Clearing new exercises`)
-    if (exercisesToClear !== undefined) {
-      // A plain `difference` compares the id objects by reference and subtracts nothing.
-      const unSuccessfullyDownloaded = _.differenceBy(
-        newExercises,
-        exercisesToClear,
-        ExerciseIdentifier.key,
-      )
-      const remaining = partition(unSuccessfullyDownloaded)
-      match(
-        courseData,
-        (tmc) => {
-          tmc.newExercises = remaining.tmc.map((id) => id.tmcExerciseId)
-        },
-        (mooc) => {
-          mooc.newExercises = remaining.mooc.map((id) => id.moocExerciseId)
-        },
-      )
-      if (unSuccessfullyDownloaded.length === 0) {
-        courseData.data.notifyAfter = 0
-      }
-    } else {
-      courseData.data.newExercises = []
+    // Those waiting for their chapter were never shown, so dismissing all keeps them.
+    const cleared = exercisesToClear ?? LocalCourseData.getNewExercises(courseData)
+    // A plain `difference` compares the id objects by reference and subtracts nothing.
+    const remainingIds = _.differenceBy(newExercises, cleared, ExerciseIdentifier.key)
+    const remaining = partition(remainingIds)
+    match(
+      courseData,
+      (tmc) => {
+        tmc.newExercises = remaining.tmc.map((id) => id.tmcExerciseId)
+      },
+      (mooc) => {
+        mooc.newExercises = remaining.mooc.map((id) => id.moocExerciseId)
+      },
+    )
+    if (exercisesToClear === undefined || remainingIds.length === 0) {
       courseData.data.notifyAfter = 0
     }
     return this._updatePersistentData(courseId)
@@ -499,7 +497,10 @@ export class UserData {
         tmc.offeredNewExercises = [...tmc.newExercises]
       },
       (mooc) => {
-        mooc.offeredNewExercises = [...mooc.newExercises]
+        // Not those of a chapter still locked: they are offered once it opens.
+        mooc.offeredNewExercises = LocalCourseData.getNewExercises(course.val).map((id) =>
+          ExerciseIdentifier.toString(id),
+        )
       },
     )
     return this._updatePersistentData(courseId)

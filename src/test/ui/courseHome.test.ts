@@ -13,10 +13,10 @@ import type { WorkspaceExercise } from "../../api/workspaceManager"
 import type WorkspaceManager from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
 import type { UserData } from "../../config/userdata"
+import { backendReachability } from "../../ui/backendReachability"
 import { buildCourseHomeView } from "../../ui/courseHome"
 import { failedUpdates } from "../../ui/failedUpdates"
 import { recentUpdates } from "../../ui/recentUpdates"
-import type CoursesTree from "../../ui/treeview/treeview"
 import { updateablesRegistry } from "../../ui/updateablesRegistry"
 import {
   MOOC_COURSE_ID,
@@ -66,6 +66,7 @@ function contextFor(course: LocalCourseData, situation: Situation = {}): ReadyAc
   const { openCourse } = situation
   const [settings, settingValues] = createSettingsMock()
   settingValues.showBrowserExercises = situation.showBrowserExercises ?? false
+  backendReachability.set(course.kind, situation.isReachable ?? true)
   return {
     ...createMockActionContext({
       loggedIn: situation.isLoggedIn ?? true,
@@ -82,9 +83,6 @@ function contextFor(course: LocalCourseData, situation: Situation = {}): ReadyAc
         } as unknown as WorkspaceManager,
       },
     }),
-    coursesTree: {
-      isBackendReachable: () => situation.isReachable ?? true,
-    } as unknown as CoursesTree,
     settings,
   }
 }
@@ -161,6 +159,52 @@ suite("buildCourseHomeView", function () {
     })
   })
 
+  test("a chapter not unlocked yet gives its reason once, with no rows and none to download", function () {
+    const later = {
+      name: "Advanced",
+      number: 2,
+      lockingStatus: "NotUnlockedYet",
+      lock: {
+        reason: "requires_points",
+        chapter: { id: "c1", name: "Basics", chapter_number: 1 },
+        points_required: 9.75,
+        points_given: 0,
+      },
+    } as const
+    const course = moocLocalCourse({
+      exercises: [
+        moocCourseExercise({ id: "a", name: "loops", chapter: { name: "Basics", number: 1 } }),
+        moocCourseExercise({ id: "b", name: "recursion", chapter: later }),
+      ],
+    })
+
+    const view = buildCourseHomeView(
+      contextFor(course, {
+        onDisk: [
+          {
+            id: idOfMoocExercise("b"),
+            courseId: idOfMoocCourse(MOOC_COURSE_ID),
+            backend: "mooc",
+            courseSlug: "mooc-course",
+            exerciseSlug: "recursion",
+            status: ExerciseStatus.Open,
+            uri: vscode.Uri.file("/exercises/recursion"),
+          },
+        ],
+      }),
+      idOfMoocCourse(MOOC_COURSE_ID),
+      NOW,
+    ).unwrap()
+
+    const [, advanced] = view.parts
+    expect(advanced?.exercises).toEqual([])
+    expect(advanced?.locked?.reason).toBe(
+      "Opens when you have 9.75 points in chapter 1 (Basics). You have 0.",
+    )
+    expect(view.newExercises).toEqual([])
+    expect(view.parts.flatMap((part) => part.exercises.map((ex) => ex.name))).toEqual(["loops"])
+  })
+
   test("a locked chapter gives the backend's reason, and its locking status without one it knows", function () {
     const course = moocLocalCourse({
       exercises: [
@@ -210,7 +254,7 @@ suite("buildCourseHomeView", function () {
       instructions: ["Print hello."],
       reviewNote: "Give peer reviews on the course page to finish this exercise.",
       teacherReview: { justification: "Nice." },
-      solutionUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page",
+      solutionUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page#a",
     })
     expect(row?.teacherReview?.sentence).toContain("1 point, points given by the teacher.")
   })
@@ -561,7 +605,10 @@ suite("buildCourseHomeView", function () {
     ).unwrap()
 
     expect(view.materialUrl).toBe("https://courses.mooc.fi/org/uh-cs/courses/python")
-    expect(view.parts[0]?.exercises.map((ex) => ex.materialUrl)).toEqual([pageUrl, undefined])
+    expect(view.parts[0]?.exercises.map((ex) => ex.materialUrl)).toEqual([
+      `${pageUrl}#a`,
+      undefined,
+    ])
   })
 
   test("names the first exercise still left to do as the next one", function () {
@@ -630,7 +677,7 @@ suite("buildCourseHomeView", function () {
         }))
 
     expect(partsWith(false)).toEqual([
-      { names: ["todo"], browserExercises: { count: 1, url: "https://courses.mooc.fi/loops" } },
+      { names: ["todo"], browserExercises: { count: 1, url: "https://courses.mooc.fi/loops#b" } },
     ])
     expect(partsWith(true)).toEqual([{ names: ["todo", "quiz"], browserExercises: undefined }])
   })

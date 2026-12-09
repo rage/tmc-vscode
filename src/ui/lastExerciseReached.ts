@@ -5,7 +5,7 @@ import { CourseIdentifier as CourseIdentifierNs } from "../../shared/lib"
 
 /**
  * The courses Open Next Exercise went past the last exercise of, until the student opens one of
- * their exercises or dismisses the course home's notice. In memory, so a new window starts
+ * their exercises or dismisses the sidebar's notice. In memory, so a new window starts
  * without any.
  */
 class LastExerciseReached {

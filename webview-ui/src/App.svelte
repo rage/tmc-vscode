@@ -1,16 +1,18 @@
 <script lang="ts">
-  import type { CourseHomeView, Panel } from "../../shared/lib"
+  import type { Panel, SidebarState } from "../../shared/lib"
   import { assertUnreachable } from "../../shared/lib"
   import Button from "./components/Button.svelte"
   import CodeBlock from "./components/CodeBlock.svelte"
+  import Disclosure from "./components/Disclosure.svelte"
   import Notice from "./components/Notice.svelte"
   import PanelHeader from "./components/PanelHeader.svelte"
   import Spinner from "./components/Spinner.svelte"
   import AddCourse from "./panels/AddCourse.svelte"
-  import CourseDetails from "./panels/CourseDetails.svelte"
   import ErrorHelp from "./panels/ErrorHelp.svelte"
   import ExerciseSubmission from "./panels/ExerciseSubmission.svelte"
   import Login from "./panels/Login.svelte"
+  import Sidebar from "./panels/Sidebar.svelte"
+  import SubmissionSize from "./panels/SubmissionSize.svelte"
   import { onSetPanel } from "./utilities/script"
   import { enterScreen } from "./utilities/uiState.svelte"
   import { vscode } from "./utilities/vscode"
@@ -65,12 +67,12 @@
   }
 
   let panel = $state.raw<Panel | undefined>(undefined)
-  let courseHomeView = $state.raw<CourseHomeView | undefined>(undefined)
-  onSetPanel((next, nextCourseHomeView) => {
+  let sidebarState = $state.raw<SidebarState | undefined>(undefined)
+  onSetPanel((next, nextSidebarState) => {
     crash = null
     enterScreen(next)
     panel = next
-    courseHomeView = nextCourseHomeView
+    sidebarState = nextSidebarState
   })
 
   // A reload loses whatever the extension already posted, so ask it to resend. Posted
@@ -79,12 +81,15 @@
 </script>
 
 {#snippet crashView({ title, message, stack }: Crash, retry: () => void)}
-  <PanelHeader title="TestMyCode ran into a problem" />
-  <Notice kind="error" title="{title}: {message}">
-    <p>This is a bug in the extension.</p>
-    {#if stack}
-      <CodeBlock label="Stack trace" code={stack} />
-    {/if}
+  <PanelHeader title="Something went wrong" />
+  <Notice kind="error" title="This screen stopped working">
+    <p>Reload it, or restart VS Code. If it keeps happening, report the problem.</p>
+    <Disclosure title="Show Details" headingLevel={2} persistAs="crashDetails">
+      <CodeBlock
+        label="Error details"
+        code={[`${title}: ${message}`, stack].filter(Boolean).join("\n")}
+      />
+    </Disclosure>
     {#snippet actions()}
       <Button onclick={retry}>Reload</Button>
       <Button
@@ -112,9 +117,7 @@
     {:else}
       {#key panel.id}
         <svelte:boundary onerror={handleRenderError}>
-          {#if panel.type === "CourseDetails"}
-            <CourseDetails {panel} initialView={courseHomeView} />
-          {:else if panel.type === "ExerciseSubmission"}
+          {#if panel.type === "ExerciseSubmission"}
             <ExerciseSubmission {panel} />
           {:else if panel.type === "ErrorHelp"}
             <ErrorHelp {panel} />
@@ -122,6 +125,10 @@
             <Login {panel} />
           {:else if panel.type === "AddCourse"}
             <AddCourse {panel} />
+          {:else if panel.type === "Sidebar"}
+            <Sidebar {panel} initialState={sidebarState} />
+          {:else if panel.type === "SubmissionSize"}
+            <SubmissionSize {panel} />
           {:else}
             {assertUnreachable(panel)}
           {/if}

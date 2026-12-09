@@ -52,6 +52,7 @@ interface FakeTestRun {
   results: Reported[]
   output: { output: string; test?: vscode.TestItem }[]
   ended: boolean
+  request: vscode.TestRunRequest
   cancel: () => void
 }
 
@@ -277,6 +278,40 @@ suite("ExerciseTestController", function () {
     expect(item.children.size).toBe(2)
   })
 
+  suite("clearing results of other exercises", function () {
+    const clearCommand = "testing.clearTestResults"
+
+    test("clears Test Results when the last run was of another exercise", async function () {
+      const s = setup({ slugs: ["part01-01_hello", "part01-02_world"] })
+      await s.controller.runExercise(exerciseAt(s, 0))
+
+      await s.controller.clearResultsNotOf(exerciseAt(s, 1))
+
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(clearCommand)
+    })
+
+    test("keeps them when the last run was of the same exercise, or there was none", async function () {
+      const s = setup({ slugs: ["part01-01_hello", "part01-02_world"] })
+      await s.controller.clearResultsNotOf(exerciseAt(s, 0))
+      await s.controller.runExercise(exerciseAt(s, 0))
+      await s.controller.clearResultsNotOf(exerciseAt(s, 0))
+
+      expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(clearCommand)
+    })
+
+    test("clears them once, not again for the next submit", async function () {
+      const s = setup({ slugs: ["part01-01_hello", "part01-02_world"] })
+      await s.controller.runExercise(exerciseAt(s, 0))
+
+      await s.controller.clearResultsNotOf(exerciseAt(s, 1))
+      await s.controller.clearResultsNotOf(exerciseAt(s, 1))
+
+      expect(
+        vi.mocked(vscode.commands.executeCommand).mock.calls.filter(([id]) => id === clearCommand),
+      ).toHaveLength(1)
+    })
+  })
+
   test("a passing run reports each test, the exercise, its output and offers Submit", async function () {
     const s = setup()
     const exercise = exerciseAt(s)
@@ -330,12 +365,15 @@ suite("ExerciseTestController", function () {
     expect(submissionViews.latestFor(exerciseAt(s).id)?.view.phase).toBe("testedLocally")
   })
 
-  test("a failing run notes on the shown submission result that it is older", async function () {
+  test("a failing run replaces the shown submission result with its own failures", async function () {
     const s = setup({
       run: Ok({
         status: "TESTS_FAILED",
         logs: {},
-        testResults: [{ name: "t", successful: false, points: [], message: "no", exception: [] }],
+        testResults: [
+          { name: "a", successful: true, points: [], message: "", exception: [] },
+          { name: "b", successful: false, points: [], message: "no", exception: [] },
+        ],
       }),
     })
     const exercise = exerciseAt(s)
@@ -348,7 +386,66 @@ suite("ExerciseTestController", function () {
 
     await s.controller.runExercise(exercise)
 
-    expect(submissionViews.latestFor(exercise.id)?.view.newerLocalRun).toContain("failed")
+    const view = submissionViews.latestFor(exercise.id)?.view
+    expect(view).toMatchObject({
+      phase: "failedLocally",
+      headline: "1 of 2 tests failed",
+      tone: "warning",
+      canPaste: true,
+    })
+    expect(view?.testCases.map((test) => test.name)).toEqual(["a", "b"])
+    expect(s.actionContext.dialog.notification).not.toHaveBeenCalled()
+  })
+
+  test("a run's request keeps the bottom Test Results view closed", async function () {
+    const s = setup()
+
+    await s.controller.runExercise(exerciseAt(s))
+
+    expect(lastRun(s).request.preserveFocus).toBe(true)
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith("testing.showMostRecentOutput")
+  })
+
+  test("a compile failure shows its output in the results panel", async function () {
+    const s = setup({
+      run: Ok({
+        status: "COMPILE_FAILED",
+        logs: { stderr: "Main.java:3: error" },
+        testResults: [],
+      }),
+    })
+
+    await s.controller.runExercise(exerciseAt(s))
+
+    expect(submissionViews.latestFor(exerciseAt(s).id)?.view).toMatchObject({
+      phase: "failedLocally",
+      headline: "The exercise did not compile.",
+      serverOutput: "Main.java:3: error",
+    })
+  })
+
+  test("code quality problems with every test passing show as a warning", async function () {
+    const s = setup({
+      checkstyle: {
+        strategy: "FAIL",
+        validation_errors: {
+          "src/Main.java": [{ column: 1, line: 2, message: "bad", source_name: "x" }],
+        },
+      },
+    })
+
+    await s.controller.runExercise(exerciseAt(s))
+
+    expect(submissionViews.latestFor(exerciseAt(s).id)?.view).toMatchObject({
+      phase: "failedLocally",
+      headline: "Code quality problems found",
+      validations: {
+        strategy: "FAIL",
+        validationErrors: {
+          "src/Main.java": [{ column: 1, line: 2, message: "bad", sourceName: "x" }],
+        },
+      },
+    })
   })
 
   test("a run langs stopped for taking too long says so, not as failed tests", async function () {
@@ -376,12 +473,15 @@ suite("ExerciseTestController", function () {
     const reported = finalStates(lastRun(s)).get(item.id)
     expect(reported?.[0]).toBe("failed")
     expect(messagesOf(reported).map((message) => message.message)).toEqual([
-      "The tests did not finish within 60 s, so they were stopped. An infinite loop is the usual cause.",
+      "The tests took too long (60 seconds) and were stopped. Check your code for an endless loop.",
     ])
     expect(item.children.size).toBe(0)
-    expect(s.actionContext.dialog.warningNotification).toHaveBeenCalledExactlyOnceWith(
-      "part01-01_hello: The tests did not finish within 60 s, so they were stopped. An infinite loop is the usual cause.",
-    )
+    expect(submissionViews.latestFor(exercise.id)?.view).toMatchObject({
+      phase: "failedLocally",
+      headline: "The tests did not finish",
+      explanation:
+        "The tests took too long (60 seconds) and were stopped. Check your code for an endless loop.",
+    })
   })
 
   test("a JDK that does not start says how to point at a working one, not to reset", async function () {
@@ -399,10 +499,10 @@ suite("ExerciseTestController", function () {
 
     const reported = finalStates(lastRun(s)).get(itemOf(s, exercise).id)
     const text = String(messagesOf(reported)[0]?.message)
-    expect(text).toContain("Set testMyCode.javaHome")
+    expect(text).toContain("Choose a working Java in the Java Home setting.")
     expect(text).not.toContain("Reset Exercise")
     expect(s.actionContext.dialog.warningNotification).toHaveBeenCalledWith(
-      expect.stringContaining("Java does not start"),
+      expect.stringContaining("Java did not start"),
       ["Open Settings", expect.any(Function)],
     )
   })
@@ -423,8 +523,8 @@ suite("ExerciseTestController", function () {
     const reported = finalStates(lastRun(s)).get(itemOf(s, exercise).id)
     const text = String(messagesOf(reported)[0]?.message)
     expect(text.split("\n").slice(0, 2)).toEqual([
-      "The tests could not be run: Java does not start.",
-      "Set testMyCode.javaHome (Settings › TestMyCode › Java Home) to a working JDK.",
+      "The tests could not be run: Java did not start.",
+      "Choose a working Java in the Java Home setting.",
     ])
     expect(text).toContain("Unable to load zip library")
     expect(text).not.toContain("without result data")
@@ -542,18 +642,18 @@ suite("ExerciseTestController", function () {
     const reported = finalStates(lastRun(s)).get(itemOf(s, exerciseAt(s)).id)
     expect(reported?.[0]).toBe("errored")
     expect(messagesOf(reported)[0]?.message).toBe(
-      "The tests could not be run: No Python found\n\npython3: not found",
+      "The tests could not be run.\n\nDetails:\nNo Python found\n\npython3: not found",
     )
   })
 
-  test("a broken exercise leads with the CLI's deepest cause and suggests a reset", async function () {
+  test("a broken exercise suggests a reset, with the CLI's causes under Details", async function () {
     const trace = [
-      "Caused by: Failed to run tests for exercise at /ex",
+      "Caused by: Could not run tests for exercise at /ex",
       "Caused by: Failed to deserialize YAML from file at /ex/.tmcproject.yml",
       "Caused by: mapping values are not allowed in this context at line 1 column 9",
     ].join("\n")
     const s = setup({
-      run: Err(new RuntimeError("Failed to run tests for exercise at /ex", trace)),
+      run: Err(new RuntimeError("Could not run tests for exercise at /ex", trace)),
     })
 
     await s.controller.runExercise(exerciseAt(s))
@@ -561,11 +661,10 @@ suite("ExerciseTestController", function () {
     const reported = finalStates(lastRun(s)).get(itemOf(s, exerciseAt(s)).id)
     expect(messagesOf(reported)[0]?.message).toBe(
       [
-        "The tests could not be run: mapping values are not allowed in this context at line 1 column 9.",
-        "Failed to deserialize YAML from file at /ex/.tmcproject.yml.",
-        "Failed to run tests for exercise at /ex.",
-        "If the exercise's files are damaged or incomplete, Reset Exercise restores its template.",
+        "The tests could not be run.",
+        "If the exercise's files are damaged, Reset Exercise restores its template.",
         "",
+        "Details:",
         trace,
       ].join("\n"),
     )
@@ -573,18 +672,18 @@ suite("ExerciseTestController", function () {
 
   test("an exercise missing its tests is said to be missing files", async function () {
     const trace = [
-      "Caused by: Failed to run tests for exercise at /ex",
+      "Caused by: Could not run tests for exercise at /ex",
       "Caused by: No matching plugin found for /ex",
     ].join("\n")
     const s = setup({
-      run: Err(new RuntimeError("Failed to run tests for exercise at /ex", trace)),
+      run: Err(new RuntimeError("Could not run tests for exercise at /ex", trace)),
     })
 
     await s.controller.runExercise(exerciseAt(s))
 
     const reported = finalStates(lastRun(s)).get(itemOf(s, exerciseAt(s)).id)
     expect(messagesOf(reported)[0]?.message).toMatch(
-      /^The tests could not be run: TestMyCode cannot tell what kind of exercise this is: files it needs, such as the test folder, are missing\.\nFailed to run tests for exercise at \/ex\.\nIf the exercise's files are damaged/,
+      /^The tests could not be run\.\nThis exercise is missing files TestMyCode needs\. Reset Exercise brings them back\.\n\nDetails:/,
     )
   })
 
@@ -811,6 +910,19 @@ suite("ExerciseTestController", function () {
 
       expect(s.actionContext.dialog.notification).not.toHaveBeenCalled()
       expect(submissionViews.latestView(panel.id)?.phase).not.toBe("testedLocally")
+    })
+
+    test("a failure while the panel is still grading is notified instead", async function () {
+      const s = setup({ run: Err(new BaseError("No Python found", "python3: not found")) })
+      showResults({ phase: "grading" }, false)
+
+      await s.controller.runExercise(exerciseAt(s))
+
+      expect(s.actionContext.dialog.notification).toHaveBeenCalledExactlyOnceWith(
+        `${exerciseAt(s).exerciseSlug}: The tests could not be run.`,
+        ["Show Test Output", expect.any(Function)],
+      )
+      expect(submissionViews.latestView(panel.id)?.phase).toBe("grading")
     })
 
     test("logged out, the pass shows there too", async function () {

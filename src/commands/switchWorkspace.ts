@@ -19,7 +19,7 @@ export async function openCourseWorkspace(
   }
   const course = actionContext.startup.userData.getCourse(courseId)
   if (course.err) {
-    void actionContext.dialog.reportError("Failed to open the course workspace.", course.val)
+    void actionContext.dialog.reportError("Could not open the course workspace.", course.val)
     return
   }
   await openWorkspace(actionContext, course.val)

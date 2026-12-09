@@ -18,9 +18,21 @@ export class AddCoursePage {
     )
   }
 
-  /** A backend's part of the screen: "courses.mooc.fi" or "tmc.mooc.fi". */
+  /** A backend's part of the screen: the student's MOOC.fi courses, or the TMC ones. */
   public section(site: "courses.mooc.fi" | "tmc.mooc.fi"): Locator {
-    return this.webview.getByRole("region", { name: site })
+    const name = site === "courses.mooc.fi" ? "Your Courses" : "More Courses"
+    return this.webview.getByRole("region", { name })
+  }
+
+  /** Opens the tmc.mooc.fi section, which starts collapsed beside courses.mooc.fi. */
+  public async expandTmc(): Promise<void> {
+    const toggle = this.section("tmc.mooc.fi").getByRole("button", {
+      name: "More Courses",
+      exact: true,
+    })
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+      await toggle.click()
+    }
   }
 
   /** The card of the course or organization named `name`. */
@@ -45,6 +57,7 @@ export class AddCoursePage {
 
   /** Adds a tmc.mooc.fi course, which is listed under its organization. */
   public async addTmcCourse(organization: string, name: string): Promise<void> {
+    await this.expandTmc()
     const tmc = this.section("tmc.mooc.fi")
     await tmc.getByRole("button", { name: `Show courses of ${organization}` }).click()
     await tmc.getByRole("button", { name: `Add ${name}` }).click()

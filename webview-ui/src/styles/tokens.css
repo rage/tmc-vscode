@@ -10,6 +10,9 @@
   --tmc-space-3: var(--vscode-spacing-size120, 12px);
   --tmc-space-4: var(--vscode-spacing-size160, 16px);
   --tmc-space-6: var(--vscode-spacing-size240, 24px);
+  /* The sidebar's shared content edges; the end one clears the overlay scrollbar. */
+  --tmc-space-edge: 16px;
+  --tmc-space-edge-end: 14px;
 
   --tmc-radius: var(--vscode-cornerRadius-small, 4px);
 
@@ -94,4 +97,18 @@
     --vscode-sideBarSectionHeader-border,
     var(--vscode-contrastBorder, transparent)
   );
+
+  /* A webview view is drawn over the side bar, not the editor. */
+  --tmc-sidebar-background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  /* What a native list shows for its selection while the focus is elsewhere. */
+  --tmc-list-current: var(--vscode-list-inactiveSelectionBackground, transparent);
+  /* Points earned; the course meter's only color. */
+  --tmc-earned: var(--vscode-charts-green, var(--tmc-status-passed));
+  /* A deadline within a day, as text: editorWarning.foreground is an icon color. */
+  --tmc-due-warning: var(--vscode-list-warningForeground, var(--tmc-notice-warning-accent));
+  --tmc-indent-guide: var(--vscode-tree-indentGuidesStroke, transparent);
+  /* The Settings editor's dropdowns, which the course picker looks like. */
+  --tmc-dropdown-background: var(--vscode-settings-dropdownBackground);
+  --tmc-dropdown-foreground: var(--vscode-settings-dropdownForeground, inherit);
+  --tmc-dropdown-border: var(--vscode-settings-dropdownBorder, var(--tmc-hc-outline));
 }

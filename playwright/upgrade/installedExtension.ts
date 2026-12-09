@@ -11,6 +11,7 @@ import { downloadAndUnzipVSCode, runVSCodeCommand } from "@vscode/test-electron"
 import { productionApi, VSCODE_TEST_VERSION } from "../../config"
 import { getLangsCLIForPlatform, getPlatform } from "../../src/utilities/env"
 import { BASE_USER_SETTINGS, extensionGlobalStorage, launchArgs, mockBackendEnv } from "../fixtures"
+import { registerWebviewSelectors } from "../pages/tmc"
 
 const rootPath = resolve(__dirname, "..", "..")
 
@@ -162,6 +163,7 @@ export async function installVsix(profile: Profile, vsix: string): Promise<void>
 /** Starts VS Code on `profile` with whichever version of the extension it has installed. */
 export async function launchVsCode(profile: Profile): Promise<ElectronApplication> {
   await seedLangsClis(profile)
+  await registerWebviewSelectors()
   return electron.launch({
     executablePath: await downloadAndUnzipVSCode(VSCODE_TEST_VERSION),
     // The real keychain, as a user's VS Code has: with the mock one, macOS runs intermittently

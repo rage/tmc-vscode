@@ -3,9 +3,10 @@ import { join } from "node:path"
 
 import { expect } from "@playwright/test"
 
-import { CoursesViewPage } from "../pages/courses-view"
+import { AddCoursePage } from "../pages/add-course"
 import { ExplorerPage } from "../pages/explorer"
 import { QuickPickPage } from "../pages/quick-pick"
+import { SidebarPage } from "../pages/sidebar"
 import { TestResultsPage } from "../pages/test-results"
 import { TmcPage } from "../pages/tmc"
 
@@ -22,51 +23,45 @@ realTest.beforeAll(() => {
 })
 
 realTest("the mooc student loop in the real extension", async ({ page, webview, openedExternalUrls }) => {
-  const coursesView = new CoursesViewPage(page, webview)
-  const explorer = new ExplorerPage(page)
+  const sidebar = new SidebarPage(page, webview)
   const quickPick = new QuickPickPage(page)
+  const explorer = new ExplorerPage(page)
   const testResults = new TestResultsPage(page, webview)
   const tmc = new TmcPage(page, webview)
   const submission = tmc.getSidePanel()
 
   await realTest.step("log in with the device flow", async () => {
-    await coursesView.goto()
-    await shot(page, "logged-out-courses-view")
-    await coursesView.coursesViewWelcomeButton("Log In").click()
+    await sidebar.goto()
+    await shot(page, "logged-out-sidebar")
+    await sidebar.firstRunLogIn().click()
     await completeDeviceLogin(page, openedExternalUrls)
     await shot(page, "logged-in")
   })
 
-  await realTest.step("add the mooc course from the pick the login opens", async () => {
-    await quickPick.waitForTitle(/Add Course/)
-    await page.waitForTimeout(2000)
-    await shot(page, "add-course-pick")
-    console.log("ADD COURSE ROWS", await page.locator(".quick-input-widget .quick-input-list .monaco-list-row").allTextContents())
-    await quickPick.selectByLabel(COURSE)
-    await quickPick.expectClosed()
-    await expect(coursesView.row(COURSE)).toBeVisible()
+  await realTest.step("add the mooc course from the add-course screen the login opens", async () => {
+    const addCourse = new AddCoursePage(page, webview)
+    await addCourse.expectShown()
+    await shot(page, "add-course-screen")
+    await addCourse.addMoocCourse(COURSE)
+    await sidebar.expectCourse(COURSE)
     await shot(page, "course-added")
   })
 
   await realTest.step("the tree shows chapters and exercises", async () => {
-    await coursesView.expand(coursesView.row(COURSE))
     await page.waitForTimeout(1500)
-    await revealRow(page, coursesView, EXERCISE)
-    await dumpTree(page)
-    await expect(coursesView.row(EXERCISE)).toHaveAccessibleName(/not downloaded/)
+    await revealRow(page, sidebar, EXERCISE)
+    await dumpTree(sidebar)
+    await sidebar.expectRowStatus(EXERCISE, "not started")
     await shot(page, "exercise-visible")
   })
 
   await realTest.step("download and open the exercise", async () => {
-    const row = coursesView.row(EXERCISE)
-    await coursesView.runContextMenuCommand(row, "Open")
-    await expect(row).toHaveAccessibleName(/, open,/, { timeout: 120_000 })
+    await sidebar.openExercise(EXERCISE)
     await shot(page, "exercise-downloaded")
     expect(fs.existsSync(join(exerciseDir(), "src", FILE))).toBe(true)
   })
 
-  await realTest.step("open the course workspace: AI-off settings written", async () => {
-    await coursesView.runInlineAction(coursesView.row(COURSE), "Open Course Workspace")
+  await realTest.step("the course workspace is open: AI-off settings written", async () => {
     await expect.poll(() => workspaceFile(), { timeout: 60_000 }).toBeTruthy()
     await expect
       .poll(() => workspaceSettings(), { timeout: 60_000 })
@@ -138,9 +133,9 @@ realTest("the mooc student loop in the real extension", async ({ page, webview, 
   })
 
   await realTest.step("the tree shows the exercise passed", async () => {
-    await coursesView.goto()
+    await sidebar.goto()
     await page.waitForTimeout(2000)
-    await dumpTree(page)
+    await dumpTree(sidebar)
     await shot(page, "tree-after-pass")
     await page.getByRole("tab", { name: /^Explorer/ }).first().click()
     await expect(page.locator(".explorer-folders-view").getByText(FILE)).toBeVisible()

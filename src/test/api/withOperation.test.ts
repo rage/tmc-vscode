@@ -147,7 +147,7 @@ suite("withOperation", function () {
       Ok({
         warnings: [
           { headline: "Log in again.", error: scope },
-          { headline: "Failed to refresh local exercises.", error: disk },
+          { headline: "Could not refresh local exercises.", error: disk },
         ],
       }),
     )
@@ -155,7 +155,7 @@ suite("withOperation", function () {
     expect(result.ok).toBe(true)
     expect(vi.mocked(dialog.reportError).mock.calls).toEqual([
       ["Log in again.", scope],
-      ["Failed to refresh local exercises.", disk],
+      ["Could not refresh local exercises.", disk],
     ])
   })
 
@@ -273,10 +273,10 @@ suite("withOperation shown in a screen", function () {
     const error = new Error("one exercise failed")
 
     await withOperation(dialog, { failure: "Failed.", shownIn }, async () =>
-      Ok({ warnings: [{ headline: "Failed to download ex-1.", error }] }),
+      Ok({ warnings: [{ headline: "Could not download ex-1.", error }] }),
     )
 
-    expect(shownIn.show).toHaveBeenCalledExactlyOnceWith("Failed to download ex-1.", error, "error")
+    expect(shownIn.show).toHaveBeenCalledExactlyOnceWith("Could not download ex-1.", error, "error")
     expect(notified()).toBe(0)
   })
 
@@ -301,7 +301,7 @@ suite("withOperation shown in a screen", function () {
     vi.mocked(dialog.noteSessionLost).mockReturnValue(true)
 
     await withOperation(dialog, { failure: "Failed.", shownIn }, async () =>
-      Ok({ warnings: [{ headline: "Failed to download ex-1.", error }] }),
+      Ok({ warnings: [{ headline: "Could not download ex-1.", error }] }),
     )
 
     expect(shownIn.show).not.toHaveBeenCalled()

@@ -1,6 +1,5 @@
 import { screen, render, waitFor } from "@testing-library/svelte"
 
-import { makeTmcKind } from "../../shared/lib"
 import App from "./App.svelte"
 import { startupHelpPanel } from "./test/fixtures"
 import { dispatchToWebview, postedMessages } from "./test/setup"
@@ -16,7 +15,7 @@ suite("App render-crash boundary", () => {
       type: "setPanel",
       panel: startupHelpPanel(),
     })
-    expect(await screen.findByText("Uncaught error: render boom")).toBeInTheDocument()
+    expect(await screen.findByText("This screen stopped working")).toBeInTheDocument()
     expect(postedMessages).toHaveBeenCalledWith({
       type: "webviewError",
       message: "Uncaught error: render boom",
@@ -26,14 +25,14 @@ suite("App render-crash boundary", () => {
     postedMessages.mockClear()
     dispatchToWebview({
       type: "setPanel",
-      panel: { id: 2, type: "CourseDetails", courseId: makeTmcKind({ courseId: 42 }) },
+      panel: { id: 2, type: "AddCourse" },
     })
 
     await waitFor(() => {
-      expect(screen.queryByText("Uncaught error: render boom")).not.toBeInTheDocument()
+      expect(screen.queryByText("This screen stopped working")).not.toBeInTheDocument()
     })
     expect(postedMessages).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "requestCourseDetailsData" }),
+      expect.objectContaining({ type: "requestMoocCatalog" }),
     )
   })
 })

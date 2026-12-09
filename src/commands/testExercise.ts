@@ -25,6 +25,7 @@ export async function testExercise(
         ? controller.runExercise(exercise)
         : Err(new Error("Local testing is not available.")),
     {
+      needsCourseWorkspace: true,
       // The AI check before the test run exists can write settings; the run holds the exercise.
       action: (exercise) => ({
         key: ActionKeys.testRequest(exercise.id),

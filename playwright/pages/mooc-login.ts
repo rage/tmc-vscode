@@ -1,20 +1,31 @@
 import type { Locator } from "@playwright/test"
 
 import { mockUserCode } from "../../backend/mockSession"
-import { clickUntilVisible, expectVisibleInWebview, TmcPage } from "./tmc"
+import { FIRST_RUN_LOG_IN } from "./sidebar"
+import { clickUntilVisible, expectVisibleInWebview, SIDEBAR_WEBVIEW_SELECTOR, TmcPage } from "./tmc"
 
 /**
  * The courses.mooc.fi device-flow login screen in the main panel
  * (webview-ui/src/panels/Login.svelte).
  */
 export class MoocLoginPage extends TmcPage {
-  // Only reachable with no credentials at all: the Courses view shows this welcome
-  // content only while the extension considers the user logged out.
-  public async gotoFromCoursesView(): Promise<void> {
+  // The sidebar's first-run screen offers it only while logged out with no course.
+  public async gotoFromSidebar(): Promise<void> {
     await this.openMenu()
+    const logIn = this.page
+      .locator(SIDEBAR_WEBVIEW_SELECTOR)
+      .contentFrame()
+      .frameLocator("iframe#active-frame")
+      .getByRole("button", { name: FIRST_RUN_LOG_IN })
+    // A fast mock approves the login before the screen's heading is ever seen, and the login goes
+    // on to Add Course.
     await clickUntilVisible(
-      this.coursesViewWelcomeButton("Log In"),
-      this.heading(),
+      logIn,
+      [
+        this.heading(),
+        this.statusBarMessage("Logged in."),
+        this.webview.getByRole("heading", { level: 1, name: "Add Course" }),
+      ],
       "the login screen did not open",
     )
   }

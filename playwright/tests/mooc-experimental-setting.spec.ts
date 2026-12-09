@@ -8,8 +8,8 @@ import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { pythonCourse } from "../../backend/mooc/fixtures"
 import { vsCodeTest } from "../fixtures"
 import { AddCoursePage } from "../pages/add-course"
-import { CoursesViewPage } from "../pages/courses-view"
 import { MoocLoginPage } from "../pages/mooc-login"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 // `testMyCode.experimental.coursesMoocFi` only decides whether courses.mooc.fi courses can be
@@ -28,7 +28,7 @@ vsCodeTest.describe(() => {
   vsCodeTest(
     "a stored mooc course still downloads and submits once the setting is off",
     async ({ page, userDataDir, webview }) => {
-      const coursesView = new CoursesViewPage(page, webview)
+      const sidebar = new SidebarPage(page, webview)
       const sidePanel = new TmcPage(page, webview).getSidePanel()
 
       // Without an AI policy a course submits from its course workspace only.
@@ -38,18 +38,15 @@ vsCodeTest.describe(() => {
         body: JSON.stringify({ course_id: pythonCourse.id, ai_policy: "full_use" }),
       })
       expect(policy.status).toBe(204)
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(COURSE_TITLE)
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(COURSE_TITLE)
 
       const settingsFile = join(userDataDir, "User", "settings.json")
       const settings = JSON.parse(fs.readFileSync(settingsFile, "utf-8")) as Record<string, unknown>
       fs.writeFileSync(settingsFile, JSON.stringify({ ...settings, [SETTING]: false }))
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(COURSE_TITLE))
-
-      const exercise = coursesView.row("passing_exercise")
-      await exercise.click()
-      await expect(exercise).toHaveAccessibleName(/, (downloaded|in workspace),/)
+      await sidebar.goto()
+      await sidebar.expandPart("Exercises")
+      await sidebar.openExercise("passing_exercise")
       await page.locator(".monaco-editor").first().click()
       await submitButton(page).click()
 

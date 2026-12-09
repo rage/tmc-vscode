@@ -68,6 +68,7 @@ function host(route: Panel | undefined): PanelHost {
     cliFolder: "/cli",
     post: vi.fn(),
     closeSidePanel: vi.fn(),
+    close: vi.fn(),
     showBeside: vi.fn(),
   }
 }

@@ -1,23 +1,14 @@
 import { z } from "zod"
 
 import { FeedbackQuestionSchema } from "./course"
-import {
-  CourseHomeActionSchema,
-  CourseHomeExerciseActionSchema,
-  CourseHomeViewSchema,
-} from "./courseHome"
 import type { BackendKind } from "./enum"
-import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
+import { ExerciseIdentifierSchema } from "./enum"
 import { SubmissionKind, TestCase, TmcStyleValidationResult } from "./langsSchema"
+import type { Remedy } from "./remedy"
+import { RemedySchema, RunnableCommandSchema } from "./remedy"
 import { FinishedActionSchema, RunningActionSchema } from "./runningActions"
-
-export const CourseDetailsPanelSchema = z.object({
-  id: z.number(),
-  type: z.literal("CourseDetails"),
-  courseId: CourseIdentifierSchema,
-})
-
-export type CourseDetailsPanel = z.infer<typeof CourseDetailsPanelSchema>
+import { SidebarActionSchema, SidebarStateSchema } from "./sidebar"
+import { SubmissionSizeReportSchema } from "./submissionSize"
 
 // Addresses one open panel instance, so e.g. a result reaches only the panel that made it.
 export type TargetPanel<T extends Panel> = Pick<Extract<Panel, { type: T["type"] }>, "id" | "type">
@@ -47,6 +38,19 @@ export const ExerciseSubmissionPanelSchema = z.object({
 
 export type ExerciseSubmissionPanel = z.infer<typeof ExerciseSubmissionPanelSchema>
 
+/** What an exercise's submission is made of; the host measures it on request. */
+export const SubmissionSizePanelSchema = z.object({
+  id: z.number(),
+  type: z.literal("SubmissionSize"),
+  exerciseId: ExerciseIdentifierSchema,
+  /** The exercise's display name: a mooc exercise's title, a tmc exercise's slug. */
+  exerciseName: z.string(),
+  /** A submit was stopped for being over the limit, which opened the panel. */
+  isSubmitBlocked: z.boolean(),
+})
+
+export type SubmissionSizePanel = z.infer<typeof SubmissionSizePanelSchema>
+
 const InitializationFailureSchema = z.object({
   /** The service that failed, named for the student. */
   service: z.string(),
@@ -57,38 +61,6 @@ const InitializationFailureSchema = z.object({
   /** Diagnostics the error carries, such as the migration log. */
   details: z.string().optional(),
 })
-
-/**
- * A command a webview may ask the host to run. The webview cannot pass arguments: the host
- * supplies them, `testMyCode.logLevel` for openSettings and this extension's id for
- * openIssueReporter.
- */
-export const RunnableCommandSchema = z.enum([
-  "tmc.changeTmcDataPath",
-  "tmc.enrollOnCourse",
-  "tmc.logs",
-  "tmc.myCourses",
-  "tmc.openTroubleshooting",
-  "tmc.showAiUseProblem",
-  "tmc.showMoocLogin",
-  "tmc.trustCourseWorkspace",
-  "tmc.viewInitializationErrorHelp",
-  "tmcTreeView.refreshCourses",
-  "workbench.action.restartExtensionHost",
-  "workbench.action.openSettings",
-  "workbench.action.openIssueReporter",
-  "workbench.extensions.action.checkForUpdates",
-])
-
-export type RunnableCommand = z.infer<typeof RunnableCommandSchema>
-
-/** A failure's remedy, shown as a button that runs `command` or opens `url` in the browser. */
-const RemedySchema = z.union([
-  z.object({ label: z.string(), command: RunnableCommandSchema }),
-  z.object({ label: z.string(), url: z.url() }),
-])
-
-export type Remedy = z.infer<typeof RemedySchema>
 
 /** One failure as its Show Details screen explains it; the host keeps it by id. */
 export const ErrorDetailsSchema = z.object({
@@ -147,17 +119,26 @@ export const AddCoursePanelSchema = z.object({
 
 export type AddCoursePanel = z.infer<typeof AddCoursePanelSchema>
 
+/** The TestMyCode sidebar, a webview view rather than a panel, addressed like one. */
+export const SidebarPanelSchema = z.object({
+  id: z.number(),
+  type: z.literal("Sidebar"),
+})
+
+export type SidebarPanel = z.infer<typeof SidebarPanelSchema>
+
 /**
  * Represents a panel that is rendered by the webview.
  *
  * `id`: used to make sure messages are delivered to the correct panels
  */
 export const PanelSchema = z.discriminatedUnion("type", [
-  CourseDetailsPanelSchema,
   ExerciseSubmissionPanelSchema,
   ErrorHelpPanelSchema,
   LoginPanelSchema,
   AddCoursePanelSchema,
+  SidebarPanelSchema,
+  SubmissionSizePanelSchema,
 ])
 
 export type Panel = z.infer<typeof PanelSchema>
@@ -166,7 +147,6 @@ export type PanelType = Panel["type"]
 
 /** A screen the main panel can be reopened on after a window reload. */
 export const RestorableRouteSchema = z.discriminatedUnion("type", [
-  CourseDetailsPanelSchema.pick({ type: true, courseId: true }),
   z.object({
     type: z.literal("ErrorHelp"),
     kind: z.enum(["startup", "operation", "general"]),
@@ -329,6 +309,8 @@ const SubmissionPhaseSchema = z.enum([
   "standing",
   // Every test passed in the student's own run, which the backend has not seen.
   "testedLocally",
+  // The student's own run found failing tests or code quality problems, or could not run.
+  "failedLocally",
 ])
 
 /**
@@ -394,9 +376,7 @@ export const SubmissionViewSchema = z.object({
   triesLeft: z.number().optional(),
   /** Submitting takes a login first, which Submit then offers as Log In to Submit. */
   isLoggedOut: z.boolean().optional(),
-  /** A test run on the student's computer since this submission did not pass, as a sentence. */
-  newerLocalRun: z.string().optional(),
-  /** ms timestamp of the run a `testedLocally` view shows, which tells one run from the next. */
+  /** ms timestamp of the local run shown; tells one run from the next. */
   localPassAt: z.number().optional(),
 })
 
@@ -442,6 +422,7 @@ export const ExerciseActionSchema = z.enum([
   "logInToSubmit",
   "openNextExercise",
   "openExercise",
+  "showTestOutput",
 ])
 
 export type ExerciseAction = z.infer<typeof ExerciseActionSchema>
@@ -459,8 +440,14 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("setPanel"),
     panel: PanelSchema,
-    // A CourseDetails panel's view, so it draws without asking for it first.
-    courseHomeView: CourseHomeViewSchema.optional(),
+    // The Sidebar's state, so it draws without asking for it first.
+    sidebarState: SidebarStateSchema.optional(),
+  }),
+  // The whole sidebar, whenever anything it shows changes.
+  z.object({
+    type: z.literal("sidebarState"),
+    target: targetPanelSchema("Sidebar"),
+    state: SidebarStateSchema,
   }),
   // Every action running now, to every screen, on each change and again on "ready"; `finished`
   // are those that ended well since the last one.
@@ -468,12 +455,6 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
     type: z.literal("runningActions"),
     actions: z.array(RunningActionSchema),
     finished: z.array(FinishedActionSchema),
-  }),
-  // The course a CourseDetails panel shows, whenever anything it shows changes.
-  z.object({
-    type: z.literal("setCourseHomeView"),
-    target: targetPanelSchema("CourseDetails"),
-    view: CourseHomeViewSchema,
   }),
   // The whole view each time: the latest one is what a reloaded panel is sent again.
   z.object({
@@ -500,19 +481,19 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
   // anything, shows in `runningActions` from then on.
   z.object({
     type: z.literal("actionSettled"),
-    target: targetPanelSchema("CourseDetails", "ExerciseSubmission"),
+    target: targetPanelSchema("ExerciseSubmission", "Sidebar"),
     actionId: z.number(),
   }),
   // An action the screen started failed, or one of its buttons could not run.
   z.object({
     type: z.literal("operationFailed"),
-    target: targetPanelSchema("CourseDetails", "ExerciseSubmission"),
+    target: targetPanelSchema("ExerciseSubmission"),
     failure: ScreenFailureSchema,
   }),
   // The failures shown are out of date: those of `operation`, or every one without it.
   z.object({
     type: z.literal("failuresCleared"),
-    target: targetPanelSchema("CourseDetails", "ExerciseSubmission"),
+    target: targetPanelSchema("ExerciseSubmission"),
     operation: z.string().optional(),
   }),
   // The login a Login panel shows, whenever it moves on.
@@ -525,11 +506,11 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("reply"),
     target: targetPanelSchema(
-      "CourseDetails",
       "ExerciseSubmission",
       "ErrorHelp",
       "Login",
       "AddCourse",
+      "SubmissionSize",
     ),
     requestId: z.number(),
     outcome: z.discriminatedUnion("ok", [
@@ -556,39 +537,13 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("ready"),
   }),
-  // `sourcePanel` names the requesting panel; any other panel fields are stripped unread.
+  // `actionSettled` echoes `actionId` once done; the host checks every id against what the
+  // sidebar shows.
   z.object({
-    type: z.literal("requestCourseDetailsData"),
-    requestId: z.number(),
-    sourcePanel: targetPanelSchema("CourseDetails").extend({ courseId: CourseIdentifierSchema }),
-  }),
-  // Acts on the course the named panel shows; `actionSettled` echoes `actionId` once done.
-  z.object({
-    type: z.literal("courseAction"),
-    sourcePanel: targetPanelSchema("CourseDetails"),
+    type: z.literal("sidebarAction"),
+    sourcePanel: targetPanelSchema("Sidebar"),
     actionId: z.number(),
-    action: CourseHomeActionSchema,
-  }),
-  // Acts on one exercise of the course the named panel shows, settled like `courseAction`.
-  z.object({
-    type: z.literal("courseExerciseAction"),
-    sourcePanel: targetPanelSchema("CourseDetails"),
-    actionId: z.number(),
-    exerciseId: ExerciseIdentifierSchema,
-    action: CourseHomeExerciseActionSchema,
-  }),
-  // Installs a language extension the course home names as missing, settled like `courseAction`.
-  z.object({
-    type: z.literal("installLanguageExtension"),
-    sourcePanel: targetPanelSchema("CourseDetails"),
-    actionId: z.number(),
-    extensionId: z.string(),
-  }),
-  // Refreshes the course the named panel shows.
-  z.object({
-    type: z.literal("refreshCourseDetails"),
-    requestId: z.number(),
-    sourcePanel: targetPanelSchema("CourseDetails"),
+    action: SidebarActionSchema,
   }),
   z.object({
     type: z.literal("closeSidePanel"),
@@ -620,7 +575,7 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     requestId: z.number(),
     sourcePanel: targetPanelSchema("ExerciseSubmission"),
   }),
-  // Runs an exercise command on the exercise the named panel shows, settled like `courseAction`.
+  // Runs an exercise command on the exercise the named panel shows, settled like `sidebarAction`.
   z.object({
     type: z.literal("exerciseAction"),
     sourcePanel: targetPanelSchema("ExerciseSubmission"),
@@ -679,7 +634,7 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     sourcePanel: targetPanelSchema("AddCourse"),
     organizationSlug: z.string(),
   }),
-  // Adds a course the named panel listed, unless it already is, and opens its course home.
+  // Adds a course the named panel listed, unless it already is, and shows it in the sidebar.
   z.object({
     type: z.literal("addCourse"),
     requestId: z.number(),
@@ -690,6 +645,20 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     type: z.literal("addCourseAction"),
     sourcePanel: targetPanelSchema("AddCourse"),
     action: z.enum(["logIn", "findCourse"]),
+  }),
+  // Measures the exercise the named panel shows.
+  z.object({
+    type: z.literal("requestSubmissionSize"),
+    requestId: z.number(),
+    sourcePanel: targetPanelSchema("SubmissionSize"),
+  }),
+  // Deletes a file or folder of the exercise the named panel shows, after the host's
+  // confirmation; `path` must be one of its submitted entries.
+  z.object({
+    type: z.literal("deleteSubmittedPath"),
+    requestId: z.number(),
+    sourcePanel: targetPanelSchema("SubmissionSize"),
+    path: z.string(),
   }),
   z.object({
     type: z.literal("openLinkInBrowser"),
@@ -708,11 +677,11 @@ export const WebviewToExtensionSchema = z.discriminatedUnion("type", [
     message: z.string(),
     stack: z.string().optional(),
   }),
-  // With `sourcePanel` and `actionId`, settled like `courseAction`; from other screens, untracked.
+  // With `sourcePanel` and `actionId`, settled like `sidebarAction`; from other screens, untracked.
   z.object({
     type: z.literal("runCommand"),
     command: RunnableCommandSchema,
-    sourcePanel: targetPanelSchema("CourseDetails", "ExerciseSubmission").optional(),
+    sourcePanel: targetPanelSchema("ExerciseSubmission", "Sidebar").optional(),
     actionId: z.number().optional(),
   }),
 ])
@@ -735,8 +704,6 @@ export type RequestType = RequestMessage["type"]
 
 /** What a successful `reply` carries, per request type. */
 export const ReplyValueSchemas = {
-  requestCourseDetailsData: CourseHomeViewSchema,
-  refreshCourseDetails: CourseHomeViewSchema,
   // `isReused` when the code is unchanged since the paste that made `link`
   pasteExercise: z.object({ link: z.string(), isReused: z.boolean() }),
   requestSubmissionHistory: z.array(SubmissionHistoryEntrySchema),
@@ -749,6 +716,9 @@ export const ReplyValueSchemas = {
   requestTmcOrganizations: TmcOrganizationsSchema,
   requestTmcCourses: z.array(CatalogCourseSchema),
   addCourse: z.undefined(),
+  requestSubmissionSize: SubmissionSizeReportSchema,
+  // `cancelled` when the student said no in the confirmation.
+  deleteSubmittedPath: z.enum(["deleted", "cancelled"]),
 } satisfies Record<RequestType, z.ZodType>
 
 export type ReplyValue<K extends RequestType> = z.infer<(typeof ReplyValueSchemas)[K]>

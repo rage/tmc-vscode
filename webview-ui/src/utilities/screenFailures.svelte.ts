@@ -1,8 +1,4 @@
-import type {
-  CourseDetailsPanel,
-  ExerciseSubmissionPanel,
-  ScreenFailure,
-} from "../../../shared/lib"
+import type { ExerciseSubmissionPanel, ScreenFailure } from "../../../shared/lib"
 import { announce } from "./a11y.svelte"
 import { addMessageListener } from "./script"
 import { uiState } from "./uiState.svelte"
@@ -26,9 +22,7 @@ export interface ScreenFailureList {
  *
  * Must be called during component initialization, like `addMessageListener`.
  */
-export function listenForFailures(
-  panel: CourseDetailsPanel | ExerciseSubmissionPanel,
-): ScreenFailureList {
+export function listenForFailures(panel: ExerciseSubmissionPanel): ScreenFailureList {
   let failures = $state.raw<ScreenFailure[]>([])
   const dismissed = uiState<number[]>("dismissedFailures", [])
   const dismissWhere = (isDismissed: (failure: ScreenFailure) => boolean): void => {

@@ -111,7 +111,7 @@ export async function checkForCourseUpdates(
     aiPolicyChanges: refreshed.flatMap((x) => (x.aiPolicyChange ? [x.aiPolicyChange] : [])),
     failure:
       failures.length > 0
-        ? failure(`Failed to fetch updates for ${names}.`, failures[0]?.error).val
+        ? failure(`Could not fetch updates for ${names}.`, failures[0]?.error).val
         : rescanned.err
           ? rescanned.val
           : undefined,

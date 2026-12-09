@@ -63,8 +63,8 @@ const SPEC_PATH = path.join(__dirname, "exercise-services-client.openapi.generat
 type SubmissionOwner = "caller" | "another-user"
 
 /**
- * A graded submission, or an ungraded snapshot from `POST snapshots`: no task-submission id,
- * no try used, no points, visible only to the list, `/download` and `/share`.
+ * A graded submission, or an ungraded snapshot (`pastes`, `backups`): no task-submission id,
+ * no try used, no points, visible only to the list and `/download`; `/share` takes graded ones only.
  */
 type SubmissionKind = "submission" | "paste" | "backup"
 
@@ -73,7 +73,7 @@ interface SubmissionRecord {
   exerciseId: string
   /** Returned by submit; the id `/grading` is polled with. Unused for a snapshot. */
   taskSubmissionId: string
-  /** The id the submissions list, `/download` and `/share` use; a snapshot's `snapshot_id`. */
+  /** The id the submissions list, `/download` and `/share` use; a snapshot's own id. */
   slideSubmissionId: string
   owner: SubmissionOwner
   polls: number
@@ -124,8 +124,10 @@ interface MoocMockState {
   submissionsBySlideId: Map<string, SubmissionRecord>
   /** Submissions and snapshots, oldest first. */
   submissionsByExercise: Map<string, SubmissionRecord[]>
-  /** When each paste of an exercise was stored, for the host's paste rate limit. */
+  /** When each paste of an exercise was stored, for the paste rate limit. */
   pasteTimesByExercise: Map<string, number[]>
+  /** When each share link was minted, for the share rate limit. */
+  shareTimes: number[]
   /** Exercises a teacher has deleted since the student downloaded them. */
   removedExerciseIds: Set<string>
   /** Courses a teacher has closed to students or deleted; the rest are open. */
@@ -216,6 +218,7 @@ const createMoocMockState = (baseUrl: string): MoocMockState => ({
   submissionsBySlideId: new Map(),
   submissionsByExercise: new Map(),
   pasteTimesByExercise: new Map(),
+  shareTimes: [],
   removedExerciseIds: new Set(),
   courseAccessById: new Map(),
   reviewByExerciseId: new Map(),
@@ -327,12 +330,14 @@ export interface MoocMockControls {
     exerciseId: string,
   ) => { taskSubmissionId: string; slideSubmissionId: string } | undefined
   /**
-   * Seeds another student's submission, so grading, download and share answer 403; no client
-   * action produces one. Returns undefined for an unknown exercise.
+   * Seeds another student's submission, so grading and download answer 403 and share 404; no
+   * client action produces one. Returns undefined for an unknown exercise.
    */
   seedForeignSubmission: (
     exerciseId: string,
   ) => { taskSubmissionId: string; slideSubmissionId: string } | undefined
+  /** Stores a shared paste without spending paste or share quota; undefined for an unknown exercise. */
+  seedPaste: (exerciseId: string) => { slideSubmissionId: string } | undefined
   /** Enrolls the student on a fixture course or withdraws them; false for an unknown course. */
   setEnrolled: (courseId: string, enrolled: boolean) => boolean
   /**
@@ -438,29 +443,86 @@ const dropBackupsOverCap = (state: MoocMockState, exerciseId: string): void => {
   )
 }
 
-// The host's paste limits per student and exercise.
-const PASTES_PER_MINUTE = 3
-const PASTES_PER_HOUR = 20
+interface RateWindow {
+  lengthMs: number
+  max: number
+}
+
+const PASTE_LIMITS: RateWindow[] = [
+  { lengthMs: 60 * 1000, max: 3 },
+  { lengthMs: 60 * 60 * 1000, max: 20 },
+]
+/** Share links per student over all exercises, pastes included. */
+const SHARE_LIMITS: RateWindow[] = [
+  { lengthMs: 60 * 1000, max: 10 },
+  { lengthMs: 60 * 60 * 1000, max: 60 },
+]
+/** Live pastes of one exercise a student may hold; never trimmed. */
+const MAX_PASTES_PER_EXERCISE = 200
 
 /**
- * Seconds until the student may paste the exercise again, or undefined when a paste is
- * allowed now. Counts only pastes that were stored, as the host checks the quota last.
+ * Seconds until one more event fits every window, or undefined when it fits now. Prunes
+ * `times` (oldest first) to the longest window.
  */
-const pasteRetryAfterSeconds = (state: MoocMockState, exerciseId: string): number | undefined => {
+const retryAfterSeconds = (times: number[], windows: RateWindow[]): number | undefined => {
   const now = Date.now()
-  const inLastHour = (state.pasteTimesByExercise.get(exerciseId) ?? []).filter(
-    (at) => now - at < 60 * 60 * 1000,
-  )
-  state.pasteTimesByExercise.set(exerciseId, inLastHour)
-  const inLastMinute = inLastHour.filter((at) => now - at < 60 * 1000)
-  const waitFor = (oldest: number | undefined, windowMs: number): number =>
-    oldest === undefined ? 1 : Math.max(1, Math.ceil((oldest + windowMs - now) / 1000))
-  if (inLastMinute.length >= PASTES_PER_MINUTE) {
-    return waitFor(inLastMinute[inLastMinute.length - PASTES_PER_MINUTE], 60 * 1000)
+  const longest = Math.max(...windows.map((window) => window.lengthMs))
+  times.splice(0, times.length, ...times.filter((at) => now - at < longest))
+  const waits = windows.flatMap(({ lengthMs, max }) => {
+    const blocking = times.filter((at) => now - at < lengthMs).at(-max)
+    return blocking === undefined
+      ? []
+      : [Math.max(1, Math.ceil((blocking + lengthMs - now) / 1000))]
+  })
+  return waits.length > 0 ? Math.max(...waits) : undefined
+}
+
+/** Refuses a paste past the live-paste cap or the paste or share rate; otherwise counts it. */
+const claimPasteQuota = (state: MoocMockState, exerciseId: string): MockResponse | undefined => {
+  const livePastes = callerEntriesFor(state, exerciseId).filter((record) => record.kind === "paste")
+  if (livePastes.length >= MAX_PASTES_PER_EXERCISE) {
+    return apiError(
+      "paste_limit_reached",
+      "You have stored the maximum number of pastes of this exercise.",
+    )
   }
-  if (inLastHour.length >= PASTES_PER_HOUR) {
-    return waitFor(inLastHour[inLastHour.length - PASTES_PER_HOUR], 60 * 60 * 1000)
+  const times = state.pasteTimesByExercise.get(exerciseId) ?? []
+  const retryAfter = retryAfterSeconds(times, PASTE_LIMITS)
+  if (retryAfter !== undefined) {
+    return rateLimited(
+      "paste_rate_limited",
+      "Too many pastes of this exercise; try again later.",
+      retryAfter,
+    )
   }
+  const limited = claimShareLink(state)
+  if (limited) {
+    return limited
+  }
+  state.pasteTimesByExercise.set(exerciseId, [...times, Date.now()])
+  return undefined
+}
+
+const rateLimited = (
+  messageKey: "paste_rate_limited" | "share_rate_limited",
+  message: string,
+  retryAfter: number,
+): MockResponse => ({
+  ...apiError(messageKey, message),
+  headers: { "Retry-After": String(retryAfter) },
+})
+
+/** Refuses a share link past the per-student rate; otherwise counts it. */
+const claimShareLink = (state: MoocMockState): MockResponse | undefined => {
+  const retryAfter = retryAfterSeconds(state.shareTimes, SHARE_LIMITS)
+  if (retryAfter !== undefined) {
+    return rateLimited(
+      "share_rate_limited",
+      "Too many share links created recently; try again later.",
+      retryAfter,
+    )
+  }
+  state.shareTimes.push(Date.now())
   return undefined
 }
 
@@ -473,6 +535,7 @@ const createMoocMockControls = (
     state.submissionsBySlideId.clear()
     state.submissionsByExercise.clear()
     state.pasteTimesByExercise.clear()
+    state.shareTimes.length = 0
     state.removedExerciseIds.clear()
     state.courseAccessById.clear()
     state.chapterByExerciseId.clear()
@@ -572,6 +635,14 @@ const createMoocMockControls = (
       "another-user",
     )
     return { taskSubmissionId, slideSubmissionId }
+  },
+  seedPaste: (exerciseId) => {
+    if (!state.fixtures.exerciseById.has(exerciseId)) {
+      return undefined
+    }
+    const record = retainSubmission(state, exerciseId, [], "caller", "paste")
+    record.isShared = true
+    return { slideSubmissionId: record.slideSubmissionId }
   },
   setEnrolled: (courseId, enrolled) => {
     const course = state.fixtures.courses.find((c) => c.course.id === courseId)
@@ -1397,6 +1468,55 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       return undefined
     }
 
+  const mintShareUrl = (record: SubmissionRecord): string => {
+    record.isShared = true
+    return `${state.baseUrl}/shared-submissions/${randomUUID()}`
+  }
+
+  /** Shared checks and storage of `pastes` and `backups`; a paste also claims a share link. */
+  const storeAnswerCopy = (
+    c: Context,
+    kind: "paste" | "backup",
+  ): MockResponse | SubmissionRecord => {
+    const exerciseId = String(c.request.params.id)
+    if (!findExercise(state, exerciseId)) {
+      return apiError("not_found", `no such exercise: ${exerciseId}`)
+    }
+    if (examOfExercise(state, exerciseId)) {
+      return apiError("not_found", "Exam exercises take no pastes or backups")
+    }
+    const courseRefused = exerciseCourseRefusal(state, exerciseId)
+    if (courseRefused) {
+      return courseRefused
+    }
+    if (!isEnrolled(state, exerciseId)) {
+      return notEnrolledError()
+    }
+    const chapterClosed = chapterRefusal(state, exerciseId, false)
+    if (chapterClosed) {
+      return chapterClosed
+    }
+    const body = c.request.requestBody as {
+      exercise_slide_id: string
+      exercise_task_id: string
+      data_files: string[]
+    }
+    const target = answerTarget(state, exerciseId, body)
+    if ("status" in target) {
+      return target
+    }
+    const uploadError = namedUploadsError(state, exerciseId, body.data_files)
+    if (uploadError) {
+      return uploadError
+    }
+    // Last, so a request refused for another reason uses no quota.
+    const refused = kind === "paste" ? claimPasteQuota(state, exerciseId) : undefined
+    if (refused) {
+      return refused
+    }
+    return retainSubmission(state, exerciseId, body.data_files, "caller", kind)
+  }
+
   const operations: Record<string, (c: Context, req: Request) => MockResponse> = {
     // GET /api/v0/exercise-services/client/me
     getClientCurrentUser: (): MockResponse =>
@@ -1576,7 +1696,7 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
         return examRefused
       }
       if (examOfExercise(state, exerciseId) && c.request.query.for === "snapshot") {
-        return apiError("not_found", "Exam exercises take no snapshots")
+        return apiError("not_found", "Exam exercises take no pastes or backups")
       }
       const courseRefused = exerciseCourseRefusal(state, exerciseId)
       if (courseRefused) {
@@ -1719,54 +1839,23 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       })
     },
 
-    // POST /api/v0/exercise-services/client/exercises/{id}/snapshots  (JSON)
-    createClientAnswerSnapshot: (c: Context): MockResponse => {
-      const exerciseId = String(c.request.params.id)
-      if (!findExercise(state, exerciseId)) {
-        return apiError("not_found", `no such exercise: ${exerciseId}`)
+    // POST /api/v0/exercise-services/client/exercises/{id}/pastes  (JSON)
+    createClientAnswerPaste: (c: Context): MockResponse => {
+      const stored = storeAnswerCopy(c, "paste")
+      if ("status" in stored) {
+        return stored
       }
-      if (examOfExercise(state, exerciseId)) {
-        return apiError("not_found", "Exam exercises take no snapshots")
+      return ok({ paste_url: mintShareUrl(stored) })
+    },
+
+    // POST /api/v0/exercise-services/client/exercises/{id}/backups  (JSON)
+    createClientAnswerBackup: (c: Context): MockResponse => {
+      const stored = storeAnswerCopy(c, "backup")
+      if ("status" in stored) {
+        return stored
       }
-      const courseRefused = exerciseCourseRefusal(state, exerciseId)
-      if (courseRefused) {
-        return courseRefused
-      }
-      if (!isEnrolled(state, exerciseId)) {
-        return notEnrolledError()
-      }
-      const chapterClosed = chapterRefusal(state, exerciseId, false)
-      if (chapterClosed) {
-        return chapterClosed
-      }
-      const body = c.request.requestBody as {
-        purpose: "paste" | "backup"
-        exercise_slide_id: string
-        exercise_task_id: string
-        data_files: string[]
-      }
-      const target = answerTarget(state, exerciseId, body)
-      if ("status" in target) {
-        return target
-      }
-      const uploadError = namedUploadsError(state, exerciseId, body.data_files)
-      if (uploadError) {
-        return uploadError
-      }
-      // Last, as on the host, so a request refused for another reason uses no quota.
-      if (body.purpose === "paste") {
-        const retryAfter = pasteRetryAfterSeconds(state, exerciseId)
-        if (retryAfter !== undefined) {
-          return {
-            ...apiError("rate_limited", "Too many pastes of this exercise; try again later."),
-            headers: { "Retry-After": String(retryAfter) },
-          }
-        }
-        state.pasteTimesByExercise.get(exerciseId)?.push(Date.now())
-      }
-      const record = retainSubmission(state, exerciseId, body.data_files, "caller", body.purpose)
-      dropBackupsOverCap(state, exerciseId)
-      return ok({ snapshot_id: record.slideSubmissionId })
+      dropBackupsOverCap(state, stored.exerciseId)
+      return ok({ backup_id: stored.slideSubmissionId })
     },
 
     // GET /api/v0/exercise-services/client/submissions/{id}/grading
@@ -1847,22 +1936,15 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
     shareClientSubmission: (c: Context): MockResponse => {
       const id = String(c.request.params.id)
       const record = state.submissionsBySlideId.get(id)
-      if (!record) {
-        // The host looks the submission up before checking ownership: an unknown id is a 404
-        // here as on grading and download; the 403 below is for someone else's submission.
+      // Another user's submission, a paste and a backup are all "not yours" to the host.
+      if (!record || record.owner !== "caller" || record.kind !== "submission") {
         return apiError("not_found", `no such submission: ${id}`)
       }
-      const foreign = foreignSubmissionError(record, "Cannot share another user's submission")
-      if (foreign) {
-        return foreign
+      const limited = claimShareLink(state)
+      if (limited) {
+        return limited
       }
-      // A backup past the cap is deleted, which would break its link.
-      if (record.kind === "backup") {
-        return apiError("backup_not_shareable", "Only a paste can be shared, not a backup.")
-      }
-      record.isShared = true
-      const token = randomUUID()
-      return ok({ paste_url: `${state.baseUrl}/shared-submissions/${token}` })
+      return ok({ paste_url: mintShareUrl(record) })
     },
   }
 

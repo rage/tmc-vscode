@@ -241,6 +241,55 @@ test("the overflow menu is reachable and operable from the keyboard", async ({ c
   await expect(trigger).toBeFocused()
 })
 
+test("the sidebar's course dropdown opens over the list and closes back to its trigger", async ({
+  context,
+  page,
+}) => {
+  await serveHarness(context)
+  await page.goto(`${ORIGIN}/frame.html?scenario=sidebar%2Fcourse-workspace`)
+  const trigger = page.getByRole("button", { name: "Ohjelmoinnin perusteet 2027", exact: true })
+  await expect(trigger).toHaveAttribute("aria-haspopup", "listbox")
+  await trigger.focus()
+  await page.keyboard.press("ArrowDown")
+  const listbox = page.getByRole("listbox", { name: "Courses" })
+  await expect(listbox).toBeVisible()
+  await expect(trigger).toHaveAttribute("aria-expanded", "true")
+  await expect(listbox.getByRole("option", { name: /^Ohjelmoinnin perusteet 2027,/ })).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(
+    listbox.getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027,/ }),
+  ).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(listbox).toBeHidden()
+  await expect(trigger).toBeFocused()
+
+  await trigger.click()
+  await expect(listbox).toBeVisible()
+  await page.getByRole("heading", { level: 1 }).click()
+  await expect(listbox).toBeHidden()
+})
+
+test("the sidebar's exercise list is one tab stop walked with the arrow keys", async ({
+  context,
+  page,
+}) => {
+  await serveHarness(context)
+  await page.goto(`${ORIGIN}/frame.html?scenario=sidebar%2Fcourse-workspace`)
+  await page.getByRole("button", { name: "Show", exact: true }).focus()
+  // Past the notice's dismiss button.
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  const current = page.getByRole("treeitem", { name: "Risulaatikko, in progress", exact: true })
+  await expect(current).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("treeitem", { name: /^Risuneliö,/ })).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("tree")).not.toBeFocused()
+  expect(await page.evaluate(() => document.activeElement?.closest("[role=tree]") === null)).toBe(
+    true,
+  )
+})
+
 test("a course is found and added from the keyboard alone", async ({ context, page }) => {
   await serveHarness(context)
   await page.goto(`${ORIGIN}/frame.html?scenario=add-course%2Fcourses`)
@@ -295,18 +344,6 @@ test("History's refresh follows its toggle in keyboard order", async ({ context,
   await expect(page.getByRole("button", { name: "Refresh History" })).toBeFocused()
 })
 
-test("a course notice's action comes before its dismiss in keyboard order", async ({
-  context,
-  page,
-}) => {
-  await serveHarness(context)
-  await page.goto(`${ORIGIN}/frame.html?scenario=course-details%2Faction-failed`)
-  const notices = page.getByRole("list", { name: "Course notices" })
-  await notices.getByRole("button", { name: "Download", exact: true }).focus()
-  await page.keyboard.press("Tab")
-  await expect(notices.getByRole("button", { name: "Dismiss the new exercises" })).toBeFocused()
-})
-
 // 400% zoom on a 1280px-wide window is a 320px-wide viewport (WCAG 2.2 SC 1.4.10).
 for (const scenarioId of SCENARIO_IDS) {
   test(`${scenarioId} reflows at 320px without scrolling sideways`, async ({ browser }) => {
@@ -357,15 +394,10 @@ test("focus moves to Copy Link after the paste link arrives", async ({ context, 
   await expect(page.getByRole("button", { name: "Copy Link" })).toBeFocused()
 })
 
-test("dismissing failures moves focus to the next one, then to the heading", async ({
-  context,
-  page,
-}) => {
+test("dismissing the last failure moves focus to the heading", async ({ context, page }) => {
   await serveHarness(context)
-  await page.goto(`${ORIGIN}/frame.html?scenario=course-details%2Faction-failed`)
+  await page.goto(`${ORIGIN}/frame.html?scenario=exercise-submission%2Faction-failed`)
   await page.getByRole("button", { name: "Dismiss this error" }).focus()
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("button", { name: "Dismiss this warning" })).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
 })

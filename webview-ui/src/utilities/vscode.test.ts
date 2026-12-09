@@ -59,7 +59,7 @@ suite("the webview's postMessage", () => {
   })
 
   test("refuses a message missing a field the host handler reads", () => {
-    vscode.postMessage({ type: "requestCourseDetailsData" } as unknown as WebviewToExtension)
+    vscode.postMessage({ type: "requestSubmissionHistory" } as unknown as WebviewToExtension)
     expect(postedMessages).not.toHaveBeenCalled()
     expect(console.error).toHaveBeenCalled()
   })

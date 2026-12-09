@@ -3,8 +3,7 @@ import { expect } from "@playwright/test"
 import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { passingExercise } from "../../backend/mooc/fixtures"
 import { vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
-import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -14,17 +13,15 @@ vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 // course. backend/mooc/fixtures.ts serves the courses.
 
 vsCodeTest("a failing submission lists the server's tests", async ({ page, webview }) => {
-  const coursesView = new CoursesViewPage(page, webview)
+  const sidebar = new SidebarPage(page, webview)
   const sidePanel = new TmcPage(page, webview).getSidePanel()
   const courseTitle = "MOOC Extra Course"
-  const exercise = coursesView.row("failing_exercise")
 
   await vsCodeTest.step("open the exercise", async () => {
-    await coursesView.goto()
-    await coursesView.addNewMoocCourse(courseTitle)
-    await coursesView.expand(coursesView.row(courseTitle))
-    await exercise.click()
-    await expect(exercise).toHaveAccessibleName(/, (downloaded|in workspace),/)
+    await sidebar.goto()
+    await sidebar.addNewMoocCourse(courseTitle)
+    await sidebar.expandPart("Exercises")
+    await sidebar.openExercise("failing_exercise")
   })
 
   await vsCodeTest.step("submit it and see which test failed, and why", async () => {
@@ -41,18 +38,17 @@ vsCodeTest("a failing submission lists the server's tests", async ({ page, webvi
 })
 
 vsCodeTest(
-  "an exercise deleted from its course stays on disk, listed apart",
+  "an exercise deleted from its course stays on disk, marked removed in the sidebar",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const courseTitle = "MOOC Python Course"
-    const exercise = coursesView.row("passing_exercise")
 
-    await vsCodeTest.step("download the exercise", async () => {
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(courseTitle)
-      await coursesView.expand(coursesView.row(courseTitle))
-      await exercise.click()
-      await expect(exercise).toHaveAccessibleName(/, (downloaded|in workspace),/)
+    await vsCodeTest.step("open the exercise, which downloads it", async () => {
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(courseTitle)
+      await sidebar.expandPart("Exercises")
+      await sidebar.openExercise("passing_exercise")
+      await sidebar.goto()
     })
 
     await vsCodeTest.step("a check for updates finds it removed, without failing", async () => {
@@ -62,11 +58,10 @@ vsCodeTest(
         body: JSON.stringify({ exercise_id: passingExercise.slide.exercise_id, removed: true }),
       })
       expect(removed.status).toBe(204)
-      await coursesView.runPaletteCommand("TestMyCode: Update Exercises")
+      await sidebar.runPaletteCommand("TestMyCode: Update Exercises")
 
-      await expect(coursesView.row("Removed from the course")).toBeVisible()
-      await expect(exercise).toHaveAccessibleName(/removed from the course/)
-      await expect(coursesView.notificationToast("Failed to check")).toBeHidden()
+      await sidebar.expectRowStatus("passing_exercise", "removed from the course")
+      await expect(sidebar.notificationToast("Could not check")).toBeHidden()
     })
   },
 )
@@ -74,22 +69,19 @@ vsCodeTest(
 vsCodeTest(
   "the last try asks first, and an exercise out of tries offers no Submit",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     const courseTitle = "MOOC Variants Course"
-    const exercise = coursesView.row("limited_tries_exercise")
     const submitButton = page
       .getByRole("toolbar", { name: "Editor actions" })
       .getByLabel("Submit", { exact: true })
 
     await vsCodeTest.step("open the exercise, which has one try, in its workspace", async () => {
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(courseTitle)
-      await coursesView.expand(coursesView.row(courseTitle))
-      await exercise.click()
-      await expect(exercise).toHaveAccessibleName(/, (downloaded|in workspace),.*1 try left/)
-      await coursesView.openCourseWorkspace(courseTitle)
-      await new ExplorerPage(page).openPath(["src", "passing_exercise.py"])
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(courseTitle)
+      await sidebar.expandPart("Exercises")
+      await sidebar.expectRowStatus("limited_tries_exercise", /1 try left/)
+      await sidebar.openExercise("limited_tries_exercise")
       await expect(page.getByText("def hello()")).toBeVisible()
     })
 
@@ -110,9 +102,10 @@ vsCodeTest(
       ).toBeVisible()
       await expect(sidePanel.getByRole("button", { name: "Submit Again" })).toHaveCount(0)
       await expect(sidePanel.getByRole("button", { name: "Show Model Solution" })).toHaveCount(0)
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(courseTitle))
-      await expect(exercise).toHaveAccessibleName(/no tries left/)
+      await sidebar.goto()
+      await sidebar.expandPart("Exercises")
+      await sidebar.expectRowStatus("limited_tries_exercise", "out of tries")
+      await expect(sidebar.blockButton("Submit")).toHaveCount(0)
       await page.getByText("def hello()").click()
       await expect(submitButton).toHaveCount(0)
     })

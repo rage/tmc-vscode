@@ -2,6 +2,8 @@ import * as path from "path"
 
 import * as fs from "fs-extra"
 
+import type { ExerciseIdentifier } from "../../shared/lib"
+import { ExerciseIdentifierSchema } from "../../shared/lib"
 import { Logger } from "../utilities"
 
 // Not in globalState: VS Code drops an update that overlaps another, and the window that writes
@@ -22,6 +24,8 @@ export interface CourseWorkspaceSwitch {
   isWalkthroughOpen: boolean
   /** The AI-off settings the switching window wrote into the workspace file. */
   aiOffSettingsWritten: string[]
+  /** The exercise whose click made the switch, for the window it opens to open. */
+  exerciseToOpen?: ExerciseIdentifier | undefined
 }
 
 /**
@@ -46,6 +50,7 @@ export class CourseWorkspaceSwitches {
       switchedAt: this._now(),
       isWalkthroughOpen: state.isWalkthroughOpen,
       aiOffSettingsWritten: state.aiOffSettingsWritten,
+      ...(state.exerciseToOpen ? { exerciseToOpen: state.exerciseToOpen } : {}),
     }
     // Without it the new window only repeats what this one showed; the switch goes ahead.
     await fs
@@ -70,8 +75,10 @@ export class CourseWorkspaceSwitches {
         .remove(this._file)
         .catch((e) => Logger.warn("Could not forget the course workspace switch", e))
     }
+    const exerciseToOpen = ExerciseIdentifierSchema.safeParse(recorded.exerciseToOpen)
     return isThisWindow && !isExpired
       ? {
+          ...(exerciseToOpen.success ? { exerciseToOpen: exerciseToOpen.data } : {}),
           isWalkthroughOpen: recorded.isWalkthroughOpen === true,
           aiOffSettingsWritten: Array.isArray(recorded.aiOffSettingsWritten)
             ? recorded.aiOffSettingsWritten

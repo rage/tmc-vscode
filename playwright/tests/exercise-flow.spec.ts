@@ -1,10 +1,10 @@
 import { expect } from "@playwright/test"
 import type { Locator } from "@playwright/test"
 
+import { exerciseFolder } from "../exerciseFolder"
 import { vsCodeTest } from "../fixtures"
-import { CourseHomePage } from "../pages/course-home"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -13,49 +13,46 @@ vsCodeTest.use({ isCoursesMoocFiEnabled: true })
 // to the next one, without the Explorer: backend/mooc/fixtures.ts serves the courses.
 
 vsCodeTest(
-  "a course just added opens in Course Details, which downloads it and opens its workspace",
-  async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
-    const courseHome = new CourseHomePage(page, webview)
+  "a course just added opens in the sidebar, which downloads it and opens its workspace",
+  async ({ page, webview, projectsDir }) => {
+    const sidebar = new SidebarPage(page, webview)
     const courseTitle = "MOOC Python Course"
 
     await vsCodeTest.step(
-      "adding the course opens it in Course Details, not a notification",
+      "adding the course shows it in the sidebar, not a notification",
       async () => {
-        await coursesView.goto()
-        await coursesView.addNewMoocCourse(courseTitle)
-        await courseHome.expectShown(courseTitle)
-        await courseHome.expectState("passing_exercise", "Not downloaded")
-        await expect(coursesView.notificationToast(`Added ${courseTitle}.`)).toBeHidden()
+        await sidebar.goto()
+        await sidebar.addNewMoocCourse(courseTitle)
+        await sidebar.expandPart("Exercises")
+        await sidebar.expectRowStatus("passing_exercise", "not started")
+        await expect(sidebar.block()).toContainText("Continue with")
+        await expect(sidebar.notificationToast(`Added ${courseTitle}.`)).toBeHidden()
       },
     )
 
-    await vsCodeTest.step(
-      "Download downloads every exercise, as the Courses view agrees",
-      async () => {
-        await courseHome.downloadAll()
-        await courseHome.expectState("passing_exercise", "Downloaded")
-        await coursesView.expand(coursesView.row(courseTitle))
-        await expect(coursesView.row("passing_exercise")).toHaveAccessibleName(/, downloaded,/)
-        await expect(coursesView.notificationToast("Downloading exercises…")).toBeHidden()
-      },
-    )
+    await vsCodeTest.step("Download All Exercises downloads without a notification", async () => {
+      await sidebar.runCourseMenuAction("Download All Exercises")
+      // The row reads the same before the download starts as after it ends.
+      await expect
+        .poll(() => exerciseFolder(projectsDir, "passing_exercise"), { timeout: 30_000 })
+        .toBeDefined()
+      await expect(sidebar.row("passing_exercise")).not.toHaveAccessibleName(/downloading/)
+      await expect(sidebar.notificationToast("Downloading exercises…")).toBeHidden()
+    })
 
-    await vsCodeTest.step("open the course workspace from Course Details", async () => {
-      await courseHome.openCourseWorkspace()
-      // The window reloads into the course workspace, on the Courses view rather than the
-      // Explorer, with Course Details in front.
+    await vsCodeTest.step("open the course workspace from the sidebar", async () => {
+      await sidebar.openCourseWorkspace()
+      // The window reloads into the course workspace, on the sidebar rather than the Explorer.
       await expect(page).toHaveTitle(/\(mooc\) \(Workspace\)/, { timeout: 30_000 })
-      await courseHome.expectShown(courseTitle)
-      await expect(coursesView.row("passing_exercise")).toHaveAccessibleName(/, in workspace,/)
+      await sidebar.expectCourse(courseTitle)
       await expect(page.locator(".explorer-folders-view")).toBeHidden()
     })
 
     await vsCodeTest.step(
-      "in its workspace, Course Details continues with the exercise left to do",
+      "in its workspace, the exercise to continue with is open and current",
       async () => {
-        await courseHome.webview.getByRole("button", { name: "Continue: passing_exercise" }).click()
         await expect(page.getByRole("tab", { name: /passing_exercise\.py/ })).toBeVisible()
+        await sidebar.expectCurrentExercise("passing_exercise")
       },
     )
 
@@ -74,23 +71,21 @@ vsCodeTest(
 vsCodeTest(
   "selecting an exercise opens its code, and a pass leads on to the next one",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const explorer = new ExplorerPage(page)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     const courseTitle = "MOOC Variants Course"
-    const passed = coursesView.row("mixed_task_exercise")
-    const next = coursesView.row("future_deadline_exercise")
     const code = page.locator(".monaco-editor").getByText("def hello()")
 
     await vsCodeTest.step(
-      "selecting an exercise not downloaded downloads it and shows its code",
+      "selecting an exercise not downloaded downloads it and shows its code in its workspace",
       async () => {
-        await coursesView.goto()
-        await coursesView.addNewMoocCourse(courseTitle)
-        await coursesView.expand(coursesView.row(courseTitle))
-        await expect(passed).toHaveAccessibleName(/, not downloaded,/)
-        await passed.click()
-        await expect(passed).toHaveAccessibleName(/, (downloaded|in workspace),/)
+        await sidebar.goto()
+        await sidebar.addNewMoocCourse(courseTitle)
+        await sidebar.expandPart("Exercises")
+        await sidebar.expectRowStatus("mixed_task_exercise", "not started")
+        await sidebar.openExercise("mixed_task_exercise")
+        await expect(page).toHaveTitle(/\(mooc\) \(Workspace\)/, { timeout: 30_000 })
         await expect(code).toBeVisible()
       },
     )
@@ -98,13 +93,9 @@ vsCodeTest(
     await vsCodeTest.step(
       "in the course workspace, selecting it shows its code again",
       async () => {
-        await coursesView.openCourseWorkspace(courseTitle)
-        // Clicks sent to the window that is reloading are lost.
-        await expect(page).toHaveTitle(/\(mooc\) \(Workspace\)/, { timeout: 30_000 })
-        await coursesView.goto()
-        await expect(code).toBeHidden()
-        await coursesView.expand(coursesView.row(courseTitle))
-        await passed.click()
+        await sidebar.goto()
+        await sidebar.expandPart("Exercises")
+        await sidebar.openExercise("mixed_task_exercise")
         await expect(code).toBeVisible()
       },
     )
@@ -116,12 +107,11 @@ vsCodeTest(
         .getByLabel("Submit", { exact: true })
         .click()
       await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
-      await expect(next).toHaveAccessibleName(/, not downloaded,/)
-
       // The deadline of the exercise between them has passed, so it is skipped.
       await sidePanel.getByRole("button", { name: "Next: future_deadline_exercise" }).click()
 
-      await expect(next).toHaveAccessibleName(/, (downloaded|in workspace),/)
+      await sidebar.goto()
+      await sidebar.expectCurrentExercise("future_deadline_exercise")
       await expect(page.getByRole("tab", { name: /passing_exercise\.py/ }).last()).toBeVisible()
     })
 
@@ -143,10 +133,10 @@ vsCodeTest(
         await expect(codeTabs(0)).toHaveCount(2)
         await expect(codeTabs(1)).toHaveCount(0)
 
-        // From the results screen's group, the Courses view lands on the tab already open in the
+        // From the results screen's group, the sidebar lands on the tab already open in the
         // first group, and the Explorer opens a new file there too.
         await results.click()
-        await passed.click()
+        await sidebar.openExercise("mixed_task_exercise")
         await expect(shownFirst("mixed_task_exercise")).toBeVisible()
         await groups
           .nth(1)

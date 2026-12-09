@@ -15,6 +15,7 @@ import type {
 import {
   backendName,
   chapterLockText,
+  exerciseMaterialUrl,
   LocalCourseData,
   match,
   submitRefusalOf,
@@ -69,6 +70,7 @@ import { fingerprintStudentFiles } from "./keptCopies"
 import { pendingGradings } from "./pendingGradings"
 import { refreshCourseFor } from "./refreshCourse"
 import { storedExerciseInEditor, storedExerciseOf } from "./storedExercise"
+import { measureSubmission, showSubmissionSize } from "./submissionSize"
 import type { ReadyActionContext } from "./types"
 
 /** What a backend answered a submission with, reduced to what the shared flow acts on. */
@@ -171,10 +173,10 @@ interface UnfinishedGrading extends Submission {
 const unfinishedGradings = new Map<number, UnfinishedGrading>()
 
 const CANCELLED_VIEW: SubmissionView = {
-  ...submitFailedView({ message: "The submission was cancelled." }),
-  headline: "Submission cancelled",
+  ...submitFailedView({ message: "The submission was canceled." }),
+  headline: "Submission canceled",
   tone: "info",
-  explanation: "If it reached the server before you cancelled, it is graded and shows in History.",
+  explanation: "If it reached the server before you canceled, it is graded and shows in History.",
 }
 
 /** Drops what earlier submissions of `panel`'s exercise left pending. */
@@ -405,7 +407,7 @@ async function showOutcome(
             recorded.awardedPoints,
           )
     if (written.err) {
-      warnings.push({ headline: "Failed to record the grading.", error: written.val })
+      warnings.push({ headline: "Could not record the grading.", error: written.val })
     } else {
       exerciseDecorationProvider.updateDecorationsForExercises(exercise)
     }
@@ -455,7 +457,9 @@ export async function checkCanSubmit(
   const submit = submitterFor(actionContext.startup.langs, exercise.backend, exercise.id)
   if (!submit) {
     return Err(
-      new Error(`${exercise.exerciseSlug} is not a ${backendName(exercise.backend)} exercise.`),
+      new Error(
+        `${exercise.exerciseSlug} does not match its course. Refresh the courses and try again.`,
+      ),
     )
   }
   const stored = await storedExerciseInEditor(
@@ -537,7 +541,8 @@ async function storedExerciseWithAccess(
  * `AiUseRefusedError`, and Restricted Mode is a `WorkspaceUntrustedError`. A tmc exercise the
  * stored data says the backend would refuse is the error {@link refusalError} names, and one
  * hidden until its chapter opens a `ChapterNotOpenError`; courses.mooc.fi's own refusal shows in
- * the panel.
+ * the panel. Files over the submission size limit are not sent: the size screen opens instead,
+ * and the result is `Ok`.
  *
  * @param options.checked What {@link checkCanSubmit} found just before, which skips checking
  * again, AI settings included; only when no question has waited on the student since, which
@@ -585,14 +590,26 @@ async function submitChecked(
   if (saved.err) {
     return saved
   }
-  const fingerprint = await fingerprintStudentFiles(actionContext, exercise)
+  const [size, fingerprint] = await Promise.all([
+    measureSubmission(actionContext, exercise),
+    fingerprintStudentFiles(actionContext, exercise),
+  ])
+  if (size.err) {
+    // The CLI checks the size again as it packs the submission.
+    Logger.warn("Failed to measure the submission before sending it", size.val)
+  } else if (size.val.isOverLimit) {
+    Logger.info(`Not submitting ${exercise.exerciseSlug}: over the submission size limit`)
+    showSubmissionSize(actionContext, exercise, true)
+    return Ok({ warnings: [] })
+  }
   const submission: Submission = {
     panel: exerciseSubmissionPanel(exercise, { course, exercise: courseExercise }),
     exercise,
     exerciseId,
     courseId,
     availablePoints: unwrap(courseExercise).availablePoints,
-    materialPageUrl: courseExercise.kind === "mooc" ? courseExercise.data.pageUrl : undefined,
+    materialPageUrl:
+      courseExercise.kind === "mooc" ? exerciseMaterialUrl(courseExercise.data) : undefined,
     accountId: moocAccountIdOf(actionContext.authState),
   }
   forgetEarlierSubmissions(submission.panel)
@@ -670,7 +687,7 @@ function refusalError(refusal: SubmitRefusal, exercise: LocalCourseExercise): Er
     case "browserOnly":
       return new BrowserOnlyExerciseError(
         sentence,
-        exercise.kind === "mooc" ? exercise.data.pageUrl : undefined,
+        exercise.kind === "mooc" ? exerciseMaterialUrl(exercise.data) : undefined,
       )
     case "chapterNotUnlockedYet":
     case "chapterCompletedAndLocked":

@@ -2,8 +2,8 @@ import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 
 import { vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -17,7 +17,7 @@ function statusBarText(page: Page, text: string) {
 vsCodeTest(
   "a mooc exercise whose name is not its folder name can be worked on",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     const explorerPage = new ExplorerPage(page)
 
@@ -27,15 +27,12 @@ vsCodeTest(
     const edit = "# edited before submitting"
     const editor = page.locator(".monaco-editor").first()
 
-    await vsCodeTest.step("open the exercise from the Courses view", async () => {
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(courseTitle)
-      await coursesView.expand(coursesView.row(courseTitle))
-      const row = coursesView.row(exerciseName)
-      await expect(row).toHaveAccessibleName(/, not downloaded,/)
-      await coursesView.runContextMenuCommand(row, "Open")
-      await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
-      await coursesView.openCourseWorkspace(courseTitle)
+    await vsCodeTest.step("open the exercise from the sidebar", async () => {
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(courseTitle)
+      await sidebar.expandPart("Exercises")
+      await sidebar.expectRowStatus(exerciseName, "not started")
+      await sidebar.openExercise(exerciseName)
     })
 
     await vsCodeTest.step("edit the exercise file and submit it", async () => {
@@ -55,7 +52,7 @@ vsCodeTest(
 
     await vsCodeTest.step("reset it, with no offer to submit the code just submitted", async () => {
       await page.getByText("def hello()").click()
-      await coursesView.runExercisePaletteCommand("TestMyCode: Reset Exercise")
+      await sidebar.runExercisePaletteCommand("TestMyCode: Reset Exercise")
       const dialog = page.locator(".monaco-dialog-box")
       await expect(dialog.getByRole("button", { name: "Back Up and Reset" })).toHaveCount(0)
       await dialog.getByRole("button", { name: "Reset", exact: true }).click()
@@ -80,7 +77,7 @@ vsCodeTest(
 
     await vsCodeTest.step("get a link to it in Get Help, twice, getting one link", async () => {
       await page.getByText("def hello()").click()
-      await coursesView.runExercisePaletteCommand("TestMyCode: Get Help")
+      await sidebar.runExercisePaletteCommand("TestMyCode: Get Help")
       const link = sidePanel.getByText(/\/shared-submissions\/[0-9a-f-]+$/)
       await expect(link).toBeVisible()
       const firstLink = await link.textContent()
@@ -88,10 +85,10 @@ vsCodeTest(
       await expect(sidePanel.getByRole("button", { name: "Open Link" })).toBeVisible()
 
       await page.getByText("def hello()").click()
-      await coursesView.runExercisePaletteCommand("TestMyCode: Get Help")
+      await sidebar.runExercisePaletteCommand("TestMyCode: Get Help")
       await expect(sidePanel.getByText(/unchanged since you last sent it/)).toBeVisible()
       await expect(link).toHaveText(firstLink ?? "")
-      await expect(coursesView.notificationToast("Copied the paste link")).toBeHidden()
+      await expect(sidebar.notificationToast("Copied the paste link")).toBeHidden()
     })
   },
 )

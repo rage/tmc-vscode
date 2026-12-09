@@ -1,7 +1,7 @@
 {
   "name": "test-my-code",
   "displayName": "TestMyCode",
-  "version": "3.9.3",
+  "version": "3.9.4",
   "description": "TestMyCode extension for Visual Studio Code",
   "categories": [
     "Education",
@@ -146,24 +146,18 @@
         "category": "TestMyCode"
       },
       {
-        "command": "tmc.closeExercises",
-        "title": "Close Exercise",
-        "category": "TestMyCode",
-        "icon": "$(close)"
-      },
-      {
         "command": "tmc.openExerciseMaterial",
         "title": "Open Course Material",
         "category": "TestMyCode"
       },
       {
         "command": "tmc.enrollOnCourse",
-        "title": "Enroll on Course...",
+        "title": "Enroll on a Course...",
         "category": "TestMyCode"
       },
       {
         "command": "tmc.courseDetails",
-        "title": "Open Course Home",
+        "title": "Show Course",
         "category": "TestMyCode"
       },
       {
@@ -190,7 +184,7 @@
       },
       {
         "command": "tmc.myCourses",
-        "title": "Show Courses",
+        "title": "Show TestMyCode Sidebar",
         "category": "TestMyCode"
       },
       {
@@ -231,11 +225,6 @@
         "category": "TestMyCode"
       },
       {
-        "command": "tmc.revealInCoursesView",
-        "title": "Show in Courses View",
-        "category": "TestMyCode"
-      },
-      {
         "command": "tmc.resetExercise",
         "title": "Reset Exercise",
         "category": "TestMyCode"
@@ -263,8 +252,13 @@
         "icon": "$(output)"
       },
       {
+        "command": "tmc.showSubmissionSize",
+        "title": "Show Submission Size",
+        "category": "TestMyCode"
+      },
+      {
         "command": "tmc.showAiUseProblem",
-        "title": "Show What Keeps AI Assistance On",
+        "title": "Show What Blocks This Exercise",
         "category": "TestMyCode"
       },
       {
@@ -321,32 +315,9 @@
         "category": "TestMyCode"
       },
       {
-        "command": "tmc.dismissNewExercises",
-        "title": "Dismiss New Exercises",
-        "category": "TestMyCode"
-      },
-      {
-        "command": "tmc.downloadExercises",
-        "title": "Download",
-        "category": "TestMyCode",
-        "icon": "$(cloud-download)"
-      },
-      {
-        "command": "tmc.openExercises",
-        "title": "Open",
-        "category": "TestMyCode",
-        "icon": "$(go-to-file)"
-      },
-      {
-        "command": "tmc.updateCourseExercises",
-        "title": "Update",
-        "category": "TestMyCode",
-        "icon": "$(sync)"
-      },
-      {
         "command": "tmc.wipe",
         "category": "TestMyCode",
-        "title": "Wipe All Extension Data..."
+        "title": "Delete All TestMyCode Data..."
       },
       {
         "command": "tmc.viewInitializationErrorHelp",
@@ -377,7 +348,7 @@
         "testMyCode.hideMetaFiles": {
           "type": "boolean",
           "default": true,
-          "description": "Hide exercise meta files that are not relevant for completing exercises.",
+          "description": "Hide files you do not need to edit.",
           "order": 2
         },
         "testMyCode.logLevel": {
@@ -399,7 +370,7 @@
         },
         "testMyCode.newExercises": {
           "type": "string",
-          "default": "ask",
+          "default": "download",
           "enum": [
             "download",
             "ask",
@@ -407,8 +378,8 @@
           ],
           "enumDescriptions": [
             "Download new exercises when they are found, then say how many were downloaded.",
-            "Ask with a notification whether to download them now or later.",
-            "Only list them in the course home."
+            "Ask whether to download them now or later.",
+            "Only list them in the TestMyCode sidebar."
           ],
           "description": "What to do when a course gets new exercises.",
           "order": 1
@@ -423,19 +394,19 @@
           "type": "string",
           "scope": "machine-overridable",
           "default": "",
-          "description": "Path to the JDK used for Java exercises, such as /usr/lib/jvm/java-21. Leave empty to use the Java found on your PATH.",
+          "description": "Folder of the Java (JDK) used for Java exercises, for example /usr/lib/jvm/java-21. Leave empty to use the Java installed on this computer.",
           "order": 3
         },
         "testMyCode.experimental.coursesMoocFi": {
           "type": "boolean",
           "default": false,
-          "description": "(Experimental) List the courses you are enrolled in on courses.mooc.fi in Add Course, so you can add them. Courses you have already added keep working when this is off.",
+          "description": "(Experimental) Show the courses you are enrolled on in Add Course.",
           "order": 5
         },
         "testMyCode.showBrowserExercises": {
           "type": "boolean",
           "default": false,
-          "description": "List the courses.mooc.fi exercises meant for the course page, and work on those VS Code can download and submit. When this is off, each chapter only says how many it has. Exercises already on this computer are always listed.",
+          "description": "Show exercises that are done on the course page. When off, a chapter only says how many there are.",
           "order": 6
         }
       }
@@ -452,7 +423,7 @@
         },
         {
           "command": "tmc.courseDetails",
-          "when": "test-my-code:Initialized && test-my-code:HasCourses"
+          "when": "false"
         },
         {
           "command": "tmc.downloadNewExercises",
@@ -485,6 +456,10 @@
         {
           "command": "tmc.showExerciseResults",
           "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise && test-my-code:LoggedIn && !test-my-code:ActiveExerciseRemoved"
+        },
+        {
+          "command": "tmc.showSubmissionSize",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise"
         },
         {
           "command": "tmc.resetExercise",
@@ -567,10 +542,6 @@
           "when": "test-my-code:Initialized && test-my-code:HasCourses"
         },
         {
-          "command": "tmc.revealInCoursesView",
-          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise"
-        },
-        {
           "command": "tmc.testing.pasteExercise",
           "when": "false"
         },
@@ -587,31 +558,11 @@
           "when": "test-my-code:Initialized && test-my-code:HasCourses"
         },
         {
-          "command": "tmc.closeExercises",
-          "when": "false"
-        },
-        {
           "command": "tmc.openExerciseMaterial",
           "when": "false"
         },
         {
           "command": "tmc.enrollOnCourse",
-          "when": "false"
-        },
-        {
-          "command": "tmc.dismissNewExercises",
-          "when": "false"
-        },
-        {
-          "command": "tmc.downloadExercises",
-          "when": "false"
-        },
-        {
-          "command": "tmc.openExercises",
-          "when": "false"
-        },
-        {
-          "command": "tmc.updateCourseExercises",
           "when": "false"
         },
         {
@@ -662,231 +613,39 @@
       ],
       "view/title": [
         {
-          "command": "tmc.showMoocLogin",
-          "group": "navigation@0",
-          "when": "view == tmcView && test-my-code:Initialized && !test-my-code:LoggedIn"
-        },
-        {
-          "command": "tmc.trustCourseWorkspace",
-          "group": "navigation@0",
-          "when": "view == tmcView && test-my-code:WorkspaceActive && !isWorkspaceTrusted"
-        },
-        {
           "command": "tmc.showAddCourse",
           "group": "navigation@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn"
+          "when": "view == tmc.sidebar && test-my-code:Initialized"
         },
         {
           "command": "tmcTreeView.refreshCourses",
           "group": "navigation@2",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn"
+          "when": "view == tmc.sidebar && test-my-code:Initialized && test-my-code:LoggedIn"
         },
         {
           "command": "tmc.openTMCExercisesFolder",
           "group": "1_courses@1",
-          "when": "view == tmcView && test-my-code:Initialized"
+          "when": "view == tmc.sidebar && test-my-code:Initialized"
         },
         {
           "command": "tmc.changeTmcDataPath",
           "group": "1_courses@2",
-          "when": "view == tmcView && test-my-code:Initialized"
+          "when": "view == tmc.sidebar && test-my-code:Initialized"
         },
         {
           "command": "tmc.logout",
           "group": "2_account@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn"
+          "when": "view == tmc.sidebar && test-my-code:Initialized && test-my-code:LoggedIn"
         },
         {
           "command": "tmc.settings",
           "group": "3_help@1",
-          "when": "view == tmcView"
+          "when": "view == tmc.sidebar"
         },
         {
           "command": "tmc.logs",
           "group": "3_help@2",
-          "when": "view == tmcView"
-        }
-      ],
-      "view/item/context": [
-        {
-          "command": "tmc.downloadNewExercises",
-          "group": "inline@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^course\\..*\\.hasNew(\\.|$)/"
-        },
-        {
-          "command": "tmc.downloadAllExercises",
-          "group": "inline@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^course\\.[a-z]+\\.hasMissing(\\.|$)/"
-        },
-        {
-          "command": "tmc.updateCourseExercises",
-          "group": "inline@2",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^course\\..*\\.hasUpdates(\\.|$)/"
-        },
-        {
-          "command": "tmc.openCourseWorkspace",
-          "group": "inline@3",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^course\\./"
-        },
-        {
-          "command": "tmc.courseDetails",
-          "group": "1_course@1",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^course\\./"
-        },
-        {
-          "command": "tmc.openCourseWorkspace",
-          "group": "1_course@2",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^course\\./"
-        },
-        {
-          "command": "tmc.downloadAllExercises",
-          "group": "2_exercises@0",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^course\\..*\\.hasMissing(\\.|$)/"
-        },
-        {
-          "command": "tmc.downloadNewExercises",
-          "group": "2_exercises@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^course\\..*\\.hasNew(\\.|$)/"
-        },
-        {
-          "command": "tmc.updateCourseExercises",
-          "group": "2_exercises@2",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^course\\..*\\.hasUpdates(\\.|$)/"
-        },
-        {
-          "command": "tmc.dismissNewExercises",
-          "group": "2_exercises@3",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^course\\..*\\.hasNew(\\.|$)/"
-        },
-        {
-          "command": "tmc.closeCompletedExercises",
-          "group": "2_exercises@4",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^course\\..*\\.hasCompleted(\\.|$)/"
-        },
-        {
-          "command": "tmc.removeCourse",
-          "group": "9_remove@1",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^course\\./"
-        },
-        {
-          "command": "tmc.downloadExercises",
-          "group": "inline@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^part\\..*hasMissing(\\.|$)/"
-        },
-        {
-          "command": "tmc.openExercises",
-          "group": "inline@2",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^part\\..*hasClosed(\\.|$)/"
-        },
-        {
-          "command": "tmc.downloadExercises",
-          "group": "1_exercises@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^part\\..*hasMissing(\\.|$)/"
-        },
-        {
-          "command": "tmc.openExercises",
-          "group": "1_exercises@2",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && (viewItem =~ /^part\\..*hasClosed(\\.|$)/ || viewItem =~ /^part\\..*hasMissing(\\.|$)/)"
-        },
-        {
-          "command": "tmc.closeExercises",
-          "group": "1_exercises@3",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^part\\..*hasOpened(\\.|$)/"
-        },
-        {
-          "command": "tmc.downloadExercises",
-          "group": "inline@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\.(missing|new|expired|downloadFailed)(\\.|$)/"
-        },
-        {
-          "command": "tmc.updateCourseExercises",
-          "group": "inline@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\..*\\.updateable(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.openExercises",
-          "group": "inline@2",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^exercise\\.(removed\\.)?closed(\\.|$)/"
-        },
-        {
-          "command": "tmc.testExercise",
-          "group": "inline@3",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^exercise\\.(removed\\.)?opened(\\.|$)/"
-        },
-        {
-          "command": "tmc.submitExercise",
-          "group": "inline@4",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\.opened(?!.*\\.submitRefused(\\.|$))(\\.|$)/"
-        },
-        {
-          "command": "tmc.showMoocLogin",
-          "group": "0_get@0",
-          "when": "view == tmcView && test-my-code:Initialized && !test-my-code:LoggedIn && viewItem =~ /^exercise\\.(missing|new|expired|downloadFailed)(\\.|$)/"
-        },
-        {
-          "command": "tmc.downloadExercises",
-          "group": "0_get@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && (viewItem =~ /^exercise\\.(missing|new|expired|downloadFailed)(\\.|$)/ || viewItem =~ /^exercise\\./ && listMultiSelection)"
-        },
-        {
-          "command": "tmc.openExercises",
-          "group": "0_get@2",
-          "when": "view == tmcView && test-my-code:Initialized && (viewItem =~ /^exercise\\.(removed\\.)?closed(\\.|$)/ || test-my-code:LoggedIn && (viewItem =~ /^exercise\\.(missing|new|expired|downloadFailed)(\\.|$)/ || viewItem =~ /^exercise\\./ && listMultiSelection))"
-        },
-        {
-          "command": "tmc.testExercise",
-          "group": "1_check@1",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^exercise\\.(removed\\.)?opened(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.submitExercise",
-          "group": "1_check@2",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\.opened(?!.*\\.submitRefused(\\.|$))(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.showExerciseResults",
-          "group": "1_check@3",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\.opened(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.pasteExercise",
-          "group": "1_check@4",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\.opened(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.downloadOldSubmission",
-          "group": "2_restore@1",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\.opened(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.resetExercise",
-          "group": "2_restore@2",
-          "when": "view == tmcView && test-my-code:Initialized && test-my-code:LoggedIn && viewItem =~ /^exercise\\.opened(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.openNextExercise",
-          "group": "3_course@1",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^exercise\\.(removed\\.)?opened(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.showModelSolution",
-          "group": "3_course@2",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^exercise\\.opened\\..*hasModelSolution(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.openExerciseMaterial",
-          "group": "3_course@3",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^exercise\\..*\\.hasMaterial(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.cleanExercise",
-          "group": "4_close@1",
-          "when": "view == tmcView && test-my-code:Initialized && viewItem =~ /^exercise\\.(removed\\.)?opened(\\.|$)/ && !listMultiSelection"
-        },
-        {
-          "command": "tmc.closeExercises",
-          "group": "4_close@2",
-          "when": "view == tmcView && test-my-code:Initialized && (viewItem =~ /^exercise\\.(removed\\.)?opened(\\.|$)/ || viewItem =~ /^exercise\\./ && listMultiSelection)"
+          "when": "view == tmc.sidebar"
         }
       ],
       "testing/item/context": [
@@ -906,38 +665,14 @@
     "views": {
       "tmc": [
         {
-          "id": "tmcView",
-          "name": "Courses"
+          "type": "webview",
+          "id": "tmc.sidebar",
+          "name": "TestMyCode",
+          "contextualTitle": "TestMyCode",
+          "icon": "media/TMC.png"
         }
       ]
     },
-    "viewsWelcome": [
-      {
-        "view": "tmcView",
-        "when": "!test-my-code:Initialized && !test-my-code:Degraded",
-        "contents": "Starting TestMyCode…\n[Show Logs](command:tmc.logs)"
-      },
-      {
-        "view": "tmcView",
-        "when": "test-my-code:Degraded",
-        "contents": "TestMyCode could not start, so its courses and exercises are unavailable.\n[Show Details](command:tmc.viewInitializationErrorHelp)\n[Try Again](command:workbench.action.restartExtensionHost)\n[Show Logs](command:tmc.logs)"
-      },
-      {
-        "view": "tmcView",
-        "when": "test-my-code:Initialized && test-my-code:CheckingLogin",
-        "contents": "Checking your MOOC.fi login…"
-      },
-      {
-        "view": "tmcView",
-        "when": "test-my-code:Initialized && !test-my-code:CheckingLogin && !test-my-code:LoggedIn",
-        "contents": "Log in with your MOOC.fi account to download and submit exercises.\n[Log In](command:tmc.showMoocLogin)\n[Read the Installation Guide](https://www.mooc.fi/en/installation/vscode)"
-      },
-      {
-        "view": "tmcView",
-        "when": "test-my-code:Initialized && test-my-code:LoggedIn",
-        "contents": "You have not added any courses yet.\n[Add Course](command:tmc.showAddCourse)"
-      }
-    ],
     "walkthroughs": [
       {
         "id": "gettingStarted",
@@ -972,7 +707,7 @@
           {
             "id": "openExercises",
             "title": "Download and Open Exercises",
-            "description": "Your course home downloads its exercises and opens its workspace.\n[Open Course Home](command:tmc.courseDetails)",
+            "description": "The TestMyCode sidebar downloads your course's exercises and opens its workspace.\n[Show the Sidebar](command:tmc.myCourses)",
             "media": {
               "markdown": "media/walkthrough/open-exercises.md"
             },

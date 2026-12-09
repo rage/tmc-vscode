@@ -144,7 +144,7 @@ const failure = (exerciseId: number): Parameters<typeof failedUpdates.record>[0]
   courseId: tmcCourse,
   exerciseId: idOfTmcExercise(exerciseId),
   exerciseName: `exercise_${exerciseId}`,
-  reason: "The download did not complete.",
+  reason: "Some exercises could not be downloaded. Try again.",
 })
 
 suite("failed updates", () => {

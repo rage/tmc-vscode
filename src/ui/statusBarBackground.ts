@@ -2,8 +2,8 @@ import * as vscode from "vscode"
 
 import type { ActionScreen, RunningAction } from "./actionRegistry"
 import type { FailedUpdate } from "./failedUpdates"
+import { SIDEBAR_VIEW_ID } from "./sidebar/viewId"
 import { tooltipOf } from "./tooltip"
-import { COURSES_VIEW_ID } from "./treeview/treeview"
 
 /** What the background status bar item reads. */
 export interface BackgroundSources {
@@ -17,7 +17,7 @@ const TEST_RESULTS_VIEW_ID = "workbench.panel.testResults.view"
 /**
  * The one status bar item for running work: a spinner naming the action started last, and how
  * many more run; otherwise the exercises whose update failed. Clicking it opens the action's
- * screen, or the course home of the first failed update. Hidden while there is neither.
+ * screen, or the sidebar on the course of the first failed update. Hidden while there is neither.
  */
 export class BackgroundStatusBarItem implements vscode.Disposable {
   private readonly _item: vscode.StatusBarItem
@@ -96,7 +96,7 @@ function commandFor(screen: ActionScreen): { command: string; arguments?: unknow
     case "results":
       return { command: "tmc.showExerciseResults", arguments: [screen.exerciseUri] }
     case "coursesView":
-      return { command: `${COURSES_VIEW_ID}.focus` }
+      return { command: `${SIDEBAR_VIEW_ID}.focus` }
     case "testResults":
       return { command: `${TEST_RESULTS_VIEW_ID}.focus` }
   }

@@ -245,6 +245,19 @@ export function sumCoursePoints(exercises: readonly CoursePoints[]): CoursePoint
 }
 
 /**
+ * A mooc course's points over everything `progress` lists, quizzes included, as the course page
+ * counts them; `local` is the sum when it lists nothing.
+ */
+function moocCoursePoints(progress: CourseProgress, local: readonly CoursePoints[]): CoursePoints {
+  const listed = [...progress.exercises, ...progress.closed_chapters.flatMap((c) => c.exercises)]
+  return listed.length === 0
+    ? sumCoursePoints(local)
+    : sumCoursePoints(
+        listed.map((x) => ({ availablePoints: x.score_maximum, awardedPoints: x.score_given })),
+      )
+}
+
+/**
  * Course totals straight from the tmc points endpoint; summing the combined local exercises
  * would fold in `combineTmcApiExerciseData`'s placeholder points for unlisted exercises.
  */
@@ -313,7 +326,10 @@ export function toStoredMoocCourse(
     organization: course.organization_name,
     aiPolicy: course.ai_policy,
     exercises,
-    ...sumCoursePoints([...exercises, ...closedChapters.flatMap((chapter) => chapter.exercises)]),
+    ...moocCoursePoints(progress, [
+      ...exercises,
+      ...closedChapters.flatMap((chapter) => chapter.exercises),
+    ]),
     newExercises: previous?.newExercises ?? [],
     notifyAfter: previous?.notifyAfter ?? 0,
     ...(closedChapters.length > 0 ? { closedChapters } : {}),

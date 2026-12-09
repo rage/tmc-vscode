@@ -12,12 +12,15 @@ import * as actions from "../../actions"
 import type { ReadyActionContext } from "../../actions/types"
 import { reportFailureIn, withOperation } from "../../api/withOperation"
 import { actionRegistry } from "../../ui/actionRegistry"
+import { openCourseExercises } from "../../ui/exerciseFolders"
 import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
-import { openCourseExercises } from "../../ui/treeview/treeCommands"
 import { Logger, PROSE_LOCALE } from "../../utilities"
 import { restoreSubmission } from "../restoreSubmission"
 import type { HandlerMap, PanelHost } from "../router"
 import { screenFailureSink } from "../screenFailures"
+
+/** VS Code's own command that reveals the Test Results view with the latest run. */
+const SHOW_TEST_OUTPUT_COMMAND = "testing.showMostRecentOutput"
 
 const EXERCISE_ACTION_COMMANDS = {
   runTests: "tmc.testExercise",
@@ -38,7 +41,7 @@ export const exerciseHandlers = {
       // Silent: the panel that asked shows the failure, remedies included.
       return withOperation(
         actionContext.dialog,
-        { failure: "Failed to get a link to the exercise.", silent: true },
+        { failure: "Could not get a link to the exercise.", silent: true },
         () => actions.pasteExercise(actionContext, shown.exerciseId),
       )
     },
@@ -55,7 +58,7 @@ export const exerciseHandlers = {
       }
       const listed = await withOperation(
         actionContext.dialog,
-        { failure: "Failed to fetch old submissions.", silent: true },
+        { failure: "Could not fetch old submissions.", silent: true },
         () => actions.listOldSubmissions(actionContext, shown.exerciseId),
       )
       if (listed.err) {
@@ -85,7 +88,7 @@ export const exerciseHandlers = {
       }
       return withOperation(
         actionContext.dialog,
-        { failure: "Failed to restore the submission.", silent: true },
+        { failure: "Could not restore the submission.", silent: true },
         () =>
           restoreSubmission(actionContext, exercise, submission, () =>
             host.post({
@@ -150,6 +153,10 @@ export const exerciseHandlers = {
       }
       const { dialog } = actionContext
       const shownIn = screenFailureSink(host, shown)
+      if (message.action === "showTestOutput") {
+        await vscode.commands.executeCommand(SHOW_TEST_OUTPUT_COMMAND)
+        return
+      }
       if (message.action === "openExercise") {
         const stored = actionContext.startup.userData.getExercise(shown.exerciseId)
         if (stored.err) {

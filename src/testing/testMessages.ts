@@ -3,7 +3,6 @@ import * as path from "path"
 import * as vscode from "vscode"
 
 import type { TestResult } from "../../shared/langsSchema"
-import { asSentence } from "../../shared/lib"
 import type { SourceFileFinder } from "./sourceFiles"
 import type { StackFrame } from "./stackTrace"
 import { parseStackTrace } from "./stackTrace"
@@ -68,13 +67,13 @@ const TRACE_LINE = /^Caused by: (?<cause>.+)$/
 const CAUSE_WORDINGS: [RegExp, string][] = [
   [
     /^No matching plugin found for /,
-    "TestMyCode cannot tell what kind of exercise this is: files it needs, such as the test folder, are missing.",
+    "This exercise is missing files TestMyCode needs. Reset Exercise brings them back.",
   ],
 ]
 
 /**
- * The text a local test run that failed before running any test is reported with: the deepest
- * cause first, then where it arose, then `error`'s details.
+ * The text a local test run that failed before running any test is reported with: a headline,
+ * a known cause in the student's words, the next step, then the CLI's own words under Details.
  *
  * @param suggestsReset Whether the failure can come from the exercise's own files, which a
  *   reset restores; an environment failure such as a missing Python cannot. A JDK that does not
@@ -90,25 +89,17 @@ export function runFailureText(error: Error, details: string, suggestsReset: boo
     ?.split("\n")
     .flatMap((line) => TRACE_LINE.exec(line)?.groups?.cause ?? [])
   const deepest = causes?.at(-1)
-  const context = causes?.at(-2)
-  const lines =
-    deepest === undefined || deepest === error.message
-      ? [`The tests could not be run: ${error.message}`]
-      : [
-          `The tests could not be run: ${asSentence(reworded(deepest))}`,
-          ...(context !== undefined && context !== error.message ? [asSentence(context)] : []),
-          asSentence(error.message),
-        ]
-  if (suggestsReset) {
-    lines.push(
-      "If the exercise's files are damaged or incomplete, Reset Exercise restores its template.",
-    )
+  const known = deepest === undefined ? undefined : reworded(deepest)
+  const lines = ["The tests could not be run.", ...(known === undefined ? [] : [known])]
+  if (suggestsReset && known === undefined) {
+    lines.push("If the exercise's files are damaged, Reset Exercise restores its template.")
   }
-  return [lines.join("\n"), details].filter(Boolean).join("\n\n")
+  const raw = details.includes(error.message) ? details : [error.message, details]
+  return [lines.join("\n"), `Details:\n${[raw].flat().filter(Boolean).join("\n\n")}`].join("\n\n")
 }
 
-function reworded(cause: string): string {
-  return CAUSE_WORDINGS.find(([pattern]) => pattern.test(cause))?.[1] ?? cause
+function reworded(cause: string): string | undefined {
+  return CAUSE_WORDINGS.find(([pattern]) => pattern.test(cause))?.[1]
 }
 
 // The CLI's own words for a JDK that cannot start, and what a JVM prints when it fails to.
@@ -116,11 +107,10 @@ const BROKEN_JAVA =
   /Java at .+ does not start|Error occurred during initialization of VM|Unable to load (?:zip|native) library/
 
 /** How a local test run that a JDK not starting stopped is headed. */
-export const BROKEN_JAVA_HEADLINE = "The tests could not be run: Java does not start."
+export const BROKEN_JAVA_HEADLINE = "The tests could not be run: Java did not start."
 
 /** What fixes a JDK that does not start, as the extension configures it. */
-export const BROKEN_JAVA_REMEDY =
-  "Set testMyCode.javaHome (Settings › TestMyCode › Java Home) to a working JDK."
+export const BROKEN_JAVA_REMEDY = "Choose a working Java in the Java Home setting."
 
 /** Whether a failed run's message or details say the JDK it ran with does not start. */
 export function isBrokenJava(text: string): boolean {
@@ -135,7 +125,7 @@ export function isBrokenJava(text: string): boolean {
 export function timeoutText(timedOutAfterMs: number): string {
   const seconds = Math.round(timedOutAfterMs / 1000)
   return (
-    `The tests did not finish within ${seconds} s, so they were stopped.` +
-    " An infinite loop is the usual cause."
+    `The tests took too long (${seconds} seconds) and were stopped. Check your code for an ` +
+    "endless loop."
   )
 }

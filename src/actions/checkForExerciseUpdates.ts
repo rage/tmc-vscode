@@ -3,6 +3,7 @@ import {
   backendName,
   CourseIdentifier,
   ExerciseIdentifier,
+  isExerciseAwaitingUnlock,
   LocalCourseData,
   LocalCourseExercise,
 } from "../../shared/lib"
@@ -88,7 +89,7 @@ export async function checkForExerciseUpdates(
 
   if (await recordUncheckedCourses(actionContext, unchecked)) {
     const error = new InsufficientScopeError(
-      `${backendName("mooc")} refused to serve your courses.`,
+      "Your MOOC.fi courses could not be checked for updates.",
     )
     Logger.warn(error.message)
     failures.push({ backend: "mooc", error })
@@ -98,6 +99,7 @@ export async function checkForExerciseUpdates(
     const courseId = LocalCourseData.getCourseId(course)
     return LocalCourseData.getExercises(course)
       .filter((x) => updateable.has(ExerciseIdentifier.key(LocalCourseExercise.getId(x))))
+      .filter((x) => !isExerciseAwaitingUnlock(x))
       .map((x) => ({
         courseId,
         exerciseId: LocalCourseExercise.getId(x),

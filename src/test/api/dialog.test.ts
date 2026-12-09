@@ -35,8 +35,8 @@ suite("Dialog.selectItem", function () {
   test("shows the items as given, with their descriptions", async function () {
     stubPick(() => undefined)
     const items = [
-      { label: "Programming 1", value: "a", description: "tmc.mooc.fi" },
-      { label: "Programming 1", value: "b", description: "courses.mooc.fi" },
+      { label: "Programming 1", value: "a", description: "TMC" },
+      { label: "Programming 1", value: "b", description: "MOOC.fi" },
       { label: "No description", value: "c" },
     ]
     await new Dialog().selectItem(
@@ -57,8 +57,8 @@ suite("Dialog.selectItem", function () {
     stubPick((items) => items[1])
     const picked = await new Dialog().selectItem(
       "Which course?",
-      { label: "shared-slug", value: "tmc-course", description: "tmc.mooc.fi" },
-      { label: "shared-slug", value: "mooc-course", description: "courses.mooc.fi" },
+      { label: "shared-slug", value: "tmc-course", description: "TMC" },
+      { label: "shared-slug", value: "mooc-course", description: "MOOC.fi" },
     )
     expect(picked).toBe("mooc-course")
   })
@@ -302,11 +302,11 @@ suite("courseSelectionItems", function () {
 
   test("describes courses of the same title by their backend", function () {
     expect(courseSelectionItems(courses)).toEqual([
-      { label: "Programming 1", value: makeTmcKind({ courseId: 3 }), description: "tmc.mooc.fi" },
+      { label: "Programming 1", value: makeTmcKind({ courseId: 3 }), description: "TMC" },
       {
         label: "Programming 1",
         value: makeMoocKind({ moocCourseId: "course-uuid" }),
-        description: "courses.mooc.fi",
+        description: "MOOC.fi",
       },
     ])
   })
@@ -349,7 +349,7 @@ suite("Dialog.reportError", function () {
     dialog.setSessionLostReporter(reportSessionLost)
     const rejection = new InvalidTokenError("Invalid token. Deleted credentials file.")
 
-    await dialog.reportError("Failed to fetch updates for python.", rejection)
+    await dialog.reportError("Could not fetch updates for python.", rejection)
 
     expect(reportSessionLost).toHaveBeenCalledWith(rejection)
     expect(show).not.toHaveBeenCalled()

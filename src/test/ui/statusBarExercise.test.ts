@@ -15,7 +15,7 @@ import type { FakeStatusBarItem } from "../mocks/statusBar"
 import { fakeStatusBarItems, tooltipText } from "../mocks/statusBar"
 import type { WorkspaceManagerMockValues } from "../mocks/workspaceManager"
 import { createWorkspaceMangerMock } from "../mocks/workspaceManager"
-import { commandTitle, shownMenu } from "../support/manifestMenus"
+import { commandTitle } from "../support/manifestMenus"
 
 function storedExercise(awardedPoints: number, availablePoints: number): LocalCourseExercise {
   return makeMoocKind(
@@ -119,7 +119,7 @@ suite("ExerciseStatusBarItem", function () {
       arguments: [onDiskExercise.uri],
     })
     expect(item.isShown).toBe(true)
-    expect(item.text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug} · 1/2`)
+    expect(item.text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug}, 1/2`)
     expect(item.accessibilityInformation?.label).toContain("1 of 2 points")
     expect(tooltipText(item)).toContain("1/2 points")
   })
@@ -229,7 +229,7 @@ suite("ExerciseStatusBarItem", function () {
     )
     track(new ExerciseStatusBarItem(h.sources))
 
-    expect(tooltipText(itemOf())).toContain("1/2 points · no tries left")
+    expect(tooltipText(itemOf())).toContain("1/2 points, no tries left")
   })
 
   test.each([
@@ -255,7 +255,7 @@ suite("ExerciseStatusBarItem", function () {
     )
     track(new ExerciseStatusBarItem(h.sources))
 
-    expect(itemOf().text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug} · 1/2 · ${shown}`)
+    expect(itemOf().text).toBe(`$(beaker) ${exerciseHelloWorld.exerciseSlug}, 1/2, ${shown}`)
     expect(itemOf().accessibilityInformation?.label).toContain(standing)
     expect(itemOf().accessibilityInformation?.label).not.toContain("$(")
   })
@@ -293,17 +293,6 @@ function offeredCommands(): [command: string, label: string][] {
   )
 }
 
-/** The Courses view's context menu on `viewItem`, as the pick names its commands. */
-function treeMenu(viewItem: string, isLoggedIn: boolean): string[] {
-  return shownMenu("view/item/context", {
-    view: "tmcView",
-    viewItem,
-    "test-my-code:Initialized": true,
-    "test-my-code:LoggedIn": isLoggedIn,
-    listMultiSelection: false,
-  }).map((command) => (command === "tmc.closeExercises" ? "tmc.closeExercise" : command))
-}
-
 suite("showExerciseActions", function () {
   afterEach(function () {
     vi.restoreAllMocks()
@@ -325,7 +314,7 @@ suite("showExerciseActions", function () {
       "History",
       "Reset Exercise",
       "Open Next Exercise",
-      "Show in Courses View",
+      "Show TestMyCode Sidebar",
       "Delete Generated Files",
       "Close Exercise",
     ])
@@ -343,15 +332,15 @@ suite("showExerciseActions", function () {
     expect(executeCommand).toHaveBeenCalledWith("tmc.showExerciseResults", exerciseHelloWorld.uri)
   })
 
-  test("reveals the exercise in the Courses view", async function () {
+  test("shows the sidebar", async function () {
     const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
     vi.spyOn(vscode.window, "showQuickPick").mockImplementation((async (
       items: readonly { label: string }[],
-    ) => items.find((x) => x.label.includes("Courses View"))) as never)
+    ) => items.find((x) => x.label.includes("Sidebar"))) as never)
 
     await showExerciseActions(new Dialog(), harness().sources, true)
 
-    expect(executeCommand).toHaveBeenCalledWith("tmc.revealInCoursesView", exerciseHelloWorld.uri)
+    expect(executeCommand).toHaveBeenCalledWith("tmc.myCourses", exerciseHelloWorld.uri)
   })
 
   test("logged out, offers only what runs locally", async function () {
@@ -362,7 +351,7 @@ suite("showExerciseActions", function () {
     expect(offered()).toEqual([
       "Run Tests",
       "Open Next Exercise",
-      "Show in Courses View",
+      "Show TestMyCode Sidebar",
       "Delete Generated Files",
       "Close Exercise",
     ])
@@ -378,7 +367,7 @@ suite("showExerciseActions", function () {
     expect(offered()).toEqual([
       "Run Tests",
       "Open Next Exercise",
-      "Show in Courses View",
+      "Show TestMyCode Sidebar",
       "Delete Generated Files",
       "Close Exercise",
     ])
@@ -472,7 +461,7 @@ suite("showExerciseActions", function () {
       "History",
       "Reset Exercise",
       "Open Next Exercise",
-      "Show in Courses View",
+      "Show TestMyCode Sidebar",
       "Delete Generated Files",
       "Close Exercise",
     ])
@@ -481,17 +470,17 @@ suite("showExerciseActions", function () {
     })
   })
 
-  test("leaves the reveal out for a course that is not stored", async function () {
+  test("leaves the sidebar out for a course that is not stored", async function () {
     vi.spyOn(vscode.window, "showQuickPick").mockResolvedValue(undefined)
     const { sources } = harness()
     sources.userData.getCourse = () => Err(new Error("no such course"))
 
     await showExerciseActions(new Dialog(), sources, true)
 
-    expect(offered()).not.toContain("Show in Courses View")
+    expect(offered()).not.toContain("Show TestMyCode Sidebar")
   })
 
-  test("offers the Courses view menu's actions in its order, under the same titles", async function () {
+  test("names each action after its command", async function () {
     const cases: [string, boolean, (h: Harness) => void][] = [
       [
         "exercise.opened.passed.hasMaterial",
@@ -516,21 +505,14 @@ suite("showExerciseActions", function () {
         },
       ],
     ]
-    for (const [viewItem, isLoggedIn, arrange] of cases) {
+    for (const [, isLoggedIn, arrange] of cases) {
       const showQuickPick = vi.spyOn(vscode.window, "showQuickPick").mockResolvedValue(undefined)
       const h = harness()
       arrange(h)
 
       await showExerciseActions(new Dialog(), h.sources, isLoggedIn)
 
-      const offeredActions = offeredCommands()
-      // The view's own row needs no way back to itself.
-      expect(
-        offeredActions
-          .map(([command]) => command)
-          .filter((command) => command !== "tmc.revealInCoursesView"),
-      ).toEqual(treeMenu(viewItem, isLoggedIn))
-      for (const [command, label] of offeredActions) {
+      for (const [command, label] of offeredCommands()) {
         expect(label).toBe(commandTitle(command))
       }
       showQuickPick.mockRestore()

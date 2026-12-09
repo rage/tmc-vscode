@@ -48,11 +48,18 @@ async function renderScreen(
   render(AddCourse, { props: { panel: PANEL } })
   replyToRequest("requestMoocCatalog", { ok: true, value: mooc })
   replyToRequest("requestTmcOrganizations", { ok: true, value: organizations })
-  await screen.findByRole("heading", { level: 2, name: "tmc.mooc.fi" })
+  await screen.findByRole("heading", { level: 2, name: "More Courses" })
 }
 
 function section(name: string): HTMLElement {
   return screen.getByRole("region", { name })
+}
+
+/** Opens the tmc.mooc.fi section, which starts collapsed beside courses.mooc.fi. */
+async function expandTmc(): Promise<void> {
+  await fireEvent.click(
+    within(section("More Courses")).getByRole("button", { name: "More Courses" }),
+  )
 }
 
 function cardNames(list: HTMLElement): string[] {
@@ -62,7 +69,7 @@ function cardNames(list: HTMLElement): string[] {
 }
 
 suite("the add-course screen", () => {
-  test("asks both backends for their listings at once", () => {
+  test("asks both backends for their listings at once", async () => {
     render(AddCourse, { props: { panel: PANEL } })
 
     expect(postedMessages).toHaveBeenCalledWith({
@@ -76,14 +83,38 @@ suite("the add-course screen", () => {
       sourcePanel: SOURCE,
     })
     expect(screen.getByText("Loading your courses…")).toBeInTheDocument()
+    expect(screen.queryByText("Loading the organizations…")).not.toBeInTheDocument()
+    await expandTmc()
     expect(screen.getByText("Loading the organizations…")).toBeInTheDocument()
+  })
+
+  test("keeps tmc.mooc.fi collapsed until opened or searched, and open when it is all there is", async () => {
+    await renderScreen()
+    const toggle = within(section("More Courses")).getByRole("button", { name: "More Courses" })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByRole("list", { name: "Organizations" })).toBeNull()
+
+    await fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByRole("list", { name: "Organizations" })).toBeInTheDocument()
+    await fireEvent.click(toggle)
+    expect(screen.queryByRole("list", { name: "Organizations" })).toBeNull()
+
+    await fireEvent.input(
+      screen.getByRole("searchbox", { name: "Search courses and organizations" }),
+      { target: { value: "mooc" } },
+    )
+    expect(screen.getByRole("list", { name: "Organizations" })).toBeInTheDocument()
+    await fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByRole("list", { name: "Organizations" })).toBeNull()
   })
 
   test("shows each course as a card with its organization and description", async () => {
     await renderScreen()
 
-    const list = within(section("courses.mooc.fi")).getByRole("list", {
-      name: "courses.mooc.fi courses",
+    const list = within(section("Your Courses")).getByRole("list", {
+      name: "Your courses",
     })
     expect(cardNames(list)).toEqual(["Introduction to everything", "Python Programming"])
     const card = within(list).getAllByRole("listitem")[0] as HTMLElement
@@ -97,9 +128,9 @@ suite("the add-course screen", () => {
       items: [course("Ohjelmointi", { languageCode: "fi-FI", isStaff: true })],
     })
 
-    expect(
-      screen.getByText("University of Helsinki · in Finnish (Finland) · you teach it"),
-    ).toBeInTheDocument()
+    expect(screen.getByText("University of Helsinki")).toBeInTheDocument()
+    expect(screen.getByText("in Finnish (Finland)")).toBeInTheDocument()
+    expect(screen.getByText("you teach it")).toBeInTheDocument()
     expect(screen.getByText(/These are the courses you are enrolled on/)).toBeInTheDocument()
   })
 
@@ -165,18 +196,18 @@ suite("the add-course screen", () => {
       },
     )
 
-    expect(cardNames(within(section("courses.mooc.fi")).getByRole("list"))).toEqual([
+    expect(cardNames(within(section("Your Courses")).getByRole("list"))).toEqual([
       "Introduction to everything",
     ])
     expect(
-      within(section("tmc.mooc.fi")).getByText("Nothing here matches “briefly intro”."),
+      within(section("More Courses")).getByText("Nothing here matches “briefly intro”."),
     ).toBeInTheDocument()
   })
 
   test("with only a tmc.mooc.fi login, offers a courses.mooc.fi login beside the organizations", async () => {
     await renderScreen({ kind: "loggedOut" })
 
-    const mooc = section("courses.mooc.fi")
+    const mooc = section("Your Courses")
     expect(within(mooc).getByText("Not logged in")).toBeInTheDocument()
     await fireEvent.click(within(mooc).getByRole("button", { name: "Log In" }))
 
@@ -211,21 +242,17 @@ suite("the add-course screen", () => {
     replyToRequest("requestTmcOrganizations", { ok: true, value: { kind: "loggedOut" } })
 
     expect(await screen.findByRole("button", { name: "Log In" })).toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "tmc.mooc.fi" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "More Courses" })).not.toBeInTheDocument()
   })
 
   test("enrolled on no course, points to courses.mooc.fi", async () => {
     await renderScreen({ kind: "listed", items: [] })
 
-    const mooc = section("courses.mooc.fi")
+    const mooc = section("Your Courses")
     expect(
-      within(mooc).getByText(
-        "You are not enrolled on any courses.mooc.fi course with programming exercises yet.",
-      ),
+      within(mooc).getByText("You are not enrolled on any course with programming exercises yet."),
     ).toBeInTheDocument()
-    await fireEvent.click(
-      within(mooc).getByRole("button", { name: "Find a Course on courses.mooc.fi" }),
-    )
+    await fireEvent.click(within(mooc).getByRole("button", { name: "Find a Course on MOOC.fi" }))
 
     expect(postedMessages).toHaveBeenCalledWith({
       type: "addCourseAction",
@@ -245,13 +272,14 @@ suite("the add-course screen", () => {
       },
     })
 
-    const tmc = section("tmc.mooc.fi")
+    await expandTmc()
+    const tmc = section("More Courses")
     const notice = await within(tmc).findByRole("status")
-    expect(notice).toHaveTextContent("The tmc.mooc.fi course list is unavailable")
+    expect(notice).toHaveTextContent("The course list is unavailable")
     expect(notice).not.toHaveTextContent(/network/)
     expect(within(tmc).queryByRole("alert")).not.toBeInTheDocument()
     expect(within(notice).getByRole("button", { name: "Show Details" })).toBeInTheDocument()
-    expect(cardNames(within(section("courses.mooc.fi")).getByRole("list"))).toHaveLength(2)
+    expect(cardNames(within(section("Your Courses")).getByRole("list"))).toHaveLength(2)
     postedMessages.mockClear()
     await fireEvent.click(within(tmc).getByRole("button", { name: "Try Again" }))
     expect(postedMessages).toHaveBeenCalledWith(
@@ -261,10 +289,12 @@ suite("the add-course screen", () => {
 
   test("lists an organization's courses, and goes back to the organizations", async () => {
     await renderScreen()
-    const tmc = section("tmc.mooc.fi")
-    expect(cardNames(within(tmc).getByRole("list", { name: "tmc.mooc.fi organizations" }))).toEqual(
-      ["MOOC", "University of Helsinki"],
-    )
+    await expandTmc()
+    const tmc = section("More Courses")
+    expect(cardNames(within(tmc).getByRole("list", { name: "Organizations" }))).toEqual([
+      "MOOC",
+      "University of Helsinki",
+    ])
 
     await fireEvent.click(within(tmc).getByRole("button", { name: "Show courses of MOOC" }))
     expect(postedMessages).toHaveBeenCalledWith({
@@ -284,11 +314,12 @@ suite("the add-course screen", () => {
     await fireEvent.click(
       document.querySelector('vscode-toolbar-button[title="Back to Organizations"]') as Element,
     )
-    expect(within(tmc).getByRole("list", { name: "tmc.mooc.fi organizations" })).toBeInTheDocument()
+    expect(within(tmc).getByRole("list", { name: "Organizations" })).toBeInTheDocument()
   })
 
   test("an organization with no courses says so", async () => {
     await renderScreen()
+    await expandTmc()
     await fireEvent.click(screen.getByRole("button", { name: "Show courses of MOOC" }))
     replyToRequest("requestTmcCourses", { ok: true, value: [] })
 
@@ -299,9 +330,7 @@ suite("the add-course screen", () => {
     await renderScreen()
 
     await fireEvent.click(screen.getByRole("button", { name: "More Actions" }))
-    await fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Find a Course on courses.mooc.fi" }),
-    )
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Find a Course on MOOC.fi" }))
 
     expect(postedMessages).toHaveBeenCalledWith(
       expect.objectContaining({ type: "addCourseAction", action: "findCourse" }),
@@ -311,9 +340,13 @@ suite("the add-course screen", () => {
   test("without courses.mooc.fi, lists only tmc.mooc.fi and offers no way to find a course", async () => {
     await renderScreen({ kind: "disabled" })
 
-    expect(screen.queryByRole("region", { name: "courses.mooc.fi" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "Your Courses" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "More Actions" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Show courses of MOOC" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "More Courses" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    )
   })
 })
 
@@ -345,8 +378,8 @@ suite("the add-course screen listing again", () => {
     )
     replyToRequest("requestMoocCatalog", { ok: false, error: { message: "offline" } })
 
-    expect(await screen.findByText("Could not check for new courses.mooc.fi courses")).toBeVisible()
-    expect(cardNames(section("courses.mooc.fi"))).toEqual([
+    expect(await screen.findByText("Could not check for new courses")).toBeVisible()
+    expect(cardNames(section("Your Courses"))).toEqual([
       "Introduction to everything",
       "Python Programming",
     ])
@@ -354,7 +387,8 @@ suite("the add-course screen listing again", () => {
 
   test("an organization's courses asked for twice show the later answer", async () => {
     await renderScreen()
-    const tmc = section("tmc.mooc.fi")
+    await expandTmc()
+    const tmc = section("More Courses")
     await fireEvent.click(within(tmc).getByRole("button", { name: "Show courses of MOOC" }))
     await fireEvent.click(
       document.querySelector('vscode-toolbar-button[title="Back to Organizations"]') as Element,

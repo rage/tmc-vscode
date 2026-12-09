@@ -20,11 +20,21 @@ import type {
 import type { Warned } from "../../api/withOperation"
 import type Settings from "../../config/settings"
 import * as errors from "../../errors"
-import { BottleneckError, CourseAccessLostError, InvalidTokenError } from "../../errors"
+import {
+  BottleneckError,
+  ChapterLockedError,
+  CourseAccessLostError,
+  InvalidTokenError,
+} from "../../errors"
 import type { RunningAction } from "../../ui/actionRegistry"
 import { actionRegistry } from "../../ui/actionRegistry"
 import { downloadFailures } from "../../ui/downloadFailures"
-import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
+import {
+  moocCourseExercise,
+  moocLocalCourse,
+  tmcCourseExercise,
+  tmcLocalCourse,
+} from "../fixtures/courses"
 import { idOfMoocExercise, idOfTmcCourse, idOfTmcExercise } from "../fixtures/identifiers"
 import { createMockActionContext, createMockAuthState } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
@@ -177,6 +187,42 @@ suite("downloadOrUpdateExercises action", function () {
     ])
   })
 
+  test("refuses the exercises of a chapter the student has not unlocked, downloading the rest", async function () {
+    const lockedCourse = moocLocalCourse({
+      exercises: [
+        moocCourseExercise({
+          id: "locked-one",
+          name: "locked_one",
+          chapter: { name: "Loops", number: 2, lockingStatus: "NotUnlockedYet" },
+        }),
+      ],
+    })
+    tmcMockValues.downloadTmcExercises = createDownloadResult([helloWorld], [])
+    const context: ReadyActionContext = {
+      ...actionContext(),
+      startup: {
+        ...actionContext().startup,
+        userData: {
+          getCourses: () => [storedCourse, lockedCourse],
+          getCourse: () => Ok(storedCourse),
+          getExercise: exerciseLookupOver([storedCourse, lockedCourse]),
+        } as never,
+      },
+    }
+
+    const result = (
+      await downloadOrUpdateExercises(context, [idOfTmcExercise(1), idOfMoocExercise("locked-one")])
+    ).unwrap()
+
+    expect(vi.mocked(tmcMock.downloadMoocExercises)).not.toHaveBeenCalled()
+    expect(result.successful).toEqual([idOfTmcExercise(1)])
+    expect(result.failed).toEqual([idOfMoocExercise("locked-one")])
+    expect(result.failureCause).toBeInstanceOf(ChapterLockedError)
+    expect(result.warnings.map((w) => w.headline)).toEqual([
+      'The chapter "Loops" has not unlocked yet, so its exercises cannot be downloaded.',
+    ])
+  })
+
   test("shows a requested download in a cancellable notification, an automatic one in the status bar", async function () {
     tmcMockValues.downloadTmcExercises = createDownloadResult([helloWorld], [])
     const seen = new Set<RunningAction>()
@@ -242,7 +288,7 @@ suite("downloadOrUpdateExercises action", function () {
       { isUpdate: true },
     )
 
-    expect(result.unwrap().warnings[0]?.headline).toBe("Failed to update the exercise hello_world.")
+    expect(result.unwrap().warnings[0]?.headline).toBe("Could not update the exercise hello_world.")
   })
 
   test("leaves an automatic update's failed exercises to its caller, with their cause", async function () {
@@ -271,7 +317,7 @@ suite("downloadOrUpdateExercises action", function () {
 
     const [warning] = result.warnings
     expect(errors.presentationFor(warning?.error ?? new Error()).message).toBe(
-      "The exercise on the server is not a valid exercise package; the course staff need to fix it.",
+      "This exercise is broken on the server. Tell the course staff.",
     )
     expect(warning?.error).toMatchObject({ details: reason })
   })
@@ -378,7 +424,7 @@ suite("downloadOrUpdateExercises action", function () {
     expect(result.failed).toEqual([idOfTmcExercise(1), idOfTmcExercise(2)])
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: hello_world, other_world.",
+        headline: "Could not download 2 exercises: hello_world, other_world.",
         error: error,
         failedExercises: [idOfTmcExercise(1), idOfTmcExercise(2)],
       },
@@ -403,9 +449,9 @@ suite("downloadOrUpdateExercises action", function () {
 
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: hello_world, other_world.",
+        headline: "Could not download 2 exercises: hello_world, other_world.",
         error: expect.objectContaining({
-          message: "The download did not complete.",
+          message: "Some exercises could not be downloaded. Try again.",
           details: "checksum mismatch",
         }),
         failedExercises: [idOfTmcExercise(1), idOfTmcExercise(2)],
@@ -431,7 +477,7 @@ suite("downloadOrUpdateExercises action", function () {
 
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: hello_world, mooc-exercise.",
+        headline: "Could not download 2 exercises: hello_world, mooc-exercise.",
         error: moocError,
         failedExercises: [idOfTmcExercise(1), idOfMoocExercise("mooc-exercise")],
       },
@@ -585,7 +631,7 @@ suite("downloadOrUpdateExercises action", function () {
 
     expect(result.warnings).toEqual([
       {
-        headline: "Failed to download 2 exercises: exercise-uuid-3, exercise-uuid-4.",
+        headline: "Could not download 2 exercises: exercise-uuid-3, exercise-uuid-4.",
         error: moocError,
         failedExercises: [idOfMoocExercise(downloadedId), idOfMoocExercise(undownloadedId)],
       },

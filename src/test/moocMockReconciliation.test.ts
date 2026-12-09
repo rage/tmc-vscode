@@ -466,11 +466,10 @@ suite("mooc mock <-> langsSchema reconciliation", function () {
         body: form,
       })
     ).json()) as { data_files: { id: string }[] }
-    const stored = await fetch(api(`/exercises/${exercise.slide.exercise_id}/snapshots`), {
+    const stored = await fetch(api(`/exercises/${exercise.slide.exercise_id}/pastes`), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        purpose: "paste",
         exercise_slide_id: exercise.slide.slide_id,
         exercise_task_id: exercise.slide.tasks[0]!.task_id,
         data_files: uploaded.data_files.map((file) => file.id),

@@ -1,22 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/svelte"
 import { vi } from "vitest"
 
-import type { CourseDetailsPanel, ScreenFailure } from "../../../shared/lib"
+import type { ExerciseSubmissionPanel, ScreenFailure } from "../../../shared/lib"
 import { makeTmcKind } from "../../../shared/lib"
 import ScreenFailuresProbe from "../test/ScreenFailuresProbe.svelte"
 import { dispatchToWebview, postedMessages, reloadDocument } from "../test/setup"
 import { enterScreen } from "../utilities/uiState.svelte"
 
-const PANEL: CourseDetailsPanel = {
+const PANEL: ExerciseSubmissionPanel = {
   id: 8,
-  type: "CourseDetails",
-  courseId: makeTmcKind({ courseId: 42 }),
+  type: "ExerciseSubmission",
+  exerciseId: makeTmcKind({ tmcExerciseId: 1 }),
+  backend: "tmc",
+  exerciseName: "part01-01_hello",
+  courseTitle: "Python Programming",
 }
 
 function fail(failure: ScreenFailure, panelId = PANEL.id): void {
   dispatchToWebview({
     type: "operationFailed",
-    target: { id: panelId, type: "CourseDetails" },
+    target: { id: panelId, type: "ExerciseSubmission" },
     failure,
   })
 }
@@ -24,8 +27,8 @@ function fail(failure: ScreenFailure, panelId = PANEL.id): void {
 const DOWNLOAD_FAILED: ScreenFailure = {
   serial: 1,
   tone: "error",
-  title: "Failed to download the exercises.",
-  operation: "Failed to download the exercises.",
+  title: "Could not download the exercises.",
+  operation: "Could not download the exercises.",
   error: { message: "tmc.mooc.fi returned an error (500).", detailsId: "d-1" },
 }
 
@@ -44,7 +47,7 @@ function mount(isLogInShown = false): void {
 function clearFailures(operation?: string): void {
   dispatchToWebview({
     type: "failuresCleared",
-    target: { id: PANEL.id, type: "CourseDetails" },
+    target: { id: PANEL.id, type: "ExerciseSubmission" },
     ...(operation === undefined ? {} : { operation }),
   })
 }
@@ -52,8 +55,8 @@ function clearFailures(operation?: string): void {
 const LOGGED_OUT: ScreenFailure = {
   serial: 4,
   tone: "error",
-  title: "Failed to download the exercise.",
-  operation: "Failed to download the exercise.",
+  title: "Could not download the exercise.",
+  operation: "Could not download the exercise.",
   error: {
     message: "You were logged out. Log in again.",
     actions: [{ label: "Log In", command: "tmc.showMoocLogin" }],
@@ -85,7 +88,7 @@ suite("ScreenFailures", () => {
     fail({ ...BUSY, serial: 3 }, 99)
 
     const alert = await screen.findByRole("alert")
-    expect(alert).toHaveTextContent("Failed to download the exercises.")
+    expect(alert).toHaveTextContent("Could not download the exercises.")
     expect(alert).toHaveTextContent("tmc.mooc.fi returned an error (500).")
     expect(notices()[0]).toHaveTextContent("A refresh is already in progress.")
     expect(screen.getAllByText(/./, { selector: ".notice-title, p" }).at(-1)).toHaveTextContent(

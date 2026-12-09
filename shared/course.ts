@@ -317,6 +317,24 @@ export function submitRefusalOf(
   return SUBMIT_REFUSAL_PRIORITY.find((refusal) => applies.has(refusal))
 }
 
+/** Whether the student has not unlocked the chapter yet; its exercises stay off disk until then. */
+export function isChapterAwaitingUnlock(
+  chapter: Pick<MoocExerciseChapter, "lockingStatus" | "lock"> | undefined,
+): boolean {
+  if (chapter?.lockingStatus !== undefined) {
+    return chapter.lockingStatus === "NotUnlockedYet"
+  }
+  return (
+    chapter?.lock?.reason === "requires_points" ||
+    chapter?.lock?.reason === "requires_previous_completed"
+  )
+}
+
+/** Whether `exercise` is in a chapter the student has not unlocked yet. */
+export function isExerciseAwaitingUnlock(exercise: LocalCourseExercise): boolean {
+  return exercise.kind === "mooc" && isChapterAwaitingUnlock(exercise.data.chapter)
+}
+
 /** A few words for a row that cannot be submitted, e.g. "deadline passed". */
 export const SUBMIT_REFUSAL_LABELS: Record<SubmitRefusal, string> = {
   browserOnly: "done on the course page",
@@ -344,10 +362,7 @@ export function submitRefusalLabel(
   return lockLabel ? lockLabel.label : SUBMIT_REFUSAL_LABELS[refusal]
 }
 
-/**
- * The codicon of each refusal. The course home, the Courses view and the status bar all draw a
- * refused exercise with it, so one icon means one reason everywhere.
- */
+/** The codicon of each refusal, so one icon means one reason wherever a refusal is drawn. */
 export const SUBMIT_REFUSAL_ICONS: Record<SubmitRefusal, string> = {
   browserOnly: "globe",
   chapterNotUnlockedYet: "list-ordered",
@@ -395,7 +410,7 @@ export function submitRefusalSentence(
     case "browserOnly":
       return `${exerciseName} is done on the course page, not in VS Code.`
     case "chapterNotUnlockedYet":
-      return `Complete the chapters before ${chapter} to submit ${exerciseName}.`
+      return `Finish the chapters before ${chapter} to submit ${exerciseName}.`
     case "chapterCompletedAndLocked":
       return chapterName === undefined
         ? `The chapter of ${exerciseName} is locked, so it can no longer be submitted.`
@@ -501,19 +516,8 @@ function chapterReference(chapter: PrecedingChapter): string {
 }
 
 /** Points from courses.mooc.fi, which counts them as 32-bit floats, to at most two decimals. */
-function pointsOf(points: number): string {
+export function pointsOf(points: number): string {
   return String(Math.round(points * 100) / 100)
-}
-
-/**
- * The sentence that stands in for a part's browser exercises left out of the view, e.g. "2 more
- * exercises are done on the course page."
- *
- * @param isAll The part shows no other exercises, so these are not "more".
- */
-export function hiddenBrowserExercisesSentence(count: number, isAll: boolean): string {
-  const exercises = `${count}${isAll ? "" : " more"} ${count === 1 ? "exercise is" : "exercises are"}`
-  return `${exercises} done on the course page.`
 }
 
 /** What a teacher's review of an exercise waits for. */
@@ -661,11 +665,24 @@ export namespace LocalCourseData {
     return closesAt <= now
   }
 
+  /**
+   * The course's new exercises that can be downloaded: those in a chapter the student has not
+   * unlocked yet wait, stored as new, until it opens.
+   */
   export function getNewExercises(lcd: LocalCourseData): ExerciseIdentifier[] {
     return match(
       lcd,
       (tmc) => tmc.newExercises.map((neid) => makeTmcKind({ tmcExerciseId: neid })),
-      (mooc) => mooc.newExercises.map((neid) => makeMoocKind({ moocExerciseId: neid })),
+      (mooc) => {
+        const awaiting = new Set(
+          mooc.exercises
+            .filter((exercise) => isChapterAwaitingUnlock(exercise.chapter))
+            .map((exercise) => exercise.id),
+        )
+        return mooc.newExercises
+          .filter((neid) => !awaiting.has(neid))
+          .map((neid) => makeMoocKind({ moocExerciseId: neid }))
+      },
     )
   }
 
@@ -696,6 +713,27 @@ export namespace LocalCourseData {
 }
 
 /**
+ * The course material page a mooc exercise is on, scrolled to the exercise's own block; `undefined`
+ * when the backend sent no page. Coupled to the course material, which gives each exercise block
+ * its exercise id as its element id.
+ */
+export function exerciseMaterialUrl(
+  exercise: Pick<SharedMoocCourseExercise, "id" | "pageUrl">,
+): string | undefined {
+  const { id, pageUrl } = exercise
+  if (pageUrl === undefined) {
+    return undefined
+  }
+  try {
+    const url = new URL(pageUrl)
+    url.hash = id
+    return url.toString()
+  } catch {
+    return pageUrl
+  }
+}
+
+/**
  * The front page of the course a courses.mooc.fi material page belongs to. Coupled to
  * secret-project-331's `course_page_url`, which builds page URLs as
  * `<base>/org/<organization>/courses/<course>/<page path>`.
@@ -712,7 +750,7 @@ export function moocCourseUrlOf(pageUrl: string): string | undefined {
 }
 
 /**
- * An exercise's state as the Courses view shows it: on disk (`opened`, `closed`), on its way
+ * An exercise's state as the sidebar shows it: on disk (`opened`, `closed`), on its way
  * (`downloading`, `downloadFailed`), not downloaded (`missing`, `new` when the course
  * announced it, `expired` past its hard deadline), or on disk but gone from the course
  * (`removed`).

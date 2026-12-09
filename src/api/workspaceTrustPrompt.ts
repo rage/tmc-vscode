@@ -54,9 +54,7 @@ export async function promptForCourseWorkspaceTrust(
 
   const isConfirmed = await dialog.confirm(`Trust ${courseTitle} to run tests and submit`, {
     confirmLabel: "Trust Course Workspace",
-    detail:
-      "TestMyCode runs your exercise code, which VS Code allows only in a trusted workspace." +
-      " VS Code asks next: choose Trust Workspace & Continue.",
+    detail: "Running tests needs a trusted workspace. VS Code will ask you to confirm.",
   })
   if (isConfirmed) {
     await requestWorkspaceTrust()

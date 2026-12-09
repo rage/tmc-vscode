@@ -70,7 +70,7 @@ function contextWith(pasteResult: unknown): {
 function pasteBody(actionContext: ReadyActionContext) {
   return (exercise: WorkspaceExercise) =>
     pasteExercise(actionContext, exercise.id).then((result) =>
-      result.ok ? result : failure("Failed to get a link to the exercise.", result.val),
+      result.ok ? result : failure("Could not get a link to the exercise.", result.val),
     )
 }
 

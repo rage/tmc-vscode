@@ -34,7 +34,7 @@ export async function installWithFeedback(
       whenRunning: "join",
       doneLabel: `Installed the ${extension.language} extension`,
       failure: {
-        failure: `Failed to install the ${extension.language} extension.`,
+        failure: `Could not install the ${extension.language} extension.`,
         ...(shownIn ? { shownIn } : {}),
       },
     },

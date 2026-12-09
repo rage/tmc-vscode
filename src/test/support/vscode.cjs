@@ -22,6 +22,15 @@ if (vscode.env === undefined) {
   vscode.env = {}
 }
 
+// Events jest-mock-vscode leaves out, which activation subscribes to.
+vscode.extensions ??= {}
+if (typeof vscode.extensions.onDidChange !== "function") {
+  vscode.extensions.onDidChange = vi.fn(() => ({ dispose: () => {} }))
+}
+if (typeof vscode.workspace.onDidGrantWorkspaceTrust !== "function") {
+  vscode.workspace.onDidGrantWorkspaceTrust = vi.fn(() => ({ dispose: () => {} }))
+}
+
 if (vscode.QuickPickItemKind === undefined) {
   vscode.QuickPickItemKind = { Separator: -1, Default: 0 }
 }

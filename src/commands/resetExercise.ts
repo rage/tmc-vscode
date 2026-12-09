@@ -70,7 +70,7 @@ export async function resetExercise(
       }
       const reset = await resetExerciseAction(actionContext, id, exercise, submitFirst, run)
       if (reset.err) {
-        return failure("Failed to reset exercise.", reset.val)
+        return failure("Could not reset the exercise.", reset.val)
       }
       await revertExerciseDocuments(exercise)
       dialog.statusMessage(`Reset ${exercise.exerciseSlug}.`)

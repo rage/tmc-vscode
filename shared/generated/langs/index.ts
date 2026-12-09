@@ -84,6 +84,10 @@ import {
     zSubmissionFeedbackResponse,
     zSubmissionFinished,
     zSubmissionKind,
+    zSubmissionSize,
+    zSubmissionSizeLimitSource,
+    zSubmissionSizeNode,
+    zSubmissionSizeNodeKind,
     zSubmissionStatus,
     zTeacherDecision,
     zTeacherReview,
@@ -251,7 +255,7 @@ export type ExerciseProgress = z.infer<typeof ExerciseProgress>;
 
 /**
  * A past submission or snapshot of the current user to an exercise. `id` is what
- * [`MoocClient::download_submission_files`] and [`MoocClient::share_submission`] take.
+ * [`MoocClient::download_submission_files`] takes.
  */
 export const ExerciseSlideSubmissionListItem = zExerciseSlideSubmissionListItem;
 export type ExerciseSlideSubmissionListItem = z.infer<typeof ExerciseSlideSubmissionListItem>;
@@ -547,6 +551,30 @@ export type SubmissionFinished = z.infer<typeof SubmissionFinished>;
  */
 export const SubmissionKind = zSubmissionKind;
 export type SubmissionKind = z.infer<typeof SubmissionKind>;
+
+/**
+ * What submitting an exercise would send, measured the way the submission size limit is.
+ */
+export const SubmissionSize = zSubmissionSize;
+export type SubmissionSize = z.infer<typeof SubmissionSize>;
+
+/**
+ * Where a submission size limit comes from.
+ */
+export const SubmissionSizeLimitSource = zSubmissionSizeLimitSource;
+export type SubmissionSizeLimitSource = z.infer<typeof SubmissionSizeLimitSource>;
+
+/**
+ * A file or directory of the submitted files, with the total size of everything under it.
+ */
+export const SubmissionSizeNode = zSubmissionSizeNode;
+export type SubmissionSizeNode = z.infer<typeof SubmissionSizeNode>;
+
+/**
+ * Whether a [`SubmissionSizeNode`] is a file or a directory.
+ */
+export const SubmissionSizeNodeKind = zSubmissionSizeNodeKind;
+export type SubmissionSizeNodeKind = z.infer<typeof SubmissionSizeNodeKind>;
 
 export const SubmissionStatus = zSubmissionStatus;
 export type SubmissionStatus = z.infer<typeof SubmissionStatus>;

@@ -91,7 +91,7 @@ suite("Download All Exercises command", function () {
     await downloadExercisesOfCourse(context, idOfTmcCourse(42))
 
     expect(context.dialog.reportError).toHaveBeenCalledWith(
-      "Failed to download the exercises of Python Course.",
+      "Could not download the exercises of Python Course.",
       expect.objectContaining({ message: "offline" }),
     )
   })

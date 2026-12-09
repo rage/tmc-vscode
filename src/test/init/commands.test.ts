@@ -1,11 +1,11 @@
 import * as fs from "fs"
 import * as path from "path"
 
-import { Ok } from "ts-results"
+import { Err, Ok } from "ts-results"
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
-import type { LocalCourseData } from "../../../shared/lib"
+import type { CourseIdentifier, LocalCourseData } from "../../../shared/lib"
 import type { ActionContext } from "../../actions/types"
 import { isReady } from "../../actions/types"
 import { errorDetails } from "../../api/errorDetails"
@@ -18,8 +18,8 @@ import { registerCommands, registerServiceFreeCommands } from "../../init/comman
 import { registerTesting } from "../../init/testing"
 import { TmcPanel } from "../../panels/TmcPanel"
 import { ExerciseTestController } from "../../testing/exerciseTestController"
-import * as treeCommands from "../../ui/treeview/treeCommands"
-import { CourseTreeItem, ExerciseTreeItem } from "../../ui/treeview/treeview"
+import * as exerciseFolders from "../../ui/exerciseFolders"
+import { registeredSidebar } from "../../ui/sidebar/sidebarView"
 import { Logger } from "../../utilities"
 import type { WalkthroughMilestone } from "../../window/walkthrough"
 import { tmcLocalCourse } from "../fixtures/courses"
@@ -38,14 +38,9 @@ const expectedCommands = [
   "tmc.cleanExercise",
   "tmc.closeExercise",
   "tmc.courseDetails",
-  "tmc.dismissNewExercises",
   "tmc.closeCompletedExercises",
-  "tmc.downloadExercises",
-  "tmc.openExercises",
-  "tmc.closeExercises",
   "tmc.openExerciseMaterial",
   "tmc.enrollOnCourse",
-  "tmc.updateCourseExercises",
   "tmc.downloadNewExercises",
   "tmc.downloadAllExercises",
   "tmc.downloadOldSubmission",
@@ -53,7 +48,6 @@ const expectedCommands = [
   "tmc.myCourses",
   "tmc.openCourseWorkspace",
   "tmc.removeCourse",
-  "tmc.revealInCoursesView",
   "tmc.settings",
   "tmc.openNextExercise",
   "tmc.openTMCExercisesFolder",
@@ -64,6 +58,7 @@ const expectedCommands = [
   "tmc.showAiUseProblem",
   "tmc.showExerciseActions",
   "tmc.showExerciseResults",
+  "tmc.showSubmissionSize",
   "tmc.showWelcome",
   "tmc.showMoocLogin",
   "tmc.showModelSolution",
@@ -103,6 +98,12 @@ const expectedServiceFreeCommands = [
 ]
 
 /** A ready context outside any course workspace, holding `courses`. */
+const sidebar = vi.hoisted(() => ({ pickCourse: vi.fn(async () => {}) }))
+vi.mock("../../ui/sidebar/sidebarView", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  registeredSidebar: vi.fn(() => undefined),
+}))
+
 function contextWithCourses(courses: LocalCourseData[]): ActionContext {
   return createMockActionContext({
     startup: {
@@ -272,7 +273,7 @@ suite("registerCommands", function () {
     expect(ungated).toEqual([])
   })
 
-  // Without "limited", VS Code disables the extension in Restricted Mode, Courses view and all.
+  // Without "limited", VS Code disables the extension in Restricted Mode, sidebar and all.
   test("runs in Restricted Mode, ignoring a workspace's JDK setting there", function () {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(__dirname, "..", "..", "..", "package.json"), "utf8"),
@@ -304,10 +305,8 @@ suite("registerCommands", function () {
   test("the login command goes on to adding a course only when code asks it to", async function () {
     const login = vi.spyOn(commands, "login").mockResolvedValue("loggedIn")
     const { handlers, actionContext } = registerAndCollect()
-    const row = Object.create(ExerciseTreeItem.prototype) as ExerciseTreeItem
-
     await handlers.get("tmc.showMoocLogin")?.({ isAddingCourse: true })
-    await handlers.get("tmc.showMoocLogin")?.(row)
+    await handlers.get("tmc.showMoocLogin")?.(vscode.Uri.file("/course/exercise"))
 
     expect(login.mock.calls).toEqual([
       [actionContext, { isAddingCourse: true }],
@@ -331,14 +330,13 @@ suite("registerCommands", function () {
   )
 
   test("the palette names its Add Course, and every button opens the screen", function () {
-    const { menus, viewsWelcome = [], walkthroughs = [] } = packageJson().contributes
+    const { menus, walkthroughs = [] } = packageJson().contributes
     const menuCommands = Object.entries(menus).flatMap(([menu, entries]) =>
       entries.flatMap((entry) => (entry.command ? [{ menu, entry }] : [])),
     )
-    const links = [
-      ...viewsWelcome.map((entry) => entry.contents),
-      ...walkthroughs.flatMap((walkthrough) => walkthrough.steps.map((step) => step.description)),
-    ].flatMap((markdown) => linkedCommands(markdown))
+    const links = walkthroughs
+      .flatMap((walkthrough) => walkthrough.steps.map((step) => step.description))
+      .flatMap((markdown) => linkedCommands(markdown))
 
     expect(
       menuCommands
@@ -346,7 +344,7 @@ suite("registerCommands", function () {
         .map(({ menu, entry }) => [menu, entry.when !== "false"]),
     ).toEqual([["commandPalette", true]])
     expect(links).not.toContain("tmc.addNewCourse")
-    expect(links.filter((command) => command === "tmc.showAddCourse")).toHaveLength(2)
+    expect(links.filter((command) => command === "tmc.showAddCourse")).toHaveLength(1)
     expect(
       menuCommands
         .filter(({ entry }) => entry.command === "tmc.showAddCourse")
@@ -372,7 +370,7 @@ suite("registerCommands", function () {
     await expect(handlers.get("tmc.showMoocLogin")?.()).resolves.toBeUndefined()
 
     expect(vi.mocked(actionContext.dialog.reportError)).toHaveBeenCalledWith(
-      "Failed to run Log In.",
+      "Could not run Log In.",
       expect.objectContaining({ message: "the CLI could not start" }),
     )
   })
@@ -430,29 +428,6 @@ suite("registerCommands", function () {
     expect(referenced.filter((x) => !declared.has(x))).toEqual([])
   })
 
-  // Welcome content shows only while the view is empty, so each state needs its own entry,
-  // and two entries true at once stack their buttons.
-  test("the Courses view has exactly one welcome for each startup and login state", function () {
-    const { viewsWelcome = [] } = packageJson().contributes
-    const states = [
-      { Initialized: false, Degraded: false, LoggedIn: false, CheckingLogin: true },
-      { Initialized: false, Degraded: true, LoggedIn: false, CheckingLogin: false },
-      { Initialized: true, Degraded: false, LoggedIn: false, CheckingLogin: true },
-      { Initialized: true, Degraded: false, LoggedIn: false, CheckingLogin: false },
-      { Initialized: true, Degraded: false, LoggedIn: true, CheckingLogin: false },
-    ]
-    for (const state of states) {
-      const shown = viewsWelcome.filter((entry) =>
-        whenTerms(entry.when).every((term) => {
-          const negated = term.startsWith("!")
-          const key = term.replace(/^!?test-my-code:/, "") as keyof typeof state
-          return state[key] !== negated
-        }),
-      )
-      expect(shown, JSON.stringify(state)).toHaveLength(1)
-    }
-  })
-
   // An action that shows on every file answers most clicks with "not part of a course
   // exercise".
   test("editor title actions show only on an exercise's files", function () {
@@ -491,11 +466,7 @@ suite("registerCommands", function () {
   })
 
   test("the palette offers the commands that pick an added course only once one is added", function () {
-    for (const command of [
-      "tmc.courseDetails",
-      "tmc.removeCourse",
-      "tmc.closeCompletedExercises",
-    ]) {
+    for (const command of ["tmc.removeCourse", "tmc.closeCompletedExercises"]) {
       expect(commandPalette().find((x) => x.command === command)?.when).toBe(
         "test-my-code:Initialized && test-my-code:HasCourses",
       )
@@ -620,7 +591,7 @@ suite("walkthrough", function () {
         ?.description.split("\n")
         .slice(1)
         .join("\n")
-    expect(buttonsOf("openExercises")).toBe("[Open Course Home](command:tmc.courseDetails)")
+    expect(buttonsOf("openExercises")).toBe("[Show the Sidebar](command:tmc.myCourses)")
     for (const id of ["runTests", "submit"]) {
       expect(buttonsOf(id)).toBe("[Continue with an Exercise](command:tmc.openNextExercise)")
     }
@@ -785,27 +756,21 @@ suite("registered command handlers", function () {
     },
   )
 
-  // The Courses view hands its commands the item they ran on; code hands them a course id.
   test.each([
     ["tmc.downloadNewExercises", "downloadNewExercises"],
     ["tmc.openCourseWorkspace", "openCourseWorkspace"],
     ["tmc.removeCourse", "removeCourse"],
   ] as const)(
-    "%s passes commands.%s the course, from an id, a Courses view item or neither",
+    "%s passes commands.%s the course, from an id or neither",
     async function (commandId, delegateName) {
       const delegate = vi.spyOn(commands, delegateName).mockResolvedValue(undefined)
       const { handlers, actionContext } = registerAndCollect()
       const courseId = idOfMoocCourse("course-uuid")
-      const item = Object.assign(Object.create(CourseTreeItem.prototype) as CourseTreeItem, {
-        courseId,
-      })
 
       await handlers.get(commandId)?.(courseId)
-      await handlers.get(commandId)?.(item)
       await handlers.get(commandId)?.()
 
       expect(delegate.mock.calls).toEqual([
-        [actionContext, courseId],
         [actionContext, courseId],
         [actionContext, undefined],
       ])
@@ -831,63 +796,16 @@ suite("registered command handlers", function () {
     },
   )
 
-  test.each([
-    ["tmc.cleanExercise", "cleanExercise"],
-    ["tmc.downloadOldSubmission", "downloadOldSubmission"],
-    ["tmc.pasteExercise", "pasteExercise"],
-    ["tmc.resetExercise", "resetExercise"],
-  ] as const)(
-    "%s run on a Courses view exercise passes commands.%s the exercise's folder",
-    async function (commandId, delegateName) {
-      const delegate = vi.spyOn(commands, delegateName).mockResolvedValue(undefined)
-      const { handlers, actionContext } = registerAndCollect()
-      const exerciseUri = vscode.Uri.file("/course/exercise")
-      const item = Object.assign(Object.create(ExerciseTreeItem.prototype) as ExerciseTreeItem, {
-        exerciseUri,
-      })
-
-      await handlers.get(commandId)?.(item)
-
-      expect(delegate).toHaveBeenCalledWith(actionContext, exerciseUri)
-    },
-  )
-
-  // VS Code passes a `canSelectMany` view's commands the clicked row and the selection.
-  test.each([
-    ["tmc.downloadExercises", "downloadExercises"],
-    ["tmc.openExercises", "openExercises"],
-    ["tmc.closeExercises", "closeExercises"],
-  ] as const)(
-    "%s acts on the selection the clicked row is part of",
-    async function (commandId, delegateName) {
-      const delegate = vi.spyOn(treeCommands, delegateName).mockResolvedValue(undefined)
-      const { handlers, actionContext } = registerAndCollect()
-      const clicked = Object.create(ExerciseTreeItem.prototype) as ExerciseTreeItem
-      const other = Object.create(ExerciseTreeItem.prototype) as ExerciseTreeItem
-
-      await handlers.get(commandId)?.(clicked, [clicked, other])
-      await handlers.get(commandId)?.(clicked, [other])
-
-      expect(delegate.mock.calls).toEqual([
-        [actionContext, [clicked, other]],
-        [actionContext, [clicked]],
-      ])
-    },
-  )
-
   test("tmc.closeCompletedExercises closes the course it ran on, or the one picked", async function () {
     const closeCompleted = vi
-      .spyOn(treeCommands, "closeCompletedExercises")
+      .spyOn(exerciseFolders, "closeCompletedExercises")
       .mockResolvedValue(undefined)
     const picked = idOfTmcCourse(3)
     vi.spyOn(commands, "pickCourse").mockResolvedValue(picked)
     const { handlers, actionContext } = registerAndCollect()
     const courseId = idOfTmcCourse(7)
-    const item = Object.assign(Object.create(CourseTreeItem.prototype) as CourseTreeItem, {
-      courseId,
-    })
 
-    await handlers.get("tmc.closeCompletedExercises")?.(item)
+    await handlers.get("tmc.closeCompletedExercises")?.(courseId)
     await handlers.get("tmc.closeCompletedExercises")?.()
 
     expect(closeCompleted.mock.calls).toEqual([
@@ -905,24 +823,22 @@ suite("registered command handlers", function () {
 
     await handlers.get("tmc.submitExercise")?.(resource)
 
-    expect(submitExercise).toHaveBeenCalledWith(actionContext, resource)
+    expect(submitExercise).toHaveBeenCalledWith(
+      actionContext,
+      resource,
+      expect.any(ExerciseTestController),
+    )
   })
 
   test("tmc.testExercise runs through the activation's test controller", async function () {
     const testExercise = vi.spyOn(commands, "testExercise").mockResolvedValue(undefined)
     const { handlers, actionContext } = registerAndCollect()
     const resource = vscode.Uri.file("/course/exercise")
-    const item = Object.assign(Object.create(ExerciseTreeItem.prototype) as ExerciseTreeItem, {
-      exerciseUri: resource,
-    })
 
     await handlers.get("tmc.testExercise")?.(resource)
-    await handlers.get("tmc.testExercise")?.(item)
 
-    const controller = expect.any(ExerciseTestController)
     expect(testExercise.mock.calls).toEqual([
-      [actionContext, controller, resource],
-      [actionContext, controller, resource],
+      [actionContext, expect.any(ExerciseTestController), resource],
     ])
   })
 
@@ -951,7 +867,7 @@ suite("registered command handlers", function () {
     expect(wipe).toHaveBeenCalledWith(actionContext, context)
   })
 
-  test("tmc.myCourses focuses the Courses view, which lists several courses to pick from", async function () {
+  test("tmc.myCourses shows the sidebar, which picks the course itself", async function () {
     const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
     const renderMain = vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
     const { handlers } = registerAndCollect(
@@ -960,42 +876,29 @@ suite("registered command handlers", function () {
 
     await handlers.get("tmc.myCourses")?.()
 
-    expect(executeCommand).toHaveBeenCalledWith("tmcView.focus")
+    expect(executeCommand).toHaveBeenCalledWith("tmc.sidebar.focus")
     expect(renderMain).not.toHaveBeenCalled()
   })
 
-  test("tmc.myCourses opens the course home of the only course", async function () {
+  test("tmc.courseDetails shows the sidebar on the course it names, if added", async function () {
     vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
-    const renderMain = vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
-    const { handlers } = registerAndCollect(contextWithCourses([tmcLocalCourse({ id: 7 })]))
+    vi.mocked(registeredSidebar).mockReturnValue(sidebar as never)
+    const courses = [tmcLocalCourse({ id: 1 }), tmcLocalCourse({ id: 2 })]
+    const actionContext = createMockActionContext({
+      startup: {
+        userData: {
+          getCourses: () => courses,
+          getCourse: (id: CourseIdentifier) =>
+            id.kind === "tmc" && id.data.courseId === 2 ? Ok(courses[1]) : Err(new Error("none")),
+        } as unknown as UserData,
+      },
+    })
+    const { handlers } = registerAndCollect(actionContext)
 
-    await handlers.get("tmc.myCourses")?.()
+    await handlers.get("tmc.courseDetails")?.(idOfTmcCourse(2))
+    await handlers.get("tmc.courseDetails")?.(idOfTmcCourse(404))
 
-    expect(renderMain).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.objectContaining({ type: "CourseDetails", courseId: idOfTmcCourse(7) }),
-    )
-  })
-
-  test("tmc.revealInCoursesView reveals the exercise it ran on, else says it is not listed", async function () {
-    const { handlers, actionContext } = registerAndCollect()
-    if (!isReady(actionContext)) {
-      throw new Error("expected a ready context")
-    }
-    const revealExercise = vi.mocked(actionContext.coursesTree.revealExercise)
-    const uri = vscode.Uri.file("/exercises/part01-01_hello/src/hello.py")
-
-    revealExercise.mockResolvedValue(true)
-    await handlers.get("tmc.revealInCoursesView")?.(uri)
-    expect(revealExercise).toHaveBeenCalledWith(uri)
-    expect(actionContext.dialog.notification).not.toHaveBeenCalled()
-
-    revealExercise.mockResolvedValue(false)
-    await handlers.get("tmc.revealInCoursesView")?.(uri)
-    expect(actionContext.dialog.notification).toHaveBeenCalledWith(
-      "This exercise is not in the Courses view.",
-    )
+    expect(sidebar.pickCourse).toHaveBeenCalledExactlyOnceWith(idOfTmcCourse(2))
   })
 
   test("tmc.showWelcome opens the walkthrough package.json contributes, on the next step", async function () {
@@ -1022,59 +925,6 @@ suite("registered command handlers", function () {
       step: "openExercises",
     })
     expect(walkthrough?.steps.map((step) => step.id)).toContain("openExercises")
-    expect(renderMain).not.toHaveBeenCalled()
-  })
-
-  test("tmc.courseDetails opens the given course without asking to pick one", async function () {
-    const pickCourse = vi.spyOn(commands, "pickCourse").mockResolvedValue(undefined)
-    const renderMain = vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
-    const { handlers, context, actionContext } = registerAndCollect()
-    const courseId = idOfTmcCourse(7)
-
-    await handlers.get("tmc.courseDetails")?.(courseId)
-
-    expect(pickCourse).not.toHaveBeenCalled()
-    expect(renderMain).toHaveBeenCalledWith(
-      context,
-      actionContext,
-      expect.objectContaining({ type: "CourseDetails", courseId }),
-    )
-  })
-
-  test("tmc.courseDetails from a course's row also expands the row", async function () {
-    vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
-    const { handlers, actionContext } = registerAndCollect()
-    const row = Object.assign(Object.create(CourseTreeItem.prototype) as CourseTreeItem, {
-      courseId: idOfTmcCourse(7),
-    })
-
-    await handlers.get("tmc.courseDetails")?.(row)
-
-    expect(actionContext.coursesTree.expandCourse).toHaveBeenCalledWith(idOfTmcCourse(7))
-  })
-
-  test("tmc.courseDetails asks the user to pick a course when none is given", async function () {
-    const courseId = idOfMoocCourse("course-uuid")
-    vi.spyOn(commands, "pickCourse").mockResolvedValue(courseId)
-    const renderMain = vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
-    const { handlers, context, actionContext } = registerAndCollect()
-
-    await handlers.get("tmc.courseDetails")?.(undefined)
-
-    expect(renderMain).toHaveBeenCalledWith(
-      context,
-      actionContext,
-      expect.objectContaining({ type: "CourseDetails", courseId }),
-    )
-  })
-
-  test("tmc.courseDetails opens nothing when the pick is dismissed", async function () {
-    vi.spyOn(commands, "pickCourse").mockResolvedValue(undefined)
-    const renderMain = vi.spyOn(TmcPanel, "renderMain").mockReturnValue(undefined)
-    const { handlers } = registerAndCollect()
-
-    await handlers.get("tmc.courseDetails")?.(undefined)
-
     expect(renderMain).not.toHaveBeenCalled()
   })
 
@@ -1105,7 +955,7 @@ suite("registered command handlers", function () {
 
     expect(executeCommand).not.toHaveBeenCalled()
     expect(actionContext.dialog.errorNotification).toHaveBeenCalledWith(
-      "Opening the exercises folder is unavailable: the TestMyCode tools did not report where the exercises folder is.",
+      "Could not find the exercises folder. Restart VS Code and try again.",
       expect.any(Error),
     )
   })

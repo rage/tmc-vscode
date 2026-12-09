@@ -319,7 +319,7 @@ suite("chapter locks", () => {
         name: "Loops",
         lock: { reason: "unrecognized" },
       }),
-    ).toBe('Complete the chapters before the chapter "Loops" to submit loops.')
+    ).toBe('Finish the chapters before the chapter "Loops" to submit loops.')
   })
 
   test("give the reason a submission is refused", () => {

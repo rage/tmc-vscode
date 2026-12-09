@@ -86,16 +86,14 @@ async function offerToMoveAside(
   // The paste links and fingerprints are the other account's.
   await keptCopies.clear()
   const isMovedAside = await dialog.choose(
-    "The exercises on this computer were downloaded by another MOOC.fi account.",
+    "These exercises belong to another MOOC.fi account. Move them aside?",
     {
       detail:
-        `Move them out of ${resources.projectsDirectory ?? "the exercises folder"} so you ` +
-        "don't see or submit that student's work as your own. They come back when that " +
-        "account logs in here again, and nothing is deleted. Keep them only if they are your " +
-        "own work.",
+        `They move out of ${resources.projectsDirectory ?? "the exercises folder"} and come ` +
+        "back when that account logs in here again. Nothing is deleted.",
     },
-    ["Move Them Aside", true],
-    ["Keep Them Here", false],
+    ["Move Aside", true],
+    ["Keep Here", false],
   )
   if (isMovedAside === undefined) {
     return false
@@ -109,7 +107,7 @@ async function offerToMoveAside(
     dialog,
     handOverAction(
       "Moving the other account's exercises aside",
-      "Failed to move the exercises aside.",
+      "Could not move the exercises aside.",
     ),
     async () => {
       const folder = await moveExercisesAside(actionContext)
@@ -176,7 +174,7 @@ async function bringBackOwnExercises(
   }
   const brought = await runAction(
     dialog,
-    handOverAction("Bringing back your exercises", "Failed to bring back your exercises."),
+    handOverAction("Bringing back your exercises", "Could not bring back your exercises."),
     () => bringBackMovedExercises(actionContext, newest.folder),
   )
   if (brought.err) {

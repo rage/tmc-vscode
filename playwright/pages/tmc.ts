@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test"
+import { expect, selectors } from "@playwright/test"
 import type { FrameLocator, Locator, Page } from "@playwright/test"
 
 const MAX_ACTIVATION_CLICKS = 3
@@ -14,7 +14,7 @@ async function isVisibleNow(target: Locator): Promise<boolean> {
 }
 
 /**
- * Clicks `trigger` until `target` becomes visible, at most
+ * Clicks `trigger` until `target`, or any of several targets, becomes visible, at most
  * {@link MAX_ACTIVATION_CLICKS} times.
  *
  * VS Code renders the activity bar entry and tree view before the extension host
@@ -24,19 +24,23 @@ async function isVisibleNow(target: Locator): Promise<boolean> {
  */
 export async function clickUntilVisible(
   trigger: Locator,
-  target: Locator,
+  target: Locator | Locator[],
   description: string,
 ): Promise<void> {
+  const targets = Array.isArray(target) ? target : [target]
+  const isAnyVisible = async (): Promise<boolean> =>
+    (await Promise.all(targets.map((each) => isVisibleNow(each.first())))).includes(true)
   await trigger.waitFor()
   let remainingClicks = MAX_ACTIVATION_CLICKS
   await expect
     .poll(
       async () => {
-        if (!(await isVisibleNow(target)) && remainingClicks > 0) {
+        // A trigger its own first click removed would hold a retry click until the poll times out.
+        if (!(await isAnyVisible()) && remainingClicks > 0 && (await isVisibleNow(trigger))) {
           remainingClicks--
           await trigger.click()
         }
-        return isVisibleNow(target)
+        return isAnyVisible()
       },
       {
         timeout: ACTIVATION_TIMEOUT_MS,
@@ -55,6 +59,57 @@ export async function expectVisibleInWebview(target: Locator, timeout = 30_000):
     await expect(target).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout })
 }
+
+const SIDEBAR_OPEN_TIMEOUT_MS = 30_000
+
+/**
+ * The selector engine behind {@link SIDEBAR_WEBVIEW_SELECTOR} and {@link PANEL_WEBVIEW_SELECTOR}.
+ * Nothing on a webview's frame says whether it is a view or an editor panel on every VS Code
+ * version: 1.149 marks a view only in the URL of its first frame, and re-creates the frame on
+ * reshow without it. So a frame is the sidebar's when it lies over the side bar.
+ */
+function webviewSelectorEngine(): {
+  query: (root: ParentNode, surface: string) => Element | null
+  queryAll: (root: ParentNode, surface: string) => Element[]
+} {
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes only this function into the page
+  const queryAll = (root: ParentNode, surface: string): Element[] => {
+    const sideBar = document
+      .querySelector('[id="workbench.parts.sidebar"]')
+      ?.getBoundingClientRect()
+    const isOverSideBar = (frame: Element): boolean => {
+      const box = frame.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      const y = box.top + box.height / 2
+      return (
+        sideBar !== undefined &&
+        box.width > 0 &&
+        x >= sideBar.left &&
+        x <= sideBar.right &&
+        y >= sideBar.top &&
+        y <= sideBar.bottom
+      )
+    }
+    return [
+      ...root.querySelectorAll('iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'),
+    ].filter((frame) => isOverSideBar(frame) === (surface === "sidebar"))
+  }
+  return { query: (root, surface) => queryAll(root, surface)[0] ?? null, queryAll }
+}
+
+let webviewSelectorsRegistered: Promise<void> | undefined
+
+/** Registers the engine the webview selectors use; await it before launching VS Code. */
+export function registerWebviewSelectors(): Promise<void> {
+  webviewSelectorsRegistered ??= selectors.register("tmc-webview", webviewSelectorEngine)
+  return webviewSelectorsRegistered
+}
+
+/** This extension's webview frames in editor panels, shown or hidden. */
+export const PANEL_WEBVIEW_SELECTOR = "tmc-webview=panel"
+
+/** The sidebar's webview frame. */
+export const SIDEBAR_WEBVIEW_SELECTOR = "tmc-webview=sidebar"
 
 export class TmcPage {
   public constructor(
@@ -77,28 +132,24 @@ export class TmcPage {
     const activityBarTab = this.page
       .locator('[id="workbench\\.parts\\.activitybar"]')
       .getByRole("tab", { name: "TestMyCode" })
-    const heading = this.page.getByRole("heading", { name: "TestMyCode: Courses" })
+    const view = this.page.locator(SIDEBAR_WEBVIEW_SELECTOR)
     // A click on the entry of the container already shown hides the side bar, and after a
-    // reload the extension shows the Courses view itself, so click only while it is not shown.
+    // reload the extension shows the sidebar itself, so click only while it is not shown.
     await expect
       .poll(
         async () => {
           if (
-            !(await isVisibleNow(heading)) &&
+            !(await isVisibleNow(view)) &&
             (await activityBarTab.getAttribute("aria-selected")) !== "true"
           ) {
             await activityBarTab.locator("a").click()
           }
-          return isVisibleNow(heading)
+          return isVisibleNow(view)
         },
-        { timeout: ACTIVATION_TIMEOUT_MS, message: "the TestMyCode Courses view did not open" },
+        // On a cold start the view's document loads only once the extension has activated.
+        { timeout: SIDEBAR_OPEN_TIMEOUT_MS, message: "the TestMyCode sidebar did not open" },
       )
       .toBe(true)
-  }
-
-  /** A button in the Courses view's welcome content, shown while the view has no courses. */
-  public coursesViewWelcomeButton(name: string): Locator {
-    return this.page.locator(".welcome-view-content").getByRole("button", { name, exact: true })
   }
 
   /**
@@ -166,14 +217,14 @@ export class TmcPage {
 
   public getSidePanel(): FrameLocator {
     return this.page
-      .frameLocator(`.webview.ready:visible`)
+      .frameLocator(`${PANEL_WEBVIEW_SELECTOR} >> visible=true`)
       .last()
       .frameLocator("iframe#active-frame")
   }
 
   /** The webview whose screen is headed `heading`, whichever editor group it is in. */
   public async panelHeaded(heading: string): Promise<FrameLocator> {
-    const webviews = this.page.locator("iframe.webview.ready")
+    const webviews = this.page.locator(PANEL_WEBVIEW_SELECTOR)
     let found: FrameLocator | undefined
     await expect(async () => {
       for (let index = (await webviews.count()) - 1; index >= 0; index--) {

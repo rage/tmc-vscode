@@ -4,6 +4,8 @@
     label: string
     onselect: () => void
     disabled?: boolean | undefined
+    /** Draws a separator above the item, to set a rare or destructive action apart. */
+    isSeparated?: boolean | undefined
   }
 </script>
 
@@ -15,6 +17,8 @@
     label?: string
     /** Renders nothing while empty, so a state with no extra actions shows no "⋯". */
     actions: MenuAction[]
+    /** Which edge of the trigger the menu lines up with; `start` for a trigger near the left. */
+    align?: "start" | "end"
   }
 
   /**
@@ -22,7 +26,7 @@
    * keyboard-operable WAI-ARIA menu button. Selecting an item closes the menu and returns focus
    * to the trigger before `onselect` runs, so an action that moves focus keeps it.
    */
-  let { label = "More Actions", actions }: Props = $props()
+  let { label = "More Actions", actions, align = "end" }: Props = $props()
 
   const menuId = $props.id()
   let isOpen = $state(false)
@@ -36,8 +40,21 @@
   async function open(focus: "first" | "last") {
     isOpen = true
     await tick()
+    keepInView()
     const enabled = items()
     ;(focus === "first" ? enabled[0] : enabled.at(-1))?.focus()
+  }
+
+  // In a narrow view the menu would otherwise stick out past the edge and scroll the page sideways.
+  function keepInView() {
+    if (!menu) {
+      return
+    }
+    const margin = 4
+    const { left, right } = menu.getBoundingClientRect()
+    const overflow = right - (document.documentElement.clientWidth - margin)
+    const shift = overflow > 0 ? Math.min(overflow, left - margin) : 0
+    menu.style.translate = shift > 0 ? `${-shift}px 0` : ""
   }
 
   function close({ restoreFocus }: { restoreFocus: boolean }) {
@@ -116,8 +133,16 @@
       <vscode-icon name="ellipsis"></vscode-icon>
     </button>
     {#if isOpen}
-      <div bind:this={menu} id={menuId} class="menu" role="menu" aria-label={label} tabindex="-1">
+      <div
+        bind:this={menu}
+        id={menuId}
+        class={["menu", `align-${align}`]}
+        role="menu"
+        aria-label={label}
+        tabindex="-1"
+      >
         {#each actions as action (action.label)}
+          {#if action.isSeparated}<div class="separator" role="separator"></div>{/if}
           <button
             type="button"
             role="menuitem"
@@ -159,7 +184,6 @@
   .menu {
     position: absolute;
     top: calc(100% + 2px);
-    right: 0;
     z-index: 10;
     display: flex;
     flex-direction: column;
@@ -171,6 +195,16 @@
     background: var(--tmc-menu-background);
     color: var(--tmc-menu-foreground);
     box-shadow: 0 2px 8px var(--tmc-menu-shadow);
+  }
+  .align-end {
+    right: 0;
+  }
+  .align-start {
+    left: 0;
+  }
+  .separator {
+    margin: var(--tmc-space-1) 0;
+    border-top: 1px solid var(--tmc-menu-border);
   }
   .menu:focus {
     outline: none;

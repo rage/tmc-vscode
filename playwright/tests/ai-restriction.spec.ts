@@ -5,8 +5,8 @@ import { expect } from "@playwright/test"
 
 import { courseWorkspaceFolder, courseWorkspaceSettings } from "../courseWorkspace"
 import { vsCodeTest } from "../fixtures"
-import { CoursesViewPage } from "../pages/courses-view"
 import { ExplorerPage } from "../pages/explorer"
+import { SidebarPage } from "../pages/sidebar"
 import { TestResultsPage } from "../pages/test-results"
 import { TmcPage } from "../pages/tmc"
 
@@ -20,7 +20,7 @@ const EXERCISE_CONTENTS = "def hello()"
 vsCodeTest(
   "unsaved changes to the course workspace file stop Run Tests, with the reason",
   async ({ page, userDataDir, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const explorerPage = new ExplorerPage(page)
     const tmc = new TmcPage(page, webview)
     const workspaceFolder = courseWorkspaceFolder(userDataDir)
@@ -28,12 +28,10 @@ vsCodeTest(
       fs.readdirSync(workspaceFolder).find((f) => f.endsWith(".code-workspace"))
 
     await vsCodeTest.step("open the exercise in its course workspace", async () => {
-      await coursesView.goto()
-      await coursesView.addNewCourse(COURSE)
-      await coursesView.expand(coursesView.row(COURSE))
-      await coursesView.runInlineAction(coursesView.row(EXERCISE), "Download")
-      await expect(coursesView.row(EXERCISE)).toHaveAccessibleName(/, (downloaded|in workspace),/)
-      await coursesView.openCourseWorkspace(COURSE)
+      await sidebar.goto()
+      await sidebar.addNewCourse(COURSE)
+      await sidebar.expandPart("Part 1")
+      await sidebar.openExercise(EXERCISE)
       await expect
         .poll(() => courseWorkspaceSettings(userDataDir))
         .toMatchObject({ "editor.inlineSuggest.enabled": false })
@@ -57,9 +55,7 @@ vsCodeTest(
     )
 
     await vsCodeTest.step("Run Tests is refused with what to fix", async () => {
-      const reason =
-        "AI settings in the course workspace couldn't be applied: save or revert the changes" +
-        ` to ${fileName} and try again.`
+      const reason = `TestMyCode could not update ${fileName}: save or revert your changes to it and try again.`
       // VS Code picks the on-disk change up asynchronously; a run that beat it would go ahead.
       await expect(async () => {
         await page.getByRole("tab", { name: "passing_exercise.py" }).click()
@@ -82,20 +78,17 @@ vsCodeTest(
 vsCodeTest(
   "a mooc course that allows AI keeps AI assistance on in its workspace",
   async ({ page, userDataDir, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const explorerPage = new ExplorerPage(page)
     const testResultsPage = new TestResultsPage(page, webview)
     // backend/mooc/fixtures.ts seeds this course's policy as full_use.
     const courseTitle = "MOOC Extra Course"
 
     await vsCodeTest.step("open an exercise in the course's workspace", async () => {
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(courseTitle)
-      await coursesView.expand(coursesView.row(courseTitle))
-      const row = coursesView.row("failing_exercise")
-      await coursesView.runContextMenuCommand(row, "Open")
-      await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
-      await coursesView.openCourseWorkspace(courseTitle)
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(courseTitle)
+      await sidebar.expandPart("Exercises")
+      await sidebar.openExercise("failing_exercise")
       await explorerPage.openPath(["src", "failing_exercise.py"])
       await expect(page.getByText("def hello()")).toBeVisible()
     })
@@ -131,21 +124,17 @@ vsCodeTest(
 vsCodeTest(
   "a course workspace that turns AI off opens without the chat side bar",
   async ({ page, userDataDir, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const courseTitle = "MOOC Python Course"
     const sideBar = page.locator(".part.auxiliarybar")
 
-    await vsCodeTest.step("download an exercise", async () => {
-      await coursesView.goto()
-      await coursesView.addNewMoocCourse(courseTitle)
-      await coursesView.expand(coursesView.row(courseTitle))
-      const row = coursesView.row("passing_exercise")
-      await coursesView.runInlineAction(row, "Download")
-      await expect(row).toHaveAccessibleName(/, (downloaded|in workspace),/)
+    await vsCodeTest.step("add the course", async () => {
+      await sidebar.goto()
+      await sidebar.addNewMoocCourse(courseTitle)
     })
 
     await vsCodeTest.step("the course workspace never shows the chat side bar", async () => {
-      await coursesView.runInlineAction(coursesView.row(courseTitle), "Open Course Workspace")
+      await sidebar.blockButton("Open Course Workspace").click()
       // Newer VS Code opens chat in the secondary side bar of a workspace it has not seen, and
       // the window reloads under these reads, so they sample rather than wait.
       let openedAt: number | undefined

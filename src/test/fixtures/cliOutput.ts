@@ -525,6 +525,33 @@ const validCliOutputFixtures: CliOutputFixture[] = [
     value: outputData("compressed-project-hash", "9f86d081884c7d659a2feaa0c55ad015"),
   },
   {
+    name: "submission-size",
+    value: outputData("submission-size", {
+      limit_bytes: 1_000_000,
+      limit_source: "default",
+      total_bytes: 310,
+      file_count: 1,
+      over_limit: false,
+      root: {
+        name: "ex",
+        path: "",
+        kind: "dir",
+        bytes: 310,
+        file_count: 1,
+        children: [
+          {
+            name: "main.py",
+            path: "main.py",
+            kind: "file",
+            bytes: 310,
+            file_count: 1,
+            children: [],
+          },
+        ],
+      },
+    }),
+  },
+  {
     name: "submission-sandbox",
     value: outputData("submission-sandbox", "https://sandbox.example.com/1"),
   },

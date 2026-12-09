@@ -616,6 +616,8 @@ export default class WorkspaceManager implements vscode.Disposable {
       "explorer.decorations.colors": false,
       "explorer.decorations.badges": true,
       "problems.decorations.enabled": false,
+      // The results panel shows each run; Test Results is opened on request.
+      "testing.openTesting": "neverOpen",
     })
   }
 

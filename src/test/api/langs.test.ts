@@ -42,10 +42,14 @@ import {
   presentationFor,
   ObsoleteClientError,
   OutOfTriesError,
+  PasteLimitReachedError,
+  PasteRateLimitedError,
   RateLimitedError,
+  ShareRateLimitedError,
   RuntimeError,
   ServerError,
   SubmissionCancelledError,
+  SubmissionTooLargeError,
   TmcLoginNotAcceptedError,
   UnknownUploadError,
   UploadExpiredError,
@@ -870,6 +874,70 @@ suite("Langs class arg building", function () {
     expect(res.unwrap()).toEqual(["src", "lib/helper.py"])
   })
 
+  test("getSubmissionSize measures the exercise and reports the tree in plain numbers", async function () {
+    const langs = newLangs()
+    const calls = stubSpawn(langs, () =>
+      Ok(
+        dataOutput("submission-size", {
+          limit_bytes: 5_000_000,
+          limit_source: "tmcproject-yml",
+          total_bytes: 5_000_300,
+          file_count: 2,
+          over_limit: true,
+          root: {
+            name: "hello_world",
+            path: "",
+            kind: "dir",
+            bytes: 5_000_300,
+            file_count: 2,
+            children: [
+              {
+                name: "src",
+                path: "src",
+                kind: "dir",
+                bytes: 5_000_300,
+                file_count: 2,
+                children: [
+                  {
+                    name: "data.py",
+                    path: "src/data.py",
+                    kind: "file",
+                    bytes: 5_000_000,
+                    file_count: 1,
+                    children: [],
+                  },
+                  {
+                    name: "main.py",
+                    path: "src/main.py",
+                    kind: "file",
+                    bytes: 300,
+                    file_count: 1,
+                    children: [],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      ),
+    )
+    const res = await langs.getSubmissionSize("/p/hello_world")
+    expect(calls[0]?.args).toEqual(["submission-size", "--exercise-path", "/p/hello_world"])
+    const report = res.unwrap()
+    expect(report).toMatchObject({
+      totalBytes: 5_000_300,
+      limitBytes: 5_000_000,
+      isOverLimit: true,
+      isLimitFromCourse: true,
+    })
+    expect(
+      report.root.children[0]?.children.map(({ path, isFolder, bytes }) => [path, isFolder, bytes]),
+    ).toEqual([
+      ["src/data.py", false, 5_000_000],
+      ["src/main.py", false, 300],
+    ])
+  })
+
   test("listLocalExercises asks for every course and both backends in one call", async function () {
     const langs = newLangs()
     const tmcExercise = {
@@ -1045,6 +1113,18 @@ suite("Langs cross-backend independence", function () {
   })
 })
 
+const limitedWith = (kind: "rate-limited" | "paste-rate-limited") =>
+  cliOutput({
+    "output-kind": "output-data",
+    status: "finished",
+    message: "boom",
+    result: "error",
+    data: {
+      "output-data-kind": "error",
+      "output-data": { kind, trace: [], retry_after_secs: 90, request_id: "req-1" },
+    },
+  })
+
 suite("Langs error-kind mapping", function () {
   const cases: [unknown, new (...args: never[]) => Error][] = [
     ["connection-error", ConnectionError],
@@ -1058,6 +1138,9 @@ suite("Langs error-kind mapping", function () {
     ["upload-expired", UploadExpiredError],
     ["unknown-upload", UnknownUploadError],
     ["rate-limited", RateLimitedError],
+    ["paste-rate-limited", PasteRateLimitedError],
+    ["paste-limit-reached", PasteLimitReachedError],
+    ["share-rate-limited", ShareRateLimitedError],
     ["deadline-passed", DeadlinePassedError],
     ["out-of-tries", OutOfTriesError],
     ["chapter-not-open-yet", ChapterNotOpenError],
@@ -1096,7 +1179,7 @@ suite("Langs error-kind mapping", function () {
     ["deadline-passed", "The deadline of this exercise has passed"],
     ["out-of-tries", "You have no tries left on this exercise"],
     ["chapter-not-open-yet", "This exercise's chapter has not opened yet"],
-    ["chapter-not-unlocked-yet", "Complete the chapters before this exercise's chapter"],
+    ["chapter-not-unlocked-yet", "Finish the earlier chapters first"],
     ["chapter-completed-and-locked", "This exercise's chapter is locked"],
     ["exercise-locked", "The teacher has locked this exercise"],
   ])("a %s refusal says so plainly, never as a lost login", async function (kind, message) {
@@ -1264,34 +1347,77 @@ suite("Langs error-kind mapping", function () {
     expect(onLogout).not.toHaveBeenCalled()
   })
 
-  test("a 429 names the wait, and only a paste blames Get Help", async function () {
+  test("a submission over the size limit says by how much and offers the size screen", async function () {
     const langs = newLangs()
-    const limited = cliOutput({
-      "output-kind": "output-data",
-      status: "finished",
-      message: "boom",
-      result: "error",
-      data: {
-        "output-data-kind": "error",
-        "output-data": {
-          kind: "rate-limited",
-          trace: [],
-          retry_after_secs: 90,
-          request_id: "req-1",
-        },
-      },
-    })
-    stubSpawn(langs, () => Ok(limited))
+    stubSpawn(langs, () =>
+      Ok(
+        cliOutput({
+          "output-kind": "output-data",
+          status: "finished",
+          message: "Archive size limit exceeded when compressing project (limit: 1 MB)",
+          result: "error",
+          data: {
+            "output-data-kind": "error",
+            "output-data": {
+              kind: "submission-too-large",
+              trace: [],
+              limit_bytes: 1_000_000,
+              actual_bytes: 2_400_000,
+            },
+          },
+        }),
+      ),
+    )
+
+    const submitted = await langs.submitMoocExercise("ex-uuid", "/path/to/ex")
+    const error = submitted.val as SubmissionTooLargeError
+    expect(error).toBeInstanceOf(SubmissionTooLargeError)
+    expect(error).toMatchObject({ limitBytes: 1_000_000, actualBytes: 2_400_000 })
+    const presentation = presentationFor(error)
+    expect(presentation.message).toContain("too large to send (2.4 MB of 1 MB)")
+    expect(presentation.actions).toEqual([
+      { label: "Show Submission Size", command: "tmc.showSubmissionSize" },
+    ])
+  })
+
+  test("a submission too large to pack frees its slot in the throttle", async function () {
+    vi.useFakeTimers()
+    try {
+      const langs = newLangs()
+      let isTooLarge = true
+      const calls = stubSpawn(langs, () =>
+        Ok(
+          isTooLarge
+            ? errorOutput("submission-too-large")
+            : dataOutput("mooc-submission-finished", moocSubmitted),
+        ),
+      )
+      expect((await langs.submitMoocExercise("ex-uuid", "/path/to/ex")).err).toBe(true)
+      isTooLarge = false
+
+      expect((await langs.submitMoocExercise("ex-uuid", "/path/to/ex")).ok).toBe(true)
+      expect(calls).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("a 429 names the wait, and only a paste-specific one blames Get Help", async function () {
+    const langs = newLangs()
+    let kind: "rate-limited" | "paste-rate-limited" = "rate-limited"
+    stubSpawn(langs, () => Ok(limitedWith(kind)))
 
     const courses = await langs.getEnrolledMoocCourses()
     expect(courses.val).toBeInstanceOf(RateLimitedError)
     expect((courses.val as Error).message).toBe("boom")
     expect(presentationFor(courses.val as Error).message).toBe(
-      "The server is receiving too many requests from your network. Try again in 90 seconds.",
+      "Too many requests from your network. Try again in 90 seconds.",
     )
     expect((courses.val as RateLimitedError).details).toContain("request id: req-1")
 
+    kind = "paste-rate-limited"
     const paste = await langs.paste(idOfMoocExercise("ex"), "/ex")
+    expect(paste.val).toBeInstanceOf(PasteRateLimitedError)
     expect(presentationFor(paste.val as Error).message).toBe(
       "You have used Get Help on this exercise too often. Try again in 90 seconds.",
     )
@@ -1319,6 +1445,7 @@ suite("Langs error-kind mapping", function () {
     ["invalid-request", InvalidRequestError],
     ["local-config-corrupt", LocalConfigCorruptError],
     ["archive-too-large", ArchiveTooLargeError],
+    ["submission-too-large", SubmissionTooLargeError],
     ["unsupported-exercise", UnsupportedExerciseError],
     ["toolchain-missing", ToolchainMissingError],
     ["executable-blocked", ExecutableBlockedError],

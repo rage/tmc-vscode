@@ -7,8 +7,10 @@ import type {
 import { makeMoocKind, makeTmcKind, SubmissionViewSchema } from "../../../shared/lib"
 import { moocGrading as gradingOf, submissionFinished } from "../../../webview-ui/src/test/fixtures"
 import {
+  failedLocallyView,
   gradingUnavailableView,
   inProgressView,
+  localRunErrorView,
   moocGradingView,
   standingView,
   submitFailedView,
@@ -573,6 +575,58 @@ suite("testedLocallyView", function () {
       canPaste: false,
       canKeepWaiting: false,
     })
+  })
+})
+
+const result = (name: string, successful: boolean) => ({
+  name,
+  successful,
+  points: [],
+  message: successful ? "" : "no",
+  exception: [],
+})
+
+suite("failedLocallyView", function () {
+  test("counts the failed tests and offers help", function () {
+    const view = failedLocallyView(
+      {
+        runResult: {
+          status: "TESTS_FAILED",
+          logs: {},
+          testResults: [result("a", true), result("b", false)],
+        },
+        styleValidation: null,
+      },
+      7,
+    )
+
+    expect(SubmissionViewSchema.parse(view)).toEqual(view)
+    expect(view).toMatchObject({
+      phase: "failedLocally",
+      headline: "1 of 2 tests failed",
+      tone: "warning",
+      canPaste: true,
+      localPassAt: 7,
+    })
+  })
+
+  test("with every test failing, reads as a failure", function () {
+    const view = failedLocallyView(
+      {
+        runResult: { status: "TESTS_FAILED", logs: {}, testResults: [result("a", false)] },
+        styleValidation: null,
+      },
+      0,
+    )
+
+    expect(view).toMatchObject({ headline: "1 of 1 test failed", tone: "failed" })
+  })
+
+  test("a run with no results keeps its output for the screen", function () {
+    const view = localRunErrorView("The exercise did not compile.", { output: "oops" }, 0)
+
+    expect(SubmissionViewSchema.parse(view)).toEqual(view)
+    expect(view).toMatchObject({ phase: "failedLocally", tone: "failed", serverOutput: "oops" })
   })
 })
 

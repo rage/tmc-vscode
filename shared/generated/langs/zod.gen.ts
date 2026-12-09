@@ -296,6 +296,9 @@ export const zKind = z.union([
     z.literal('insufficient-scope'),
     z.literal('exercise-not-found'),
     z.literal('rate-limited'),
+    z.literal('paste-rate-limited'),
+    z.literal('paste-limit-reached'),
+    z.literal('share-rate-limited'),
     z.literal('deadline-passed'),
     z.literal('out-of-tries'),
     z.literal('chapter-not-open-yet'),
@@ -312,6 +315,7 @@ export const zKind = z.union([
     z.literal('tmc-login-unconfirmed'),
     z.literal('local-config-corrupt'),
     z.literal('archive-too-large'),
+    z.literal('submission-too-large'),
     z.literal('unsupported-exercise'),
     z.literal('file-in-use'),
     z.literal('permission-denied'),
@@ -824,7 +828,7 @@ export const zSubmissionKind = z.union([
 
 /**
  * A past submission or snapshot of the current user to an exercise. `id` is what
- * [`MoocClient::download_submission_files`] and [`MoocClient::share_submission`] take.
+ * [`MoocClient::download_submission_files`] takes.
  */
 export const zExerciseSlideSubmissionListItem = z.object({
     created_at: z.string(),
@@ -834,6 +838,43 @@ export const zExerciseSlideSubmissionListItem = z.object({
     is_shared: z.boolean(),
     kind: zSubmissionKind,
     score_given: z.number().nullable()
+});
+
+/**
+ * Where a submission size limit comes from.
+ */
+export const zSubmissionSizeLimitSource = z.union([
+    z.literal('default'),
+    z.literal('tmcproject-yml')
+]);
+
+/**
+ * Whether a [`SubmissionSizeNode`] is a file or a directory.
+ */
+export const zSubmissionSizeNodeKind = z.enum(['file', 'dir']);
+
+/**
+ * A file or directory of the submitted files, with the total size of everything under it.
+ */
+export const zSubmissionSizeNode = z.object({
+    bytes: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' }),
+    children: z.array(z.lazy((): any => zSubmissionSizeNode)),
+    file_count: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' }),
+    kind: zSubmissionSizeNodeKind,
+    name: z.string(),
+    path: z.string()
+});
+
+/**
+ * What submitting an exercise would send, measured the way the submission size limit is.
+ */
+export const zSubmissionSize = z.object({
+    file_count: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' }),
+    limit_bytes: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' }),
+    limit_source: zSubmissionSizeLimitSource,
+    over_limit: z.boolean(),
+    root: zSubmissionSizeNode,
+    total_bytes: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' })
 });
 
 export const zSubmissionStatus = z.enum([
@@ -1179,8 +1220,10 @@ export const zUpdateResult = z.object({
 export const zDataKind = z.union([
     z.object({
         'output-data': z.object({
+            actual_bytes: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' }).nullish(),
             http_status: z.int().gte(0).lte(65535).nullish(),
             kind: zKind,
+            limit_bytes: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' }).nullish(),
             path: z.string().nullish(),
             request_id: z.string().nullish(),
             retry_after_secs: z.coerce.bigint().gte(BigInt(0)).max(BigInt('18446744073709551615'), { error: 'Invalid value: Expected uint64 to be <= 18446744073709551615' }).nullish(),
@@ -1295,6 +1338,10 @@ export const zDataKind = z.union([
     z.object({
         'output-data': z.string(),
         'output-data-kind': z.literal('compressed-project-hash')
+    }),
+    z.object({
+        'output-data': zSubmissionSize,
+        'output-data-kind': z.literal('submission-size')
     }),
     z.object({
         'output-data': z.string(),

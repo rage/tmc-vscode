@@ -1,4 +1,5 @@
 import { Err, Ok } from "ts-results"
+import * as vscode from "vscode"
 
 import type {
   CombinedCourseData,
@@ -13,6 +14,8 @@ import { updateCourse } from "../../actions/updateCourse"
 import type { AuthState } from "../../api/authState"
 import type Langs from "../../api/langs"
 import type WorkspaceManager from "../../api/workspaceManager"
+import type { WorkspaceExercise } from "../../api/workspaceManager"
+import { ExerciseStatus } from "../../api/workspaceManager"
 import { UserData } from "../../config/userdata"
 import {
   ConnectionError,
@@ -26,8 +29,8 @@ import {
 } from "../../errors"
 import Storage from "../../storage"
 import type { MoocLocalCourseData, TmcLocalCourseData } from "../../storage/data"
+import { backendReachability } from "../../ui/backendReachability"
 import { downloadFailures } from "../../ui/downloadFailures"
-import type CoursesTree from "../../ui/treeview/treeview"
 import { Logger } from "../../utilities"
 import { combineTmcApiExerciseData } from "../../utilities/apiData"
 import { tmcCourseData as storedTmcCourseData } from "../fixtures/courses"
@@ -35,6 +38,7 @@ import { idOfMoocCourse, idOfTmcCourse } from "../fixtures/identifiers"
 import {
   MOOC_COURSE_UUID,
   MOOC_EXERCISE_UUID,
+  MOOC_TASK_UUID,
   moocCourse,
   moocCourseProgress,
   moocExerciseSlides,
@@ -59,6 +63,27 @@ const storedMoocCourse: MoocLocalCourseData = {
   notifyAfter: 0,
 }
 
+const chapter = (lockingStatus: "NotUnlockedYet" | "Unlocked") => ({
+  id: "00000000-0000-4000-8000-0000000000c1",
+  chapter_number: 2,
+  name: "Loops",
+  locking_status: lockingStatus,
+  lock: null,
+})
+const storedAs = (lockingStatus: "NotUnlockedYet" | "Unlocked"): MoocLocalCourseData => ({
+  ...storedMoocCourse,
+  exercises: [
+    {
+      id: MOOC_EXERCISE_UUID,
+      name: "mooc_hello",
+      deadline: null,
+      passed: false,
+      availablePoints: 1,
+      awardedPoints: 0,
+      chapter: { name: "Loops", number: 2, lockingStatus },
+    },
+  ],
+})
 suite("updateCourse action (mooc)", function () {
   const courseId = idOfMoocCourse(MOOC_COURSE_UUID)
 
@@ -83,6 +108,13 @@ suite("updateCourse action (mooc)", function () {
     userData = new UserData(storage)
   }
 
+  const serveChapter = (lockingStatus: "NotUnlockedYet" | "Unlocked"): void => {
+    const [slide] = moocExerciseSlides
+    tmcMockValues.getMoocCourseData = Ok({
+      ...tmcMockValues.getMoocCourseData.unwrap(),
+      slides: slide ? [{ ...slide, chapter: chapter(lockingStatus) }] : [],
+    })
+  }
   beforeEach(async function () {
     ;[tmcMock, tmcMockValues] = createTMCMock()
     ;[workspaceManagerMock] = createWorkspaceMangerMock()
@@ -145,6 +177,112 @@ suite("updateCourse action (mooc)", function () {
     expect(downloadFailures.has(closedId)).toBe(false)
   })
 
+  suite("exercises of a chapter the student has not unlocked", function () {
+    const exerciseId = makeMoocKind({ moocExerciseId: MOOC_EXERCISE_UUID })
+    const folder = (status: ExerciseStatus): WorkspaceExercise => ({
+      id: exerciseId,
+      courseId,
+      backend: "mooc",
+      courseSlug: "mooc-python-course",
+      exerciseSlug: "mooc_hello",
+      status,
+      uri: vscode.Uri.file("/exercises/mooc_hello"),
+    })
+    let onDisk: WorkspaceExercise | undefined
+
+    beforeEach(function () {
+      onDisk = undefined
+      vi.mocked(workspaceManagerMock.getExercise).mockImplementation(() => onDisk)
+      vi.mocked(workspaceManagerMock.closeCourseExercises).mockImplementation(() =>
+        Promise.resolve(Ok(onDisk ? [onDisk] : [])),
+      )
+      vi.mocked(workspaceManagerMock.openCourseExercises).mockImplementation(() =>
+        Promise.resolve(Ok(onDisk ? [onDisk] : [])),
+      )
+    })
+
+    test("closes the ones open in the workspace", async function () {
+      onDisk = folder(ExerciseStatus.Open)
+      await storeCourse(storedAs("NotUnlockedYet"))
+      serveChapter("NotUnlockedYet")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.closeCourseExercises).toHaveBeenCalledWith(
+        "mooc",
+        "mooc-python-course",
+        [exerciseId],
+      )
+      expect(workspaceManagerMock.openCourseExercises).not.toHaveBeenCalled()
+    })
+
+    test("leaves the ones already closed alone", async function () {
+      onDisk = folder(ExerciseStatus.Closed)
+      await storeCourse(storedAs("NotUnlockedYet"))
+      serveChapter("NotUnlockedYet")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.closeCourseExercises).not.toHaveBeenCalled()
+      expect(workspaceManagerMock.openCourseExercises).not.toHaveBeenCalled()
+    })
+
+    test("reopens the closed ones when the chapter unlocks", async function () {
+      onDisk = folder(ExerciseStatus.Closed)
+      await storeCourse(storedAs("NotUnlockedYet"))
+      serveChapter("Unlocked")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.openCourseExercises).toHaveBeenCalledWith(
+        "mooc",
+        "mooc-python-course",
+        [exerciseId],
+      )
+    })
+
+    test("does not reopen a closed exercise of a chapter that was never locked", async function () {
+      onDisk = folder(ExerciseStatus.Closed)
+      await storeCourse(storedAs("Unlocked"))
+      serveChapter("Unlocked")
+
+      await updateCourse(actionContext(), courseId)
+
+      expect(workspaceManagerMock.openCourseExercises).not.toHaveBeenCalled()
+    })
+
+    test("totals the course's points over every exercise the backend lists", async function () {
+      tmcMockValues.getMoocCourseData = Ok({
+        ...tmcMockValues.getMoocCourseData.unwrap(),
+        progress: {
+          ...moocCourseProgress,
+          exercises: [
+            ...moocCourseProgress.exercises,
+            {
+              exercise_id: MOOC_TASK_UUID,
+              score_given: 5,
+              score_maximum: 40,
+              completed: false,
+              attempted: true,
+              standing: null,
+              max_tries: null,
+              tries_left: null,
+              pending_teacher_review: null,
+              exercise_locked: false,
+              reviewing_stage: null,
+              teacher_review: null,
+            },
+          ],
+        },
+      })
+
+      await updateCourse(actionContext(), courseId)
+
+      const stored = userData.getMoocCourses()[0]
+      expect([stored?.awardedPoints, stored?.availablePoints]).toEqual([6, 41])
+    })
+  })
+
   test("refreshes the course metadata that the backend can change", async function () {
     // A refresh writes back the fetched course, not just its points, or a renamed course
     // stays stale forever. The stored fixture disagrees with the fetched one on every field.
@@ -204,7 +342,7 @@ suite("updateCourse action (mooc)", function () {
     tmcMockValues.getEnrolledMoocCourses = Err(new InsufficientScopeError("no scope"))
 
     expect((await updateCourse(actionContext(), courseId)).unwrap().warnings).toEqual([
-      { headline: "Failed to update course data.", error: expect.any(InsufficientScopeError) },
+      { headline: "Could not update the course.", error: expect.any(InsufficientScopeError) },
     ])
 
     // updateCourse runs once per course and from a background poll, so a second
@@ -280,6 +418,7 @@ suite("updateCourse action (mooc)", function () {
     vi.spyOn(Logger, "warn").mockImplementation(() => {})
     tmcMockValues.getMoocCourseData = Err(new InsufficientScopeError("forbidden"))
     const context = actionContext()
+    const setReachable = vi.spyOn(backendReachability, "set").mockClear()
 
     const result = await updateCourse(context, courseId)
 
@@ -288,7 +427,7 @@ suite("updateCourse action (mooc)", function () {
       reason: "forbidden",
       checkedAt: expect.any(Number),
     })
-    expect(vi.mocked(context.coursesTree.setBackendReachable)).toHaveBeenCalledWith("mooc", true)
+    expect(setReachable).toHaveBeenCalledWith("mooc", true)
   })
 
   test("marks a course the backend no longer has as not found, keeping its exercises", async function () {
@@ -337,6 +476,7 @@ suite("updateCourse action (mooc)", function () {
   test("takes a CLI killed while waiting on a slow server as the server unreachable", async function () {
     vi.spyOn(Logger, "warn").mockImplementation(() => {})
     const context = actionContext()
+    const setReachable = vi.spyOn(backendReachability, "set").mockClear()
     const before = userData.getMoocCourses()[0]
     tmcMockValues.getMoocCourseData = Err(
       new ConnectionTimeoutError(
@@ -348,12 +488,13 @@ suite("updateCourse action (mooc)", function () {
 
     expect(result.unwrap()).toEqual({ isUpdated: false, warnings: [] })
     expect(userData.getMoocCourses()[0]).toEqual(before)
-    expect(vi.mocked(context.coursesTree.setBackendReachable).mock.calls).toEqual([["mooc", false]])
+    expect(setReachable.mock.calls).toEqual([["mooc", false]])
   })
 
-  test("tells the Courses view whether the backend answered", async function () {
+  test("records whether the backend answered", async function () {
     vi.spyOn(Logger, "warn").mockImplementation(() => {})
     const context = actionContext()
+    const setReachable = vi.spyOn(backendReachability, "set").mockClear()
     tmcMockValues.getMoocCourseData = Err(new ConnectionError("down"))
     await updateCourse(context, courseId)
     tmcMockValues.getMoocCourseData = Ok({
@@ -363,7 +504,7 @@ suite("updateCourse action (mooc)", function () {
     })
     await updateCourse(context, courseId)
 
-    expect(vi.mocked(context.coursesTree.setBackendReachable).mock.calls).toEqual([
+    expect(setReachable.mock.calls).toEqual([
       ["mooc", false],
       ["mooc", true],
     ])
@@ -643,10 +784,7 @@ suite("updateCourse after addNewCourse", function () {
   const actionContext = (): ReadyActionContext => {
     const [workspaceManager] = createWorkspaceMangerMock()
     workspaceManager.createWorkspaceFile = vi.fn() as never
-    return {
-      ...createMockActionContext({ startup: { langs: langsMock, userData, workspaceManager } }),
-      coursesTree: { setBackendReachable: vi.fn() } as unknown as CoursesTree,
-    }
+    return createMockActionContext({ startup: { langs: langsMock, userData, workspaceManager } })
   }
 
   beforeEach(async function () {

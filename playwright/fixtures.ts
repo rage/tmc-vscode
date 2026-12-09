@@ -16,6 +16,7 @@ import { downloadAndUnzipVSCode } from "@vscode/test-electron"
 
 import { CLIENT_CONFIG_DIR_NAME, MOCK_BACKEND_URL, tmcCredentials } from "../backend/mockSession"
 import { VSCODE_TEST_VERSION } from "../config"
+import { PANEL_WEBVIEW_SELECTOR, registerWebviewSelectors } from "./pages/tmc"
 
 const rootPath = resolve(__dirname, "..")
 
@@ -77,12 +78,12 @@ export function extensionGlobalStorage(userDataDir: string): string {
 
 /**
  * The extension's webview: the inner frame of the last of its panels VS Code has ready and shows;
- * a hidden main panel keeps its frame.
+ * a hidden main panel keeps its frame. The sidebar's frame is left out; `SidebarPage` has it.
  */
 export function tmcWebview(page: Page): FrameLocator {
   // The inner frame's title tracks the tab title, so match the extension id in the outer URL.
   return page
-    .frameLocator('iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]:visible')
+    .frameLocator(`${PANEL_WEBVIEW_SELECTOR} >> visible=true`)
     .last()
     .frameLocator("iframe#active-frame")
 }
@@ -275,6 +276,7 @@ export const customTestFixtures: Fixtures<
     }
     await resetMockBackend("mooc")
     await resetMockBackend("tmc")
+    await registerWebviewSelectors()
     const electronApp = await electron.launch({
       executablePath: await downloadAndUnzipVSCode(VSCODE_TEST_VERSION),
       // On macOS the first launch against the login keychain stalls the window behind a native

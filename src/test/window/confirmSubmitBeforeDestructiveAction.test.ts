@@ -60,7 +60,7 @@ suite("confirmSubmitBeforeDestructiveAction", function () {
         ["Submit and Reset", "Reset Without Submitting"],
       ],
       [
-        "Your current code will be replaced by the exercise template. Back it up first to keep a copy you can restore from History. A backup is not graded, and only your newest 20 backups of each exercise are kept.",
+        "Your current code will be replaced by the exercise template. Back it up first so you can restore it from History? Backups are not graded; the newest 20 are kept.",
         ["Back Up and Reset", "Reset Without Backup"],
       ],
     ])

@@ -106,7 +106,7 @@ suite("Settings", function () {
     expect(settings.getHideMetaFiles()).toBe(true)
     expect(settings.getDownloadOldSubmission()).toBe(true)
     expect(settings.getAutomaticallyUpdateExercises()).toBe(true)
-    expect(settings.getNewExerciseHandling()).toBe("ask")
+    expect(settings.getNewExerciseHandling()).toBe("download")
     expect(settings.getJavaHome()).toBe("")
     expect(settings.isCoursesMoocFiEnabled()).toBe(false)
     expect(settings.getShowBrowserExercises()).toBe(false)

@@ -11,7 +11,7 @@ function statusBarItem(page: Page, name: RegExp) {
 vsCodeTest("the account item shows an old tmc.mooc.fi login as one", async ({ page, webview }) => {
   await new MoocLoginPage(page, webview).openMenu()
 
-  await expect(statusBarItem(page, /logged in with an old tmc\.mooc\.fi login/)).toBeVisible()
+  await expect(statusBarItem(page, /logged in with an old login/)).toBeVisible()
 })
 
 vsCodeTest.describe(() => {

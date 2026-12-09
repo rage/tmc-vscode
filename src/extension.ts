@@ -37,6 +37,7 @@ import { WorkspaceTrustGate } from "./api/workspaceTrustGate"
 import { promptForCourseWorkspaceTrust } from "./api/workspaceTrustPrompt"
 import { createCourseWorkspaceOffer, login, logout, refreshEverything } from "./commands"
 import { handOverExercisesOnAccountChange } from "./commands/handOverExercises"
+import { openExerciseOpenedBySwitch } from "./commands/openWorkspace"
 import {
   CLIENT_NAME,
   closedExercisesSettingKey,
@@ -80,12 +81,13 @@ import { openCourseId } from "./ui/courseHome"
 import { failedUpdates } from "./ui/failedUpdates"
 import { LanguageExtensionOffer } from "./ui/languageExtensionOffer"
 import { shownCourseHome } from "./ui/shownCourseHome"
+import { SidebarView } from "./ui/sidebar/sidebarView"
+import { SIDEBAR_VIEW_ID } from "./ui/sidebar/viewId"
 import type { AccountStatusBarState } from "./ui/statusBarAccount"
 import { AccountStatusBarItem, accountLabel } from "./ui/statusBarAccount"
 import { BackgroundStatusBarItem } from "./ui/statusBarBackground"
 import { ExerciseStatusBarItem } from "./ui/statusBarExercise"
 import { submissionViews } from "./ui/submissionViews"
-import CoursesTree, { COURSES_VIEW_ID } from "./ui/treeview/treeview"
 import { recordCli } from "./uninstall"
 import type { VersionChange } from "./utilities"
 import {
@@ -131,9 +133,7 @@ function makeInitializationErrorReporter(dialog: Dialog): InitializationErrorRep
       if (!first) {
         return
       }
-      const notification =
-        `TestMyCode ${isDegraded ? "could not start" : "started with a problem"}. ` +
-        `${first.step} failed.`
+      const notification = `TestMyCode ${isDegraded ? "could not start" : "started with a problem"}.`
       // The startup help lists every failure, where Show Details of one would show only it.
       const startupHelp: NotificationButton = [
         "Show Details",
@@ -194,8 +194,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   startWalkthroughRegistration()
   // Before anything runs: a command the student starts while TestMyCode starts shows at once.
   const actionProgress = new ActionProgress(new Dialog(), actionRegistry)
+  const sidebar = SidebarView.register(context)
   context.subscriptions.push(
     actionProgress,
+    sidebar,
     new BackgroundStatusBarItem({ actions: actionRegistry, failedUpdates }),
   )
   const mementos: Mementos = {
@@ -204,11 +206,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
   // `onStartupFinished` activates in every window; one TestMyCode has no part in yet stays light.
   if (await init.canDeferActivation(context, mementos.globalState)) {
-    await init.deferActivation(context, mementos.globalState, () =>
-      activateFully(context, mementos, actionProgress),
+    await init.deferActivation(context, mementos.globalState, sidebar, () =>
+      activateFully(context, mementos, actionProgress, sidebar),
     )
   } else {
-    await activateFully(context, mementos, actionProgress)
+    await activateFully(context, mementos, actionProgress, sidebar)
   }
 }
 
@@ -216,6 +218,7 @@ async function activateFully(
   context: vscode.ExtensionContext,
   mementos: Mementos,
   actionProgress: ActionProgress,
+  sidebar: SidebarView,
 ): Promise<void> {
   const startupContext: StartupContext = { isApplied: false }
   // Registered first, so a tab restored from before a reload says TestMyCode is starting.
@@ -229,14 +232,14 @@ async function activateFully(
     manifestCommandsOf(context.extension.packageJSON),
   )
   try {
-    // The Courses view shows "Starting TestMyCode…" until activation settles; this gives it
-    // a progress bar too.
-    await vscode.window.withProgress({ location: { viewId: COURSES_VIEW_ID } }, () =>
+    // The sidebar shows "starting" until activation settles; this gives it a progress bar too.
+    await vscode.window.withProgress({ location: { viewId: SIDEBAR_VIEW_ID } }, () =>
       activateInner(context, mementos, startupContext, {
         dialog,
         commandTable,
         actionProgress,
         onPanelContext: panelContext.resolve,
+        sidebar,
       }),
     )
   } catch (e) {
@@ -298,13 +301,14 @@ interface ActivationShell {
   actionProgress: ActionProgress
   /** Hands panels restored after a reload the context they run in. */
   onPanelContext: (actionContext: ActionContext) => void
+  sidebar: SidebarView
 }
 
 async function activateInner(
   context: vscode.ExtensionContext,
   { globalState, workspaceState }: Mementos,
   startupContext: StartupContext,
-  { dialog, commandTable, actionProgress, onPanelContext }: ActivationShell,
+  { dialog, commandTable, actionProgress, onPanelContext, sidebar }: ActivationShell,
 ): Promise<void> {
   const storage = new Storage(globalState)
   const settings = new Settings()
@@ -326,8 +330,6 @@ async function activateInner(
   // Gates the developer-only palette entries (e.g. "Show Debug View").
   await vscode.commands.executeCommand("setContext", "test-my-code:DebugMode", DEBUG_MODE)
 
-  const coursesTree = new CoursesTree()
-  context.subscriptions.push(coursesTree)
   init.registerServiceFreeCommands(commandTable)
   const initializationErrors = makeInitializationErrorReporter(dialog)
   const reportInitializationError = initializationErrors.record
@@ -344,7 +346,7 @@ async function activateInner(
   let langs: Result<Langs, Error>
   if (cliPathResult.err) {
     langs = cliPathResult
-    reportInitializationError("Setting up the TestMyCode tools", cliPathResult.val)
+    reportInitializationError("Setting up TestMyCode", cliPathResult.val)
   } else {
     // fire-and-forget: verify the CLI's output contract matches this build's schema
     void init.verifyCliSchema(cliPathResult.val, context.extensionPath, globalState)
@@ -362,8 +364,6 @@ async function activateInner(
 
   pendingGradings.attach(globalState)
   const authState = createAuthState(langs)
-  authState.subscribe(() => coursesTree.setAccount(authState))
-  coursesTree.setAccount(authState)
   context.subscriptions.push(trackWalkthroughActive())
   restoreWalkthroughMilestones(globalState)
   // Awaited only after the migration: it can refresh a token over the network, and nothing
@@ -441,7 +441,7 @@ async function activateInner(
   let canOfferLogin = false
 
   const expiryNotifier = createExpiryNotifier(
-    () => TmcPanel.isAnyScreenVisible(),
+    () => TmcPanel.isAnyScreenVisible() || sidebar.isVisible,
     () => {
       const logIn: NotificationButton = [
         "Log In",
@@ -589,7 +589,7 @@ async function activateInner(
   if (startup.kind === "degraded") {
     Logger.warn(`Activation degraded, failed: ${Object.keys(startup.failures).join(", ")}`)
   }
-  const actionContext: ActionContext = { authState, coursesTree, dialog, settings, startup }
+  const actionContext: ActionContext = { authState, dialog, settings, startup }
   const readyContext = isReady(actionContext) ? actionContext : undefined
 
   if (readyContext) {
@@ -600,7 +600,6 @@ async function activateInner(
     const { startup: ready } = readyContext
     const { activeCourse, activeCourseBackend } = ready.workspaceManager
     const isRestrictedCourseWorkspace = !vscode.workspace.isTrusted && activeCourse !== undefined
-    coursesTree.setRestricted(isRestrictedCourseWorkspace)
     if (isRestrictedCourseWorkspace && activeCourseBackend !== undefined) {
       const course = ready.userData.getCourseBySlug(activeCourseBackend, activeCourse)
       void promptForCourseWorkspaceTrust(
@@ -610,30 +609,27 @@ async function activateInner(
       )
     }
     context.subscriptions.push(
-      vscode.workspace.onDidGrantWorkspaceTrust(() => coursesTree.setRestricted(false)),
       ready.workspaceManager.onDidOpenOutsideCourseWorkspace(
         createCourseWorkspaceOffer(readyContext),
       ),
     )
-    // A failed activation leaves the view empty, and its `viewsWelcome` offers the way out.
-    coursesTree.setSource({
-      getCourses: () => ready.userData.getCourses(),
-      onDidChangeCourses: ready.userData.onDidChangeCourses,
-      showBrowserExercises: () => readyContext.settings.getShowBrowserExercises(),
-      workspaceManager: ready.workspaceManager,
-    })
   }
 
   const testController = readyContext && init.registerTesting(context, readyContext)
   init.registerCommands(commandTable, context, actionContext, testController)
   canOfferLogin = readyContext !== undefined
   onPanelContext(actionContext)
+  sidebar.setActionContext(actionContext, workspaceState)
   context.subscriptions.push(
     TmcPanel.showSubmissionViews(context, actionContext),
     TmcPanel.showLoginScreens(context, actionContext),
+    TmcPanel.showSubmissionSizeScreens(context, actionContext),
   )
   if (readyContext) {
     init.registerSettingsCallbacks(readyContext)
+    if (openingSwitch?.exerciseToOpen) {
+      void openExerciseOpenedBySwitch(readyContext, openingSwitch.exerciseToOpen)
+    }
     const accountState = (): AccountStatusBarState => ({
       loggedIn: authState.loggedIn,
       isSessionExpired: authState.isSessionExpired,
@@ -675,12 +671,12 @@ async function activateInner(
       actionProgress.watchScreens({
         isCourseHomeVisible: (courseId) => shownCourseHome.isShowing(courseId),
         isResultsVisible: (exerciseId) => submissionViews.shownFor(exerciseId) !== undefined,
-        isCoursesViewVisible: () => coursesTree.isVisible,
+        isCoursesViewVisible: () => sidebar.isVisible,
         onDidChange: (listener) =>
           vscode.Disposable.from(
             shownCourseHome.onDidChange(listener),
             submissionViews.onDidChangeShown(listener),
-            coursesTree.onDidChangeVisibility(listener),
+            sidebar.onDidChangeVisibility(listener),
           ),
       }),
       keepExerciseFilesInFirstGroup(
@@ -701,8 +697,8 @@ async function activateInner(
         readyContext.startup.userData,
       ),
       trackHasDownloadedExercises(readyContext.startup.workspaceManager),
-      // Point totals come from the backend, so without this the Courses view and Course
-      // Details totals stay stale until the user refreshes by hand.
+      // Point totals come from the backend, so without this the sidebar's totals stay stale
+      // until the user refreshes by hand.
       onDidFinishSubmission((courseId) => {
         reachWalkthroughMilestone("test-my-code:HasSubmitted")
         void refreshEverything(readyContext, {
@@ -927,20 +923,14 @@ async function activateInner(
   }
 
   if (readyContext && openingSwitch) {
-    const courseId = openCourseId(readyContext)
     // Outside a window reload, a released VS Code opens the Explorer in place of the extension
     // view a workspace last showed in its sidebar. Activation can end after the student has
     // started typing in the new window, so the view must not take the keyboard.
-    const shownCoursesView = courseId
-      ? coursesTree.revealCourse(courseId, { isFocused: false })
-      : vscode.commands.executeCommand(`${COURSES_VIEW_ID}.focus`)
-    void Promise.resolve(shownCoursesView).catch((e) =>
-      Logger.warn("Could not show the Courses view", e),
-    )
-    // The course home lists what to do next in the course just opened, so it goes in front of
-    // the walkthrough, which still moves on to its next step behind it. Code the student opens
-    // meanwhile goes in front instead: the walkthrough, once open, is the active editor, so
-    // whether the student has one must be watched for rather than read afterwards.
+    void Promise.resolve(
+      vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`, { preserveFocus: true }),
+    ).catch((e) => Logger.warn("Could not show the sidebar", e))
+    // Once open, the walkthrough is the active editor, so the student's own editor must be
+    // tracked as it changes rather than read afterwards.
     let studentEditor = vscode.window.activeTextEditor
     const studentEditorWatch = vscode.window.onDidChangeActiveTextEditor((editor) => {
       studentEditor = editor ?? studentEditor
@@ -950,15 +940,11 @@ async function activateInner(
     })
       .catch((e) => Logger.warn("Could not show the next walkthrough step", e))
       .then(async () => {
-        if (!studentEditor && courseId) {
-          await vscode.commands.executeCommand("tmc.courseDetails", courseId)
-        }
-        // Also one opened while the course home was being shown, which covered it.
         if (studentEditor) {
           await vscode.window.showTextDocument(studentEditor.document, studentEditor.viewColumn)
         }
       })
-      .then(undefined, (e) => Logger.warn("Could not show the course home", e))
+      .then(undefined, (e) => Logger.warn("Could not show the student's editor", e))
       .finally(() => studentEditorWatch.dispose())
   }
 
@@ -969,9 +955,8 @@ async function activateInner(
   } else if (readyContext && versionChange === "updated") {
     if ((semVerCompare(previousVersion ?? "", REDESIGN_VERSION, "patch") ?? 0) < 0) {
       void dialog.notification(
-        `TestMyCode ${EXTENSION_VERSION} looks different: your courses are in the TestMyCode view, ` +
-          "Run Tests and Submit are buttons in the editor title, and the old Ctrl+Shift+T, C and A " +
-          "shortcuts are gone.",
+        "TestMyCode looks different now. Courses are in the TestMyCode sidebar; Run Tests and " +
+          "Submit are in the editor's title bar.",
         [
           "What's New",
           (): void =>
@@ -981,8 +966,8 @@ async function activateInner(
             ),
         ],
         [
-          "Show Courses",
-          (): void => void vscode.commands.executeCommand(`${COURSES_VIEW_ID}.focus`),
+          "Open TestMyCode View",
+          (): void => void vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`),
         ],
       )
     } else {

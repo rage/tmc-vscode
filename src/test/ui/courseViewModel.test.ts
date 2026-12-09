@@ -9,13 +9,13 @@ import type {
 import { ExerciseIdentifier, makeTmcKind } from "../../../shared/lib"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { ExerciseStatus } from "../../api/workspaceManager"
-import type { CourseViewState, PartView } from "../../ui/treeview/courseViewModel"
+import type { CourseViewState, PartView } from "../../ui/courseViewModel"
 import {
   buildCourseView,
   exercisesToDownload,
   nextExerciseAfter,
   onDiskByCourse,
-} from "../../ui/treeview/courseViewModel"
+} from "../../ui/courseViewModel"
 import {
   MOOC_COURSE_ID,
   moocCourseExercise,
@@ -255,18 +255,59 @@ suite("buildCourseView", () => {
         moocExercise("a", "late", { deadline: "2026-05-01T00:00:00Z" }),
         moocExercise("b", "last_try", { maxTries: 3, triesLeft: 1 }),
         moocExercise("c", "locked", {
-          chapter: { name: "Loops", number: 2, lockingStatus: "NotUnlockedYet" },
+          chapter: { name: "Loops", number: 2, lockingStatus: "CompletedAndLocked" },
         }),
       ]),
     )
     const views = parts.flatMap((part) => part.exercises)
 
     expect(views.map((ex) => [ex.name, ex.submitRefusal, ex.triesLeft])).toEqual([
-      ["locked", "chapterNotUnlockedYet", undefined],
+      ["locked", "chapterCompletedAndLocked", undefined],
       ["late", "deadlinePassed", undefined],
       ["last_try", undefined, 1],
     ])
-    expect(parts.find((part) => part.name === "Loops")?.lockingStatus).toBe("NotUnlockedYet")
+    expect(parts.find((part) => part.name === "Loops")?.lockingStatus).toBe("CompletedAndLocked")
+  })
+
+  test("keeps a chapter the student has not unlocked as a part with no exercises, even on disk", () => {
+    const later = { name: "Later", number: 2, lockingStatus: "NotUnlockedYet" as const }
+    const courseData = moocCourse([
+      moocExercise("a", "first", { chapter: { name: "First", number: 1 } }),
+      moocExercise("b", "second", { chapter: later }),
+      moocExercise("c", "third", { chapter: later }),
+    ])
+    const parts = build(courseData, [
+      onDisk(0, "second", ExerciseStatus.Open, {
+        id: idOfMoocExercise("b"),
+        courseId: idOfMoocCourse(MOOC_COURSE_ID),
+        backend: "mooc",
+      }),
+    ])
+
+    expect(parts.map((part) => [part.name, part.exercises.map((ex) => ex.name)])).toEqual([
+      ["First", ["first"]],
+      ["Later", []],
+    ])
+    expect(parts[1]?.lockingStatus).toBe("NotUnlockedYet")
+  })
+
+  test("knows a chapter by its lock reason when the backend sent no locking status", () => {
+    const courseData = moocCourse([
+      moocExercise("a", "first", {
+        chapter: {
+          name: "Later",
+          number: 2,
+          lock: {
+            reason: "requires_points",
+            points_required: 10,
+            points_given: 3,
+            chapter: { id: "00000000-0000-4000-8000-000000000001", chapter_number: 1, name: "One" },
+          },
+        },
+      }),
+    ])
+
+    expect(build(courseData).flatMap((part) => part.exercises)).toEqual([])
   })
 
   test("counts the browser exercises not on disk instead of listing them", () => {
@@ -289,7 +330,7 @@ suite("buildCourseView", () => {
     expect(parts[0]?.hiddenBrowserExercises).toEqual({
       count: 2,
       passedCount: 0,
-      pageUrl: "https://courses.mooc.fi/loops",
+      pageUrl: "https://courses.mooc.fi/loops#b",
     })
   })
 
@@ -558,7 +599,7 @@ suite("nextExerciseAfter", () => {
     const courseData = moocCourse([
       moocExercise("a", "first", { passed: true }),
       moocExercise("b", "second", {
-        chapter: { name: "Later", number: 2, lockingStatus: "NotUnlockedYet" },
+        chapter: { name: "Later", number: 2, lockingStatus: "CompletedAndLocked" },
       }),
       moocExercise("c", "third"),
     ])
@@ -619,6 +660,17 @@ suite("exercisesToDownload", () => {
 
   test("in a long course, the starting parts are the one due next", () => {
     expect(exercisesToDownload(fiveParts, [], NOW, "startingParts")).toEqual([idOfTmcExercise(2)])
+  })
+
+  test("leaves out the exercises of a chapter the student has not unlocked", () => {
+    const courseData = moocCourse([
+      moocExercise("a", "first"),
+      moocExercise("b", "second", {
+        chapter: { name: "Later", number: 2, lockingStatus: "NotUnlockedYet" },
+      }),
+    ])
+
+    expect(exercisesToDownload(courseData, [], NOW, "all")).toEqual([idOfMoocExercise("a")])
   })
 
   test("in a short course, the starting parts are all of them", () => {

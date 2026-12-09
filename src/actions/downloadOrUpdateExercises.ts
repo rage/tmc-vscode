@@ -10,6 +10,7 @@ import {
   backendName,
   CourseIdentifier,
   ExerciseIdentifier,
+  isExerciseAwaitingUnlock,
   LocalCourseData,
   makeMoocKind,
   makeTmcKind,
@@ -26,6 +27,7 @@ import type {
 import { langsError } from "../api/langsErrors"
 import type { OperationWarning, Warned } from "../api/withOperation"
 import {
+  ChapterLockedError,
   ChapterNotOpenError,
   CourseAccessLostError,
   ExerciseUpdateError,
@@ -50,7 +52,7 @@ interface DownloadLeg {
 
 /**
  * Where a requested download shows its progress: in a cancellable notification, only on the
- * Courses view's progress bar, for one started from a screen that shows each exercise's
+ * sidebar's progress bar, for one started from a screen that shows each exercise's
  * progress itself, or only in the status bar, for one a setting started.
  */
 export type DownloadProgressPlace = "notification" | "coursesView" | "statusBar"
@@ -93,11 +95,19 @@ export async function downloadOrUpdateExercises(
   options: DownloadOptions = {},
 ): Promise<Result<DownloadResults & Warned, Error>> {
   Logger.info("Downloading exercises", exerciseIds)
-  const refusal = courseAccessRefusal(actionContext, exerciseIds)
-  const refused = new Set(refusal?.exerciseIds.map((id) => ExerciseIdentifier.key(id)))
+  const accessRefusal = courseAccessRefusal(actionContext, exerciseIds)
+  const accessRefused = new Set(accessRefusal?.exerciseIds.map((id) => ExerciseIdentifier.key(id)))
+  const lockRefusal = lockedChapterRefusal(
+    actionContext,
+    exerciseIds.filter((id) => !accessRefused.has(ExerciseIdentifier.key(id))),
+  )
+  const refusals = [accessRefusal, lockRefusal].filter((refusal) => refusal !== undefined)
+  const refused = new Set(
+    refusals.flatMap((refusal) => refusal.exerciseIds.map((id) => ExerciseIdentifier.key(id))),
+  )
   const requested = exerciseIds.filter((id) => !refused.has(ExerciseIdentifier.key(id)))
   if (requested.length === 0) {
-    return Ok(withRefusal({ successful: [], failed: [], warnings: [] }, refusal, options))
+    return Ok(withRefusals({ successful: [], failed: [], warnings: [] }, refusals, options))
   }
   const downloaded = await actionRegistry.start(
     downloadSpec(actionContext, requested, courseId, options),
@@ -109,7 +119,7 @@ export async function downloadOrUpdateExercises(
       }
     },
   )
-  return downloaded.map((results) => withRefusal(results, refusal, options))
+  return downloaded.map((results) => withRefusals(results, refusals, options))
 }
 
 /** Whether `key` is a download's or an update's, which holds until its copies are recorded. */
@@ -119,16 +129,41 @@ export function isDownloadKey(key: string): boolean {
 
 const DOWNLOAD_KEY_PREFIX = "download/"
 
-/** Exercises whose course's backend last refused the course, and why, in a sentence. */
-interface CourseAccessRefusal {
+/** Exercises that are not downloaded, and why, in a sentence. */
+interface DownloadRefusal {
   exerciseIds: ExerciseIdentifier[]
-  error: CourseAccessLostError
+  error: BaseError
+}
+
+/**
+ * Exercises of chapters the student has not unlocked yet, which stay off the computer until the
+ * chapter opens; see `isChapterAwaitingUnlock`.
+ */
+function lockedChapterRefusal(
+  { startup }: ReadyActionContext,
+  exerciseIds: ExerciseIdentifier[],
+): DownloadRefusal | undefined {
+  const locked = exerciseIds.flatMap((id) => {
+    const stored = startup.userData.getExercise(id)
+    return stored.ok && isExerciseAwaitingUnlock(stored.val.exercise)
+      ? [{ id, exercise: stored.val.exercise }]
+      : []
+  })
+  const [first] = locked
+  if (first === undefined) {
+    return undefined
+  }
+  const chapter = first.exercise.kind === "mooc" ? first.exercise.data.chapter : undefined
+  const sentence = chapter
+    ? `The chapter "${chapter.name}" has not unlocked yet, so its exercises cannot be downloaded.`
+    : "Their chapter has not unlocked yet, so these exercises cannot be downloaded."
+  return { exerciseIds: locked.map(({ id }) => id), error: new ChapterLockedError(sentence) }
 }
 
 function courseAccessRefusal(
   { startup }: ReadyActionContext,
   exerciseIds: ExerciseIdentifier[],
-): CourseAccessRefusal | undefined {
+): DownloadRefusal | undefined {
   let firstCourse: LocalCourseData | undefined
   const refused = exerciseIds.filter((id) => {
     const stored = startup.userData.getExercise(id)
@@ -149,21 +184,22 @@ function courseAccessRefusal(
   return { exerciseIds: refused, error: new CourseAccessLostError(sentence) }
 }
 
-function withRefusal(
+function withRefusals(
   results: DownloadResults & Warned,
-  refusal: CourseAccessRefusal | undefined,
+  refusals: DownloadRefusal[],
   options: DownloadOptions,
 ): DownloadResults & Warned {
-  if (!refusal) {
+  const [first] = refusals
+  if (!first) {
     return results
   }
   return {
     successful: results.successful,
-    failed: [...results.failed, ...refusal.exerciseIds],
-    failureCause: results.failureCause ?? refusal.error,
+    failed: [...results.failed, ...refusals.flatMap((refusal) => refusal.exerciseIds)],
+    failureCause: results.failureCause ?? first.error,
     warnings: options.isUnrequested
       ? results.warnings
-      : [...results.warnings, { headline: refusal.error.message, error: refusal.error }],
+      : [...results.warnings, ...refusals.map(({ error }) => ({ headline: error.message, error }))],
   }
 }
 
@@ -337,7 +373,7 @@ async function download(
   if (!options.isUnrequested) {
     const names = results.failed.map((id) => exerciseName(actionContext, id))
     warnings.push({
-      headline: `Failed to ${options.isUpdate ? "update" : "download"} ${describeExercises(names)}.`,
+      headline: `Could not ${options.isUpdate ? "update" : "download"} ${describeExercises(names)}.`,
       error: cause,
       failedExercises: results.failed,
     })
@@ -346,9 +382,9 @@ async function download(
 }
 
 /**
- * The action a download is: with a cancellable notification when requested from a command, drawn
- * by the course home or the Courses view when started from there, and only the status bar
- * spinner for one the student did not start.
+ * The action a download is: a cancellable notification when requested from a command, the
+ * sidebar's progress bar when started from there, and only the status bar spinner for one the
+ * student did not start.
  */
 function downloadSpec(
   actionContext: ReadyActionContext,
@@ -511,8 +547,7 @@ const CAUSE_OF_FAILURE: Record<
   other: "other",
 }
 
-const BROKEN_PACKAGE_SENTENCE =
-  "The exercise on the server is not a valid exercise package; the course staff need to fix it."
+const BROKEN_PACKAGE_SENTENCE = "This exercise is broken on the server. Tell the course staff."
 
 /**
  * The one error a failed download is reported with.
@@ -528,7 +563,7 @@ function failureCause(failedLegs: Error[], failures: ExerciseFailure[]): Error {
   }
   const reasons = [...new Set(failures.flatMap((failure) => failure.reasons).filter(Boolean))]
   const details =
-    reasons.length > 0 ? reasons.join("; ") : "tmc-langs did not report them as downloaded"
+    reasons.length > 0 ? reasons.join("; ") : "The CLI did not report them as downloaded."
   const causes = new Set(failures.map(({ kind }) => CAUSE_OF_FAILURE[kind]))
   const [cause] = causes
   if (causes.size === 1 && cause !== undefined && cause !== "other") {
@@ -549,7 +584,7 @@ function failureCause(failedLegs: Error[], failures: ExerciseFailure[]): Error {
     }
     return langsError({ kind: cause }, details, details, backend)
   }
-  return new ExerciseUpdateError("The download did not complete.", details)
+  return new ExerciseUpdateError("Some exercises could not be downloaded. Try again.", details)
 }
 
 /** The error for exercises of a chapter not open yet, naming it and when it opens. */

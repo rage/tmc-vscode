@@ -101,7 +101,7 @@ suite("Download new exercises command", function () {
     await downloadNewExercises(context)
 
     expect(context.dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to read the selected course.",
+      "Could not read the selected course.",
       expect.objectContaining({ message: "course is missing" }),
     )
     expect(downloadNewExercisesForCourse).not.toHaveBeenCalled()
@@ -114,7 +114,7 @@ suite("Download new exercises command", function () {
     await downloadNewExercises(context)
 
     expect(context.dialog.reportError).toHaveBeenCalledExactlyOnceWith(
-      "Failed to download the new exercises of Python Programming.",
+      "Could not download the new exercises of Python Programming.",
       expect.objectContaining({ message: "connection error" }),
     )
   })

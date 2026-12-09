@@ -11,12 +11,12 @@ import type { ActionRun, ActionSpec } from "../ui/actionRegistry"
 import { runAction } from "../ui/actionRegistry"
 import { recentPolicyChanges } from "../ui/recentPolicyChanges"
 import { shownCourseHome } from "../ui/shownCourseHome"
-import { COURSES_VIEW_ID } from "../ui/treeview/treeview"
+import { SIDEBAR_VIEW_ID } from "../ui/sidebar/viewId"
 import { offerNewExercises } from "./offerNewExercises"
 import { showCourseHomeButton } from "./showCourseHome"
 import { updateExercises } from "./updateExercises"
 
-const REFRESH_FAILED = "Failed to check for course updates."
+const REFRESH_FAILED = "Could not check for course updates."
 
 const REFRESH_BUSY = "A refresh is already in progress."
 
@@ -80,7 +80,7 @@ export async function refreshEverything(
 }
 
 /**
- * {@link refreshEverything} for the Courses view's refresh button: loud, with each finished course
+ * {@link refreshEverything} for the sidebar's refresh button: loud, with each finished course
  * advancing the view's progress bar. A refresh the student did not ask for is waited for first;
  * clicks made meanwhile share this refresh.
  */
@@ -90,7 +90,7 @@ export async function refreshCourses(actionContext: ReadyActionContext): Promise
     {
       key: ActionKeys.global("refresh"),
       label: "Fetching course updates",
-      feedback: { kind: "view", viewId: COURSES_VIEW_ID },
+      feedback: { kind: "view", viewId: SIDEBAR_VIEW_ID },
       screen: { kind: "coursesView" },
       whenRunning: "join",
       conflictsWith: isRefreshKey,
@@ -149,9 +149,8 @@ function reportRefreshWarnings(
 }
 
 /**
- * Notes in its course home each course whose AI policy changed, and what that does to AI
- * assistance: the workspace follows the policy silently, and a refused submit would otherwise be
- * the first sign. A course whose home is not on screen is notified too.
+ * Notes in the sidebar each course whose AI policy changed, with the new rule. A course the
+ * sidebar does not show on screen is notified too.
  */
 function announceAiPolicyChanges(
   { dialog }: ReadyActionContext,

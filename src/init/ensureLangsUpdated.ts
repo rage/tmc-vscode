@@ -253,9 +253,7 @@ async function ensureLangsUpdated(
     return Err(new InitializationError(`This extension has no built-in checksum for ${executable}`))
   }
   if (platform === "linuxmusl64") {
-    void dialog.warningNotification(
-      "This Linux uses musl instead of glibc, so the TestMyCode tools run without Java support: Java exercises cannot be run here.",
-    )
+    void dialog.warningNotification("Java exercises cannot run on this Linux system.")
   }
 
   await removeAbandonedDownloads(cliFolder)
@@ -356,8 +354,8 @@ async function downloadLangs(
   const removeTempFiles = (): Promise<unknown> =>
     Promise.all([removeQuietly(tempPath), removeQuietly(shaTempPath)])
 
-  Logger.info(`Downloading TMC-langs from ${cliUrl} to temporary file ${tempPath}`)
-  const message = `Downloading the TestMyCode tools (${version})…`
+  Logger.info(`Downloading TMC-langs ${version} from ${cliUrl} to temporary file ${tempPath}`)
+  const message = "Setting up TestMyCode…"
   const downloaded = await dialog.progressNotification(
     message,
     async (progress, token) => {

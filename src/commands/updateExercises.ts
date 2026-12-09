@@ -63,8 +63,8 @@ export async function updateExercises(
       whenRunning: "join",
       conflictsWith: (key) => key === ActionKeys.global("backgroundUpdateCheck"),
       failure: shownIn
-        ? { failure: "Failed to check for exercise updates.", shownIn }
-        : { failure: "Failed to check for exercise updates.", silent },
+        ? { failure: "Could not check for exercise updates.", shownIn }
+        : { failure: "Could not check for exercise updates.", silent },
       retry: () => void updateExercises(actionContext, mode, isRequested, courseHome),
     },
     async () => Ok(await checkForExerciseUpdates(actionContext, { forceRefresh: isRequested })),
@@ -113,7 +113,7 @@ export async function updateExercises(
       ])
     }
   }
-  // Offline is what the Courses view and the course home already say; a toast would repeat it.
+  // Offline is what the sidebar already says; a toast would repeat it.
   // A certificate or proxy failure needs its own advice, which they do not give.
   const [firstFailure] = failures.filter(
     ({ error }) =>
@@ -127,9 +127,9 @@ export async function updateExercises(
       Logger.error(`Failed to check ${backendName(backend)} for exercise updates.`, error)
     }
     if (shownIn) {
-      reportFailureIn(dialog, shownIn, "Failed to check for exercise updates.", firstFailure.error)
+      reportFailureIn(dialog, shownIn, "Could not check for exercise updates.", firstFailure.error)
     } else {
-      void dialog.reportError("Failed to check for exercise updates.", firstFailure.error)
+      void dialog.reportError("Could not check for exercise updates.", firstFailure.error)
     }
   }
 
@@ -168,8 +168,7 @@ export async function updateExercises(
     }
     return
   }
-  // A background check offers each update once: the course home and the Courses view's badge
-  // keep showing it.
+  // A background check offers each update once: the sidebar keeps showing it.
   offerUpdates(
     actionContext,
     silent
@@ -179,8 +178,8 @@ export async function updateExercises(
 }
 
 /**
- * Offers to show the course home of the courses with `updates`, unless it is on screen showing
- * one of them already, where its update banner says it.
+ * Offers to show the courses with `updates` in the sidebar, unless it shows one of them already,
+ * where its updates notice says it.
  */
 function offerUpdates(actionContext: ReadyActionContext, updates: readonly ExerciseUpdate[]): void {
   const { userData } = actionContext.startup
@@ -225,13 +224,13 @@ export async function downloadUpdates(
   const result = await withOperation(
     actionContext.dialog,
     {
-      failure: "Failed to update exercises.",
+      failure: "Could not update exercises.",
       silent: isUnrequested,
       isBackground: options.isAnnounced === true,
     },
     async () => {
       const downloaded = await downloadExerciseUpdates(actionContext, updates, isUnrequested)
-      // The failed-update status bar item and course home notice say which failed, and clear
+      // The failed-update status bar item and sidebar notice say which failed, and clear
       // once a later update succeeds, which a notification could not. A lost session still
       // warns: that warning is what offers Log In.
       return downloaded.map(({ updated, warnings }) => ({

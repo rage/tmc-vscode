@@ -103,7 +103,7 @@ suite("Change TMC data path command", function () {
     await changeTmcDataPath(context)
 
     expect(context.dialog.errorNotification).toHaveBeenCalledExactlyOnceWith(
-      "Moving the exercises folder is unavailable: the TestMyCode tools did not report where the exercises folder is.",
+      "Could not find the exercises folder. Restart VS Code and try again.",
       expect.any(Error),
     )
     expect(vscode.window.showOpenDialog).not.toHaveBeenCalled()
@@ -142,7 +142,7 @@ suite("Change TMC data path command", function () {
     await changeTmcDataPath(context)
 
     expect(notifications).toEqual([])
-    expect(errors).toEqual(["Failed to move the exercises folder."])
+    expect(errors).toEqual(["Could not move the exercises folder."])
   })
 })
 

@@ -36,6 +36,8 @@ export interface PanelHost {
   /** Sends `message` to this webview alone, kept for a reload if it targets `route`. */
   post: (message: PanelMessage) => void
   closeSidePanel: () => void
+  /** Closes this webview's own screen; does nothing in the sidebar, which stays. */
+  close: () => void
   /** Shows `route`, focused, in the other webview. */
   showBeside: (route: Panel) => void
 }
@@ -114,7 +116,7 @@ export async function dispatch(
   try {
     if (handler.requiresReady && !isReady(actionContext)) {
       fail(
-        "This action is unavailable.",
+        "TestMyCode did not start properly. Restart VS Code and try again.",
         new InitializationError("The extension did not initialize properly"),
       )
       return
@@ -132,7 +134,7 @@ export async function dispatch(
     }
   } catch (error) {
     Logger.error(`Failed to handle "${message.type}" from the webview`, error)
-    fail("Something went wrong while handling that action.", toError(error))
+    fail("That did not work. Try again.", toError(error))
   } finally {
     // Ends the button's wait on the host; what the message started shows in `runningActions`.
     if (tracked) {
@@ -146,10 +148,8 @@ function trackedActionOf(
   message: WebviewToExtension,
 ): Pick<Extract<PanelMessage, { type: "actionSettled" }>, "target" | "actionId"> | undefined {
   if (
-    message.type === "courseAction" ||
-    message.type === "courseExerciseAction" ||
     message.type === "exerciseAction" ||
-    message.type === "installLanguageExtension" ||
+    message.type === "sidebarAction" ||
     (message.type === "runCommand" && message.actionId !== undefined)
   ) {
     const { sourcePanel, actionId } = message
@@ -162,9 +162,7 @@ function trackedActionOf(
 
 /** `route`, if it is a screen that lists the failures of what it started. */
 function failureScreenOf(route: Panel | undefined): FailureScreen | undefined {
-  return route?.type === "CourseDetails" || route?.type === "ExerciseSubmission"
-    ? { id: route.id, type: route.type }
-    : undefined
+  return route?.type === "ExerciseSubmission" ? { id: route.id, type: route.type } : undefined
 }
 
 function reply(

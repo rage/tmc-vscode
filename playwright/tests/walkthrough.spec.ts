@@ -3,10 +3,9 @@ import type { Locator, Page } from "@playwright/test"
 
 import { vsCodeTest } from "../fixtures"
 import { AddCoursePage } from "../pages/add-course"
-import { CourseHomePage } from "../pages/course-home"
-import { CoursesViewPage } from "../pages/courses-view"
 import { MoocLoginPage } from "../pages/mooc-login"
 import { QuickPickPage } from "../pages/quick-pick"
+import { SidebarPage } from "../pages/sidebar"
 import { TmcPage } from "../pages/tmc"
 
 function walkthroughStep(page: Page, title: string): Locator {
@@ -38,7 +37,7 @@ vsCodeTest.describe(() => {
   vsCodeTest.use({ seedTmcCredentials: false, isCoursesMoocFiEnabled: true })
 
   vsCodeTest(
-    "logging in from the walkthrough goes on to the add-course screen, then the course home",
+    "logging in from the walkthrough goes on to the add-course screen, then the sidebar",
     async ({ page, webview }) => {
       const courseTitle = "MOOC Python Course"
       await new TmcPage(page, webview).openMenu()
@@ -55,16 +54,15 @@ vsCodeTest.describe(() => {
       const addCourse = new AddCoursePage(page, webview)
       await addCourse.expectShown()
       await addCourse.addMoocCourse(courseTitle)
-      await new CourseHomePage(page, webview).expectShown(courseTitle)
-      const coursesView = new CoursesViewPage(page, webview)
-      await coursesView.goto()
-      await expect(coursesView.row(courseTitle)).toBeVisible()
+      const sidebar = new SidebarPage(page, webview)
+      await sidebar.goto()
+      await sidebar.expectCourse(courseTitle)
     },
   )
 
   vsCodeTest("the Add Course step opens the add-course screen", async ({ page, webview }) => {
     const loginScreen = new MoocLoginPage(page, webview)
-    await loginScreen.gotoFromCoursesView()
+    await loginScreen.gotoFromSidebar()
     await expect(loginScreen.statusBarMessage("Logged in.")).toBeVisible()
     const addCourseTab = page.getByRole("tab", { name: /^Add Course/ })
     await addCourseTab.hover()
@@ -82,22 +80,20 @@ vsCodeTest.describe(() => {
 vsCodeTest(
   "running tests and submitting from the results screen tick off their walkthrough steps",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const course = "Python Course"
     const exercise = "01_passing_exercise"
 
-    await vsCodeTest.step("download an exercise and open the course workspace", async () => {
-      await coursesView.goto()
-      await coursesView.addNewCourse(course)
-      await coursesView.expand(coursesView.row(course))
-      await coursesView.runInlineAction(coursesView.row(exercise), "Download")
-      await coursesView.openCourseWorkspace(course)
+    await vsCodeTest.step("open an exercise, which opens the course workspace", async () => {
+      await sidebar.goto()
+      await sidebar.addNewCourse(course)
+      await sidebar.expandPart("Part 1")
+      await sidebar.openExercise(exercise)
     })
 
     await vsCodeTest.step("run the tests and submit from the results screen", async () => {
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(course))
-      await coursesView.runInlineAction(coursesView.row(exercise), "Run Tests")
+      await sidebar.goto()
+      await sidebar.blockButton("Run Tests").click()
       const sidePanel = new TmcPage(page, webview).getSidePanel()
       await expect(
         sidePanel.getByRole("heading", { name: "Tests pass on your computer" }),
@@ -112,13 +108,11 @@ vsCodeTest(
       "the walkthrough has both steps ticked, also in a new window",
       async () => {
         // A window opened later, as a course workspace's is, knows the milestones only from storage.
-        await coursesView.reloadingWindow(() =>
-          coursesView.runPaletteCommand("Developer: Reload Window"),
-        )
-        await coursesView.goto()
-        await expect(coursesView.row(course)).toBeVisible({ timeout: 30_000 })
-        await coursesView.runPaletteCommand("TestMyCode: Get Started")
-        await coursesView.expectWalkthroughShown()
+        await sidebar.reloadingWindow(() => sidebar.runPaletteCommand("Developer: Reload Window"))
+        await sidebar.goto()
+        await sidebar.expectCourse(course)
+        await sidebar.runPaletteCommand("TestMyCode: Get Started")
+        await sidebar.expectWalkthroughShown()
         for (const step of ["Run Tests", "Submit"]) {
           await expect(
             walkthroughStep(page, step).locator(".codicon-getting-started-step-checked"),
@@ -137,10 +131,9 @@ vsCodeTest(
 // The walkthrough tab is no exercise file, and a button passes no course, so a step's button
 // must not need either.
 vsCodeTest(
-  "the exercise steps' buttons open the course home and the exercise to continue with",
+  "the exercise steps' buttons show the sidebar and open the exercise to continue with",
   async ({ page, webview }) => {
-    const coursesView = new CoursesViewPage(page, webview)
-    const courseHome = new CourseHomePage(page, webview)
+    const sidebar = new SidebarPage(page, webview)
     const quickPick = new QuickPickPage(page)
     const course = "Python Course"
     const errorToasts = page.locator(".notifications-toasts .codicon-error")
@@ -149,37 +142,33 @@ vsCodeTest(
       .getByLabel("Run Tests", { exact: true })
 
     async function clickStepButton(step: string, button: string): Promise<void> {
-      await coursesView.runPaletteCommand("TestMyCode: Get Started")
+      await sidebar.runPaletteCommand("TestMyCode: Get Started")
       await walkthroughStep(page, step).click()
       await walkthroughStep(page, step).getByRole("button", { name: button, exact: true }).click()
     }
 
-    await vsCodeTest.step("Download and Open Exercises opens the course home", async () => {
-      await coursesView.goto()
-      await coursesView.addNewCourse(course)
-      const courseTab = page.getByRole("tab", { name: new RegExp(`^${course}`) })
-      await courseTab.hover()
-      await courseTab.getByRole("button", { name: /^Close/ }).click()
+    await vsCodeTest.step("Download and Open Exercises shows the sidebar", async () => {
+      await sidebar.goto()
+      await sidebar.addNewCourse(course)
+      await sidebar.runPaletteCommand("View: Close Primary Side Bar")
+      await expect(sidebar.courseDropdown()).toBeHidden()
 
-      await clickStepButton("Download and Open Exercises", "Open Course Home")
+      await clickStepButton("Download and Open Exercises", "Show the Sidebar")
 
-      await courseHome.expectShown(course)
+      await sidebar.expectCourse(course)
       await quickPick.expectClosed()
       await expect(errorToasts).toHaveCount(0)
     })
 
-    await vsCodeTest.step("download an exercise and open the course workspace", async () => {
-      await coursesView.goto()
-      await coursesView.expand(coursesView.row(course))
-      await coursesView.runInlineAction(coursesView.row("01_passing_exercise"), "Download")
-      await coursesView.openCourseWorkspace(course)
-      // Wait for the reopened window's Course Details, or it opens over the walkthrough.
-      await courseHome.expectShown(course)
+    await vsCodeTest.step("open an exercise, which opens the course workspace", async () => {
+      await sidebar.goto()
+      await sidebar.expandPart("Part 1")
+      await sidebar.openExercise("01_passing_exercise")
     })
 
     for (const step of ["Run Tests", "Submit"]) {
       await vsCodeTest.step(`${step} opens the exercise to continue with`, async () => {
-        await coursesView.runPaletteCommand("View: Close All Editors")
+        await sidebar.runPaletteCommand("View: Close All Editors")
         await expect(runTests).toBeHidden()
 
         await clickStepButton(step, "Continue with an Exercise")
