@@ -16,7 +16,7 @@ import { downloadAndUnzipVSCode } from "@vscode/test-electron"
 
 import { CLIENT_CONFIG_DIR_NAME, MOCK_BACKEND_URL, tmcCredentials } from "../backend/mockSession"
 import { VSCODE_TEST_VERSION } from "../config"
-import { PANEL_WEBVIEW_SELECTOR } from "./pages/tmc"
+import { PANEL_WEBVIEW_SELECTOR, registerWebviewSelectors } from "./pages/tmc"
 
 const rootPath = resolve(__dirname, "..")
 
@@ -83,7 +83,7 @@ export function extensionGlobalStorage(userDataDir: string): string {
 export function tmcWebview(page: Page): FrameLocator {
   // The inner frame's title tracks the tab title, so match the extension id in the outer URL.
   return page
-    .frameLocator(`${PANEL_WEBVIEW_SELECTOR}:visible`)
+    .frameLocator(`${PANEL_WEBVIEW_SELECTOR} >> visible=true`)
     .last()
     .frameLocator("iframe#active-frame")
 }
@@ -276,6 +276,7 @@ export const customTestFixtures: Fixtures<
     }
     await resetMockBackend("mooc")
     await resetMockBackend("tmc")
+    await registerWebviewSelectors()
     const electronApp = await electron.launch({
       executablePath: await downloadAndUnzipVSCode(VSCODE_TEST_VERSION),
       // On macOS the first launch against the login keychain stalls the window behind a native

@@ -139,7 +139,7 @@ vsCodeTest(
       }
       await sidebar.goto()
       await sidebar.addNewMoocCourse(MOOC_COURSE)
-      await sidebar.expandPart(MOOC_COURSE)
+      await sidebar.expandPart("Exercises")
       await openCourseWorkspace(page, MOOC_COURSE, true, () => sidebar.row(MOOC_EXERCISE).click())
       // The window reloaded into the course workspace, named after its file.
       await expect(page).toHaveTitle(/\(mooc\)/)

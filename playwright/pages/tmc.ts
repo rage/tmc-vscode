@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test"
+import { expect, selectors } from "@playwright/test"
 import type { FrameLocator, Locator, Page } from "@playwright/test"
 
 const MAX_ACTIVATION_CLICKS = 3
@@ -62,24 +62,54 @@ export async function expectVisibleInWebview(target: Locator, timeout = 30_000):
 
 const SIDEBAR_OPEN_TIMEOUT_MS = 30_000
 
-const FRAME = 'iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'
-
 /**
- * This extension's webview frames in editor panels. VS Code 1.100 marks a panel's overlay with
- * the editor element it follows. 1.149 leaves that attribute empty on every overlay, so there
- * only `purpose=webviewView` tells the sidebar apart, and both versions drop it from a view frame
- * re-created on reshow: on 1.149 a reshown sidebar matches neither selector.
+ * The selector engine behind {@link SIDEBAR_WEBVIEW_SELECTOR} and {@link PANEL_WEBVIEW_SELECTOR}.
+ * Nothing on a webview's frame says whether it is a view or an editor panel on every VS Code
+ * version: 1.149 marks a view only in the URL of its first frame, and re-creates the frame on
+ * reshow without it. So a frame is the sidebar's when it lies over the side bar.
  */
-export const PANEL_WEBVIEW_SELECTOR = [
-  `div[data-parent-flow-to-element-id^="webview-editor-element"] > ${FRAME}`,
-  `div[data-parent-flow-to-element-id=""] > ${FRAME}:not([src*="purpose=webviewView"])`,
-].join(", ")
+function webviewSelectorEngine(): {
+  query: (root: ParentNode, surface: string) => Element | null
+  queryAll: (root: ParentNode, surface: string) => Element[]
+} {
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes only this function into the page
+  const queryAll = (root: ParentNode, surface: string): Element[] => {
+    const sideBar = document
+      .querySelector('[id="workbench.parts.sidebar"]')
+      ?.getBoundingClientRect()
+    const isOverSideBar = (frame: Element): boolean => {
+      const box = frame.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      const y = box.top + box.height / 2
+      return (
+        sideBar !== undefined &&
+        box.width > 0 &&
+        x >= sideBar.left &&
+        x <= sideBar.right &&
+        y >= sideBar.top &&
+        y <= sideBar.bottom
+      )
+    }
+    return [
+      ...root.querySelectorAll('iframe.webview.ready[src*="extensionId=moocfi.test-my-code"]'),
+    ].filter((frame) => isOverSideBar(frame) === (surface === "sidebar"))
+  }
+  return { query: (root, surface) => queryAll(root, surface)[0] ?? null, queryAll }
+}
 
-/** The sidebar's frame; see {@link PANEL_WEBVIEW_SELECTOR} for how versions mark it. */
-export const SIDEBAR_WEBVIEW_SELECTOR = [
-  `div:not([data-parent-flow-to-element-id]) > ${FRAME}`,
-  `div[data-parent-flow-to-element-id=""] > ${FRAME}[src*="purpose=webviewView"]`,
-].join(", ")
+let webviewSelectorsRegistered: Promise<void> | undefined
+
+/** Registers the engine the webview selectors use; await it before launching VS Code. */
+export function registerWebviewSelectors(): Promise<void> {
+  webviewSelectorsRegistered ??= selectors.register("tmc-webview", webviewSelectorEngine)
+  return webviewSelectorsRegistered
+}
+
+/** This extension's webview frames in editor panels, shown or hidden. */
+export const PANEL_WEBVIEW_SELECTOR = "tmc-webview=panel"
+
+/** The sidebar's webview frame. */
+export const SIDEBAR_WEBVIEW_SELECTOR = "tmc-webview=sidebar"
 
 export class TmcPage {
   public constructor(
@@ -187,7 +217,7 @@ export class TmcPage {
 
   public getSidePanel(): FrameLocator {
     return this.page
-      .frameLocator(`${PANEL_WEBVIEW_SELECTOR}:visible`)
+      .frameLocator(`${PANEL_WEBVIEW_SELECTOR} >> visible=true`)
       .last()
       .frameLocator("iframe#active-frame")
   }
