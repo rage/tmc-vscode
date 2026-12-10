@@ -37,6 +37,8 @@ export type PartMenuAction = z.infer<typeof PartMenuActionSchema>
 export interface ExerciseMenuFacts {
   isLoggedIn: boolean
   isOnDisk: boolean
+  /** Its folder is in this window's workspace, which the Explorer shows. */
+  isInWorkspace: boolean
   /** The course no longer lists it. */
   isRemoved: boolean
   isDownloading: boolean
@@ -65,7 +67,7 @@ export function exerciseMenuActions(facts: ExerciseMenuFacts): ExerciseMenuActio
     exercisePage: facts.hasMaterialUrl,
     modelSolution: isOnDisk && facts.hasModelSolution,
     getHelp: canUseBackend && !isSubmitRefused && !facts.isPassed,
-    revealInExplorer: isOnDisk,
+    revealInExplorer: isOnDisk && facts.isInWorkspace,
     revealInOS: isOnDisk,
     copyLink: facts.hasMaterialUrl,
     download: !isOnDisk && isLoggedIn && !isRemoved && !facts.isDownloading,

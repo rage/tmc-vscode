@@ -16,7 +16,7 @@
     submissionSize: "Submission Size",
     modelSolution: "Model Solution",
     reset: "Reset Exercise…",
-    download: "Download",
+    download: "Download Exercise",
   }
 
   const ACTION_ICONS: Partial<Record<SidebarExerciseAction, string>> = {

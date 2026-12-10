@@ -5,6 +5,7 @@ import * as vscode from "vscode"
 import type { RunResult, TestResult } from "../../shared/langsSchema"
 import {
   BaseError,
+  isSubmissionUnderWay,
   submitRefusalOf,
   submitRefusalSentence,
   withDistinctKeys,
@@ -519,10 +520,7 @@ function showLocalRunInResults(
   viewOf: (shownAt: number) => SubmissionView,
 ): "shown" | "busy" | "noPanel" {
   const latest = submissionViews.latestFor(exercise.id)
-  if (
-    latest &&
-    (latest.view.canKeepWaiting || ["uploading", "grading"].includes(latest.view.phase))
-  ) {
+  if (latest && isSubmissionUnderWay(latest.view)) {
     return "busy"
   }
   const panel = exerciseResultsPanel(actionContext, exercise)

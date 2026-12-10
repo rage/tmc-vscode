@@ -149,5 +149,5 @@ export async function openExerciseOpenedBySwitch(
     Logger.warn("Failed to open the exercise after the workspace switch", opened.val)
     return
   }
-  await showExerciseSourceFile(actionContext, exercise)
+  await showExerciseSourceFile(actionContext, exercise, false)
 }

@@ -75,16 +75,9 @@ export async function performSidebarExerciseAction(
       await showCourseHomeAfterLastExercise(courseId)
       return
     case "exercisePage": {
-      const exercise = stored.ok ? stored.val.exercise : undefined
-      const url = exercise?.kind === "mooc" ? exerciseMaterialUrl(exercise.data) : undefined
+      const url = exercisePageUrlOrReport(actionContext, exerciseId)
       if (url) {
         await openWebLink(url)
-      } else {
-        reportFailureIn(
-          actionContext.dialog,
-          shownIn,
-          "This exercise has no page in the course material.",
-        )
       }
       return
     }
@@ -107,4 +100,28 @@ export async function performSidebarExerciseAction(
     default:
       assertUnreachable(action)
   }
+}
+
+/**
+ * The exercise's page in the course material; `undefined` when it has none, which is reported in
+ * the sidebar, or when no course holds it.
+ */
+export function exercisePageUrlOrReport(
+  actionContext: ReadyActionContext,
+  exerciseId: ExerciseIdentifier,
+): string | undefined {
+  const stored = actionContext.startup.userData.getExercise(exerciseId)
+  if (stored.err) {
+    return undefined
+  }
+  const { exercise, course } = stored.val
+  const url = exercise.kind === "mooc" ? exerciseMaterialUrl(exercise.data) : undefined
+  if (!url) {
+    reportFailureIn(
+      actionContext.dialog,
+      shownCourseHome.failureSink(LocalCourseData.getCourseId(course)),
+      "This exercise has no page in the course material.",
+    )
+  }
+  return url
 }

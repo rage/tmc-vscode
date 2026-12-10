@@ -166,7 +166,7 @@ export function exerciseFolderLists(
     "test-my-code:NoExercisePageExerciseFolders": [],
   }
   for (const { id, courseId, uri } of exercises) {
-    const folder = uri.fsPath
+    const folder = explorerPathOf(uri)
     lists["test-my-code:ExerciseFolders"].push(folder)
     if (isPythonExercise(folder)) {
       lists["test-my-code:PythonExerciseFolders"].push(folder)
@@ -193,10 +193,20 @@ export function exerciseFolderLists(
 }
 
 /**
- * Keeps the {@link ExerciseFolderLists} keys equal to the exercises' folders. An Explorer menu
- * entry reads them as `resourcePath in <key>`, the only per-folder test a `when` clause has; it
- * matches an exercise's own folder, not the files inside it, so an entry hidden by one of the
- * negative lists still shows on a file.
+ * The path the Explorer gives `folder` as `resourcePath`: its workspace folder's own spelling,
+ * whose case can differ on Windows, where a `when` clause's `in` still compares exactly.
+ */
+function explorerPathOf(folder: vscode.Uri): string {
+  const root = vscode.workspace.getWorkspaceFolder(folder)?.uri.fsPath
+  // Equal up to case means it is the workspace folder itself.
+  return root?.toLowerCase() === folder.fsPath.toLowerCase() ? root : folder.fsPath
+}
+
+/**
+ * Keeps the {@link ExerciseFolderLists} keys equal to the exercises' folders. Explorer menu
+ * entries test `resourcePath in <key>`, which matches only the exercise folder itself, never the
+ * files inside it: a negative list still shows the entry on files, a positive one needs a file
+ * test.
  */
 export function trackExerciseFolders(
   workspaceManager: Pick<WorkspaceManager, "getExercises" | "onDidChangeExercises">,
@@ -214,9 +224,21 @@ export function trackExerciseFolders(
       void vscode.commands.executeCommand("setContext", key, folders)
     }
   }
+  // A bulk download fires an event per exercise; each update walks every exercise.
+  let pendingUpdate: ReturnType<typeof setTimeout> | undefined
+  const scheduleUpdate = (): void => {
+    pendingUpdate ??= setTimeout(() => {
+      pendingUpdate = undefined
+      update()
+    }, FOLDER_LISTS_UPDATE_DELAY_MS)
+  }
   const subscriptions = [workspaceManager.onDidChangeExercises, userData.onDidChangeCourses].map(
-    (event) => event(update),
+    (event) => event(scheduleUpdate),
   )
   update()
-  return vscode.Disposable.from(...subscriptions)
+  return vscode.Disposable.from(...subscriptions, {
+    dispose: () => clearTimeout(pendingUpdate),
+  })
 }
+
+const FOLDER_LISTS_UPDATE_DELAY_MS = 50

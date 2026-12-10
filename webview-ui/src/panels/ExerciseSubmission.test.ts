@@ -1505,6 +1505,21 @@ suite("ExerciseSubmission panel (running tests again)", () => {
     expect(screen.getByRole("button", { name: "Run Tests" })).toBeInTheDocument()
   })
 
+  test("keeps showing a grading under way, which the host does not replace with the run", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, inProgressView("grading", { steps: ["Compiling"] }))
+    await screen.findByText("Compiling")
+
+    showRunningActions([testing(panel)])
+    await tick()
+    showRunningActions([])
+    await tick()
+
+    expect(screen.queryByRole("heading", { name: "Running tests…" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "No test results" })).not.toBeInTheDocument()
+    expect(screen.getByText("Compiling")).toBeInTheDocument()
+  })
+
   test("clears a submission result too", async () => {
     render(ExerciseSubmission, { props: { panel } })
     showTmcResult(submissionFinished({ all_tests_passed: true }))

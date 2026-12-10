@@ -25,8 +25,9 @@
   }
 
   /**
-   * The pinned course bar: a dropdown naming the shown course and a menu of course actions. The dropdown opens the course list as a popover over the exercise
-   * list, which dims behind it; Escape or a click outside closes it.
+   * The pinned course bar: a dropdown naming the shown course, opening the course list as a
+   * popover over the dimmed exercise list, and a menu of course actions. Escape or an outside
+   * click closes the popover.
    */
   let { course, courses, account, switchClosesOpenFolder, send, isPending, onopenlink }: Props =
     $props()

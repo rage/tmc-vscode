@@ -210,6 +210,7 @@ suite("the sidebar's context menus", function () {
   const BASE = {
     isLoggedIn: true,
     isOnDisk: true,
+    isInWorkspace: true,
     isRemoved: false,
     isDownloading: false,
     isSubmitRefused: false,
@@ -278,6 +279,13 @@ suite("the sidebar's context menus", function () {
       "revealInOS",
       "copyLink",
     ])
+  })
+
+  test("Reveal in Explorer View needs the folder in this window's workspace", function () {
+    const actions = exerciseMenuActions({ ...BASE, isInWorkspace: false })
+
+    expect(actions).not.toContain("revealInExplorer")
+    expect(actions).toContain("revealInOS")
   })
 
   test("Run Program needs a Python exercise on disk", function () {

@@ -450,6 +450,21 @@ describe("the exercise block", function () {
     expect(block.actions).toEqual(["showResults", "submissionSize"])
   })
 
+  test("a passed exercise past its deadline offers neither Submit nor Get Help", function () {
+    const of = course([
+      exercise("a", { passed: true, awardedPoints: 1, deadline: YESTERDAY }),
+      exercise("b"),
+    ])
+    const { context, current } = inWorkspace(of, "a")
+
+    const block = exerciseBlock(build(context, current))
+
+    expect(block.status).toBe("passed")
+    expect(block.actions).not.toContain("submit")
+    expect(block.menu).not.toContain("submit")
+    expect(block.buttons).toContainEqual({ action: "getHelp", isAvailable: false })
+  })
+
   test("a passed exercise with nothing after it offers Course Home", function () {
     const of = course([exercise("a", { passed: true, awardedPoints: 1 })])
     const { context, current } = inWorkspace(of, "a")
@@ -780,6 +795,20 @@ describe("the context menus", function () {
 
     expect(rowOf(loggedIn, "b")?.menu).toEqual(["open", "download"])
     expect(rowOf(loggedOut, "b")?.menu).toEqual(["open"])
+  })
+
+  test("the block's More menu offers Download exactly when the context menu does", function () {
+    const of = course([exercise("a"), exercise("b")])
+    const { current } = inWorkspace(of, "a")
+    const blockOf = (isLoggedIn: boolean) =>
+      exerciseBlock(
+        build(contextFor({ courses: [of], openCourse: of, onDisk: [], isLoggedIn }), current),
+      )
+
+    expect(blockOf(true).actions).toContain("download")
+    expect(blockOf(true).menu).toContain("download")
+    expect(blockOf(false).actions).not.toContain("download")
+    expect(blockOf(false).menu).not.toContain("download")
   })
 
   test("a part offers Download All while exercises are missing, and its page when it has one", function () {

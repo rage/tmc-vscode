@@ -1,5 +1,33 @@
 # Changelog
 
+## [3.9.5] - 2026-12-09
+
+### Added
+
+- Run Program runs a Python exercise's program in a terminal, where you can type its input. It is the first button of the sidebar's exercise block, a ▶ Run above the program's main block, and a button in the editor title bar next to Run Tests. It uses the Python extension when it is installed.
+- Right-clicking an exercise or a part in the sidebar opens a menu of what you can do with it, such as Submit, Show Results, Reveal in Explorer View, Copy Exercise Link, or Download All Exercises in Part.
+- Opening an exercise from the sidebar or with Open Next Exercise switches to the Explorer and shows the exercise's files. Turn off `testMyCode.revealOpenedExerciseInExplorer` to stay in the sidebar.
+- The results screen always has Show Submission in Browser once your submission has been received, even while it is being graded.
+- A passed exercise with nothing after it offers Course Home, in the sidebar and on the results screen.
+
+### Changed
+
+- The sidebar's exercise block leads with Run Program (Run Tests for exercises not in Python) and Exercise Page. Run Tests, Get Help and Model Solution are buttons on the second row, with Log In to Submit or Next Exercise after them, and the rest is in the "…" menu.
+- Submit is offered on the results screen after every test run, as the main button when all tests pass. Before a run, it is in the sidebar's "…" menu and the command palette. The editor title bar no longer shows it.
+- The pass prompt on the results screen no longer has Not Now.
+- Running the tests again clears the old results at once and shows the run in progress, wherever you started it, and the new result is highlighted when it arrives.
+- An exercise whose tests all pass but which you have not submitted has its own check mark in the sidebar and the Explorer.
+- Every exercise folder in the Explorer has a status marker, with the same symbols and words as the sidebar, and the markers update as soon as anything changes.
+- The sidebar says why a submission would be refused, and that Run Tests waits while a submission is graded.
+- Clicking an exercise in the sidebar shows a spinner on its row at once, and the open exercise's row is marked.
+- Clicking the exercise in the status bar shows it in the sidebar instead of a list of actions.
+- The Explorer's TestMyCode menu shows only on exercises, offers the same actions as the sidebar, and hides the ones that do not apply.
+- The open course list in the sidebar stands out from what is behind it, and its secondary text is easier to read in every theme. Deadline passed and removed exercises are no longer grayed out.
+
+### Removed
+
+- The points meter and the points text in the sidebar's course bar, course list and part headings. The course home still shows your points.
+
 ## [3.9.4] - 2026-12-08
 
 ### Added

@@ -10,7 +10,7 @@
     SubmissionView,
     WebviewError,
   } from "../../../shared/lib"
-  import { ActionKeys, withoutLogIn } from "../../../shared/lib"
+  import { ActionKeys, isSubmissionUnderWay, withoutLogIn } from "../../../shared/lib"
   import type { BarAction } from "../components/ActionBar.svelte"
   import ActionBar from "../components/ActionBar.svelte"
   import type { MenuAction } from "../components/ActionMenu.svelte"
@@ -79,8 +79,12 @@
     }
     if (!isRunningTestsNoted) {
       isRunningTestsNoted = true
-      viewBeforeRun = untrack(() => latest)
-      isResultFresh = false
+      const shown = untrack(() => latest)
+      // The host keeps showing a submission under way instead of the run's results.
+      if (!shown || !isSubmissionUnderWay(shown)) {
+        viewBeforeRun = shown
+        isResultFresh = false
+      }
     }
   })
   const isResultCleared = $derived(latest !== undefined && latest === viewBeforeRun)

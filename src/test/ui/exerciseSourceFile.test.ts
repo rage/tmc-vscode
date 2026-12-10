@@ -25,11 +25,18 @@ function contextWith(
   }
 }
 
+const WORKSPACE_FOLDER: vscode.WorkspaceFolder = {
+  index: 0,
+  name: "course",
+  uri: vscode.Uri.file("/"),
+}
+
 suite("showExerciseSourceFile", function () {
   const initialTabGroups = vscode.window.tabGroups
 
   beforeEach(function () {
     vi.spyOn(vscode.window, "showTextDocument").mockResolvedValue({} as vscode.TextEditor)
+    vi.spyOn(vscode.workspace, "getWorkspaceFolder").mockReturnValue(WORKSPACE_FOLDER)
   })
 
   afterEach(function () {
@@ -162,6 +169,54 @@ suite("showExerciseSourceFile", function () {
     )
   })
 
+  test("retries the reveal while the Explorer has yet to list a folder just added", async function () {
+    const root = makeTmpDirs({ "src/main.py": "" })
+    let isListed = false
+    const executeCommand = vi
+      .spyOn(vscode.commands, "executeCommand")
+      .mockImplementation(async (command) => {
+        if (command === "revealInExplorer" && !isListed) {
+          isListed = true
+          throw new Error("Tree element not found")
+        }
+        return undefined
+      })
+    const context = contextWith(async () => Ok(["src"]), true)
+
+    await showExerciseSourceFile(context, { uri: vscode.Uri.file(root), exerciseSlug: "main" })
+
+    expect(
+      executeCommand.mock.calls.filter(([command]) => command === "revealInExplorer"),
+    ).toHaveLength(2)
+    expect(executeCommand).toHaveBeenLastCalledWith("workbench.action.focusActiveEditorGroup")
+  })
+
+  test("reveals a file outside the workspace once its folder joins it", async function () {
+    const root = makeTmpDirs({ "src/main.py": "" })
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    const inWorkspace = vi.spyOn(vscode.workspace, "getWorkspaceFolder").mockReturnValue(undefined)
+    let onFoldersChanged: (() => void) | undefined
+    vi.spyOn(vscode.workspace, "onDidChangeWorkspaceFolders").mockImplementation((listener) => {
+      onFoldersChanged = listener as () => void
+      return new vscode.Disposable(() => {})
+    })
+    const context = contextWith(async () => Ok(["src"]), true)
+
+    await showExerciseSourceFile(context, { uri: vscode.Uri.file(root), exerciseSlug: "main" })
+    expect(executeCommand).not.toHaveBeenCalled()
+
+    inWorkspace.mockReturnValue(WORKSPACE_FOLDER)
+    onFoldersChanged?.()
+
+    await vi.waitFor(() =>
+      expect(executeCommand).toHaveBeenLastCalledWith("workbench.action.focusActiveEditorGroup"),
+    )
+    expect(executeCommand).toHaveBeenCalledWith(
+      "revealInExplorer",
+      expect.objectContaining({ fsPath: vscode.Uri.file(path.join(root, "src/main.py")).fsPath }),
+    )
+  })
+
   test("leaves the Explorer alone when the setting is off", async function () {
     const root = makeTmpDirs({ "src/main.py": "" })
     const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
@@ -169,6 +224,21 @@ suite("showExerciseSourceFile", function () {
 
     await showExerciseSourceFile(context, { uri: vscode.Uri.file(root), exerciseSlug: "main" })
 
+    expect(executeCommand).not.toHaveBeenCalled()
+  })
+
+  test("leaves the Explorer alone in a window that has just opened the course workspace", async function () {
+    const root = makeTmpDirs({ "src/main.py": "" })
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    const context = contextWith(async () => Ok(["src"]), true)
+
+    await showExerciseSourceFile(
+      context,
+      { uri: vscode.Uri.file(root), exerciseSlug: "main" },
+      false,
+    )
+
+    expect(vscode.window.showTextDocument).toHaveBeenCalled()
     expect(executeCommand).not.toHaveBeenCalled()
   })
 

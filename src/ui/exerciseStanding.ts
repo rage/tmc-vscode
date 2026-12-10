@@ -1,3 +1,5 @@
+import { upperFirst } from "lodash"
+
 import type {
   CourseIdentifier,
   ExerciseIdentifier,
@@ -179,8 +181,4 @@ export function standingOf(exercise: ExerciseView, now: Date): Standing {
     return plain("inProgress", "Submitted", latest.headline)
   }
   return plain("notStarted", null, "Not started yet")
-}
-
-function upperFirst(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
 }

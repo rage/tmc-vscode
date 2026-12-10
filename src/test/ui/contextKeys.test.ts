@@ -245,6 +245,10 @@ const folder = (slug: string): WorkspaceExercise =>
 
 suite("exerciseFolderLists", function () {
   const course = moocLocalCourse()
+  afterEach(function () {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
   function storedOf(exercises: Record<string, Parameters<typeof moocCourseExercise>[0]>) {
     return {
       getCourse: () => Ok(course),
@@ -280,6 +284,19 @@ suite("exerciseFolderLists", function () {
     })
   })
 
+  test("spells a folder as its workspace folder does, which the Explorer compares exactly", function () {
+    const root = vscode.Uri.file("/TMC/open")
+    vi.spyOn(vscode.workspace, "getWorkspaceFolder").mockReturnValue({
+      index: 0,
+      name: "open",
+      uri: root,
+    })
+
+    const lists = exerciseFolderLists([folder("open")], storedOf({}), new Date())
+
+    expect(lists["test-my-code:ExerciseFolders"]).toEqual([root.fsPath])
+  })
+
   test("lists the folders of Python exercises", function () {
     const python = exerciseIn({ "src/main.py": "" })
     const java = exerciseIn({ "pom.xml": "", "src/Main.java": "" })
@@ -294,6 +311,7 @@ suite("exerciseFolderLists", function () {
   })
 
   test("trackExerciseFolders sets every list, and again only when one changes", function () {
+    vi.useFakeTimers()
     const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
     const [workspaceManager, workspace] = createWorkspaceMangerMock()
     workspace.getExercises = [folder("a")]
@@ -305,11 +323,19 @@ suite("exerciseFolderLists", function () {
     })
     const setsAfterStart = executeCommand.mock.calls.length
     changed.fire(undefined)
+    vi.runAllTimers()
 
     expect(setsAfterStart).toBe(6)
     expect(executeCommand).toHaveBeenCalledWith("setContext", "test-my-code:ExerciseFolders", [
       vscode.Uri.file("/tmc/a").fsPath,
     ])
     expect(executeCommand.mock.calls).toHaveLength(setsAfterStart)
+
+    workspace.getExercises = [folder("a"), folder("b")]
+    changed.fire(undefined)
+    changed.fire(undefined)
+    vi.runAllTimers()
+
+    expect(executeCommand.mock.calls).toHaveLength(setsAfterStart * 2)
   })
 })

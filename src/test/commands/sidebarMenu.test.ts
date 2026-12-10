@@ -18,7 +18,8 @@ import { createMockActionContext } from "../mocks/actionContext"
 import { createDialogMock } from "../mocks/dialog"
 
 vi.mock("../../utilities/webLink", () => ({ openWebLink: vi.fn(async () => true) }))
-vi.mock("../../ui/sidebar/exerciseActions", () => ({
+vi.mock("../../ui/sidebar/exerciseActions", async (importActual) => ({
+  ...(await importActual<typeof import("../../ui/sidebar/exerciseActions")>()),
   performSidebarExerciseAction: vi.fn(async () => {}),
 }))
 vi.mock("../../actions", () => ({
@@ -103,7 +104,6 @@ suite("runExerciseMenuAction", function () {
   })
 
   test.each([
-    ["runTests", "tmc.testExercise"],
     ["revealInExplorer", "revealInExplorer"],
     ["revealInOS", "revealFileInOS"],
   ] as const)("%s runs %s on the exercise's folder", async function (action, command) {
@@ -126,7 +126,7 @@ suite("runExerciseMenuAction", function () {
     expect(writeText).toHaveBeenCalledExactlyOnceWith(`${PAGE}#on-disk`)
   })
 
-  test.each(["open", "submit", "download", "reset", "exercisePage"] as const)(
+  test.each(["open", "runTests", "submit", "download", "reset", "exercisePage"] as const)(
     "%s goes through the sidebar's own action",
     async function (action) {
       const { context } = contextOf()

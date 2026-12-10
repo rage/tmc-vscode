@@ -18,6 +18,7 @@ import {
   outOfTriesState,
   outsideWorkspaceState,
   passedState,
+  rowStatusesState,
 } from "../test/sidebarFixtures"
 import { enterScreen } from "../utilities/uiState.svelte"
 import Sidebar from "./Sidebar.svelte"
@@ -282,6 +283,15 @@ suite("the sidebar", () => {
         "aria-current",
         "true",
       )
+    })
+
+    test("marks passing tests not yet submitted with their own icon", async () => {
+      await renderSidebar(rowStatusesState())
+      const testsPass = screen.getByRole("treeitem", { current: true })
+      const withCheck = screen
+        .getAllByRole("treeitem")
+        .filter((row) => iconNames(row).includes("check"))
+      expect(withCheck).toEqual([testsPass])
     })
 
     test("leads back into the course from another folder, saying that folder closes", async () => {

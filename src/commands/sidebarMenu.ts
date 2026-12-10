@@ -6,16 +6,17 @@ import {
   LocalCourseData,
   NOT_LOGGED_IN_MESSAGE,
   PartMenuTargetSchema,
-  exerciseMaterialUrl,
 } from "../../shared/lib"
 import { downloadCourseExercises } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { reportFailureIn, withOperation } from "../api/withOperation"
-import { SHOW_SUBMISSION_SIZE_COMMAND } from "../errors"
 import { courseView } from "../ui/courseHome"
 import { partLabel } from "../ui/courseViewModel"
 import { shownCourseHome } from "../ui/shownCourseHome"
-import { performSidebarExerciseAction } from "../ui/sidebar/exerciseActions"
+import {
+  exercisePageUrlOrReport,
+  performSidebarExerciseAction,
+} from "../ui/sidebar/exerciseActions"
 import { downloadableExercisesOf, partPageUrl } from "../ui/sidebar/sidebarState"
 import { registeredSidebar } from "../ui/sidebar/sidebarView"
 import { SIDEBAR_VIEW_ID } from "../ui/sidebar/viewId"
@@ -38,32 +39,20 @@ export async function runExerciseMenuAction(
     return
   }
   const exerciseId = parsed.data.tmcExercise
-  const { userData, workspaceManager } = actionContext.startup
-  const onDisk = workspaceManager.getExercise(exerciseId)
   switch (action) {
-    case "runTests":
-    case "submissionSize":
     case "revealInExplorer":
-    case "revealInOS":
+    case "revealInOS": {
+      const onDisk = actionContext.startup.workspaceManager.getExercise(exerciseId)
       if (onDisk) {
         await vscode.commands.executeCommand(FILE_COMMANDS[action], onDisk.uri)
       }
       return
+    }
     case "copyLink": {
-      const stored = userData.getExercise(exerciseId)
-      const url =
-        stored.ok && stored.val.exercise.kind === "mooc"
-          ? exerciseMaterialUrl(stored.val.exercise.data)
-          : undefined
+      const url = exercisePageUrlOrReport(actionContext, exerciseId)
       if (url) {
         await vscode.env.clipboard.writeText(url)
         actionContext.dialog.statusMessage("Copied the exercise link.")
-      } else if (stored.ok) {
-        reportFailureIn(
-          actionContext.dialog,
-          shownCourseHome.failureSink(LocalCourseData.getCourseId(stored.val.course)),
-          "This exercise has no page in the course material.",
-        )
       }
       return
     }
@@ -73,8 +62,6 @@ export async function runExerciseMenuAction(
 }
 
 const FILE_COMMANDS = {
-  runTests: "tmc.testExercise",
-  submissionSize: SHOW_SUBMISSION_SIZE_COMMAND,
   revealInExplorer: "revealInExplorer",
   revealInOS: "revealFileInOS",
 } as const

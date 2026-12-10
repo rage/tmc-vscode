@@ -202,15 +202,13 @@ function exerciseBlock(
     standing.status === "grading"
   const isClosed = standing.status === "closed"
   const isGrading = standing.status === "grading"
-  const isPython = exercise.onDisk !== undefined && isPythonExercise(exercise.onDisk.uri.fsPath)
   const next = nextExerciseOf(actionContext.startup.userData, courseId, exercise.id, now)
   const refusal = isClosed ? refusalSentenceOf(exercise, now) : undefined
-  const canSubmit =
-    isLoggedIn &&
-    exercise.onDisk !== undefined &&
-    !isClosed &&
-    standing.status !== "removed" &&
-    standing.status !== "browserOnly"
+  const facts = menuFactsOf(exercise, isLoggedIn)
+  const { isPython } = facts
+  const menu = exerciseMenuActions(facts)
+  // A passed or reviewed exercise's standing hides a refusal, which the menu still accounts for.
+  const canSubmit = menu.includes("submit") && !isClosed && standing.status !== "browserOnly"
   return {
     kind: "exercise",
     exerciseId: exercise.id,
@@ -230,7 +228,7 @@ function exerciseBlock(
     isRunTestsHeld: isGrading,
     buttons: [
       ...(isPython ? [{ action: "runTests" as const, isAvailable: true }] : []),
-      { action: "getHelp", isAvailable: isLoggedIn && !isClosed && !exercise.passed },
+      { action: "getHelp", isAvailable: menu.includes("getHelp") && !isClosed },
       { action: "modelSolution", isAvailable: exercise.solutionUrl !== undefined },
     ],
     nextSteps: [
@@ -238,18 +236,14 @@ function exerciseBlock(
       ...(next ? (["nextExercise"] as const) : canEarn ? [] : (["courseHome"] as const)),
     ],
     nextExercise: next ? { id: next.id, name: next.name } : null,
-    menu: exerciseMenuActions(menuFactsOf(exercise, isLoggedIn)),
+    menu,
     actions: [
       "showResults",
       ...(isLoggedIn ? (["submissionHistory"] as const) : []),
-      ...(exercise.onDisk ? (["submissionSize"] as const) : (["download"] as const)),
+      ...(exercise.onDisk ? (["submissionSize"] as const) : []),
+      ...(menu.includes("download") ? (["download"] as const) : []),
       ...(canSubmit ? (["submit"] as const) : []),
-      ...(isLoggedIn &&
-      exercise.onDisk &&
-      !exercise.isOutOfTries &&
-      exercise.submitRefusal !== "outOfTries"
-        ? (["reset"] as const)
-        : []),
+      ...(menu.includes("reset") ? (["reset"] as const) : []),
     ],
   }
 }
@@ -477,6 +471,9 @@ function menuFactsOf(exercise: ExerciseView, isLoggedIn: boolean): ExerciseMenuF
   return {
     isLoggedIn,
     isOnDisk: exercise.onDisk !== undefined,
+    isInWorkspace:
+      exercise.onDisk !== undefined &&
+      vscode.workspace.getWorkspaceFolder(exercise.onDisk.uri) !== undefined,
     isRemoved: exercise.status === "removed",
     isDownloading: exercise.status === "downloading",
     isSubmitRefused: exercise.submitRefusal !== undefined,

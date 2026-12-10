@@ -108,7 +108,7 @@ vsCodeTest(
       async () => {
         await page
           .locator('[id="workbench.parts.statusbar"]')
-          .getByRole("button", { name: /^TestMyCode exercise 02_failing_exercise/ })
+          .getByRole("button", { name: /^TestMyCode exercise part01-02_failing_exercise/ })
           .click()
 
         await sidebar.expectCurrentExercise("02_failing_exercise")
