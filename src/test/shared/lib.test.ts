@@ -4,6 +4,10 @@ import type { LocalCourseData, LocalCourseExercise } from "../../../shared/lib"
 import {
   CourseIdentifier,
   EnumSchema,
+  exerciseMenuActions,
+  exerciseMenuContext,
+  menuContextKey,
+  partMenuContext,
   exerciseMaterialUrl,
   ExerciseIdentifier,
   LocalCourseData as LCD,
@@ -199,5 +203,114 @@ suite("LocalCourseExercise / LocalCourseData namespaces", function () {
       exercises: [{ id: "a" }, locked],
     }) as unknown as LocalCourseData
     expect(LCD.getNewExercises(course)).toEqual([idOfMoocExercise("a")])
+  })
+})
+
+suite("the sidebar's context menus", function () {
+  const BASE = {
+    isLoggedIn: true,
+    isOnDisk: true,
+    isRemoved: false,
+    isDownloading: false,
+    isSubmitRefused: false,
+    isOutOfTries: false,
+    isPassed: false,
+    hasMaterialUrl: true,
+    hasModelSolution: false,
+  }
+
+  test("an open exercise on disk offers everything that works, in menu order", function () {
+    expect(exerciseMenuActions(BASE)).toEqual([
+      "open",
+      "runTests",
+      "submit",
+      "showResults",
+      "submissionHistory",
+      "submissionSize",
+      "exercisePage",
+      "getHelp",
+      "revealInExplorer",
+      "revealInOS",
+      "copyLink",
+      "reset",
+    ])
+  })
+
+  test("an exercise not downloaded offers Download, and no file action", function () {
+    const actions = exerciseMenuActions({ ...BASE, isOnDisk: false })
+
+    expect(actions).toEqual(["open", "exercisePage", "copyLink", "download"])
+  })
+
+  test("a refused submission hides Submit and Get Help only", function () {
+    const actions = exerciseMenuActions({ ...BASE, isSubmitRefused: true })
+
+    expect(actions).not.toContain("submit")
+    expect(actions).not.toContain("getHelp")
+    expect(actions).toContain("showResults")
+    expect(actions).toContain("reset")
+  })
+
+  test("out of tries hides Reset; a passed exercise hides Get Help", function () {
+    expect(exerciseMenuActions({ ...BASE, isOutOfTries: true })).not.toContain("reset")
+    expect(exerciseMenuActions({ ...BASE, isPassed: true })).not.toContain("getHelp")
+  })
+
+  test("a removed exercise keeps its files' actions and loses what needs the backend", function () {
+    expect(exerciseMenuActions({ ...BASE, isRemoved: true, hasMaterialUrl: false })).toEqual([
+      "runTests",
+      "submissionSize",
+      "revealInExplorer",
+      "revealInOS",
+    ])
+  })
+
+  test("logged out hides what needs the backend", function () {
+    const actions = exerciseMenuActions({ ...BASE, isLoggedIn: false })
+
+    expect(actions).toEqual([
+      "open",
+      "runTests",
+      "submissionSize",
+      "exercisePage",
+      "revealInExplorer",
+      "revealInOS",
+      "copyLink",
+    ])
+  })
+
+  test("Model Solution needs the exercise on disk and a solution to show", function () {
+    expect(exerciseMenuActions({ ...BASE, hasModelSolution: true })).toContain("modelSolution")
+    expect(exerciseMenuActions({ ...BASE, hasModelSolution: true, isOnDisk: false })).not.toContain(
+      "modelSolution",
+    )
+  })
+
+  test("the exercise context holds the id and a true value per action, as JSON", function () {
+    const id = idOfMoocExercise("ex-1")
+
+    expect(JSON.parse(exerciseMenuContext(id, ["open", "runTests"]))).toEqual({
+      webviewSection: "tmcExercise",
+      preventDefaultContextMenuItems: true,
+      tmcExercise: id,
+      tmcCanOpen: true,
+      tmcCanRunTests: true,
+    })
+  })
+
+  test("the part context holds the course, the part and a true value per action", function () {
+    const courseId = idOfMoocCourse("course-1")
+
+    expect(JSON.parse(partMenuContext(courseId, "chapter:1", ["collapseAll"]))).toEqual({
+      webviewSection: "tmcPart",
+      preventDefaultContextMenuItems: true,
+      tmcCourse: courseId,
+      tmcPart: "chapter:1",
+      tmcCanCollapseAll: true,
+    })
+  })
+
+  test("names the context key of an action by its camel-cased name", function () {
+    expect(menuContextKey("revealInOS")).toBe("tmcCanRevealInOS")
   })
 })

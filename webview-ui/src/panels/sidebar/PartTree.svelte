@@ -2,11 +2,12 @@
   import { tick } from "svelte"
 
   import type {
+    CourseIdentifier,
     ExerciseIdentifier as ExerciseId,
     SidebarAction,
     SidebarPart,
   } from "../../../../shared/lib"
-  import { ExerciseIdentifier } from "../../../../shared/lib"
+  import { ExerciseIdentifier, exerciseMenuContext, partMenuContext } from "../../../../shared/lib"
   import { reducedMotion } from "../../utilities/a11y.svelte"
   import Due from "./Due.svelte"
   import ExerciseStatusIcon from "./ExerciseStatusIcon.svelte"
@@ -14,6 +15,7 @@
   interface Props {
     /** The tree's accessible name, e.g. the course's title. */
     label: string
+    courseId: CourseIdentifier
     parts: SidebarPart[]
     /** Keys of the parts the student opened or closed, over each part's default. */
     toggledParts: string[]
@@ -28,7 +30,10 @@
    * follows; arrow keys move, Right and Left open and close a part, Enter opens. Part headers
    * stick to the top while their exercises scroll.
    */
-  let { label, parts, toggledParts, ontoggle, send, isPending, onopenlink }: Props = $props()
+  let { label, courseId, parts, toggledParts, ontoggle, send, isPending, onopenlink }: Props =
+    $props()
+
+  const CONTEXT_MENU_INSET_PX = 24
 
   const idPrefix = $props.id()
   let tree = $state<HTMLElement | undefined>()
@@ -126,6 +131,24 @@
     element?.scrollIntoView({ block: "nearest" })
   }
 
+  // Raised by hand so the menu key and Shift+F10 open the menu at the row on every platform.
+  function showContextMenu(key: string): boolean {
+    const element = rowElement(key)
+    if (!element?.hasAttribute("data-vscode-context")) {
+      return false
+    }
+    const box = element.getBoundingClientRect()
+    element.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + CONTEXT_MENU_INSET_PX,
+        clientY: box.bottom,
+      }),
+    )
+    return true
+  }
+
   function onkeydown(event: KeyboardEvent): void {
     const index = rows.findIndex((row) => row.key === tabStop)
     const row = rows[index]
@@ -167,6 +190,10 @@
         case " ":
           row.activate()
           return true
+        case "ContextMenu":
+          return showContextMenu(row.key)
+        case "F10":
+          return event.shiftKey && showContextMenu(row.key)
         default:
           return false
       }
@@ -191,6 +218,24 @@
       .map((id) => exerciseKey(id))
       .find((key) => rows.some((row) => row.key === key))
     focusRow(first ?? (part ? partKey(part) : undefined))
+  }
+
+  /** Opens every part, or closes every one, whatever the student had toggled. */
+  export function setAllOpen(shouldOpen: boolean): void {
+    ontoggle(
+      parts
+        .filter((part) => part.locked === null && part.isDefaultOpen !== shouldOpen)
+        .map((part) => part.key),
+    )
+  }
+
+  /** {@link reveal}s `exerciseId` in its part. */
+  export async function revealExercise(exerciseId: ExerciseId): Promise<void> {
+    const key = ExerciseIdentifier.key(exerciseId)
+    const part = parts.find((candidate) =>
+      candidate.exercises.some((exercise) => ExerciseIdentifier.key(exercise.id) === key),
+    )
+    await reveal(part?.key ?? null, [exerciseId])
   }
 
   function browserText(count: number): string {
@@ -224,6 +269,7 @@
         aria-expanded={open}
         aria-selected={tabStop === key}
         data-key={key}
+        data-vscode-context={partMenuContext(courseId, part.key, part.menu)}
         tabindex={tabStop === key ? 0 : -1}
         onclick={() => toggle(part)}
       >
@@ -252,6 +298,7 @@
             aria-current={exercise.isCurrent ? "true" : undefined}
             aria-selected={tabStop === rowKey}
             data-key={rowKey}
+            data-vscode-context={exerciseMenuContext(exercise.id, exercise.menu)}
             tabindex={tabStop === rowKey ? 0 : -1}
             onclick={() => send({ kind: "exercise", exerciseId: exercise.id, action: "open" })}
           >

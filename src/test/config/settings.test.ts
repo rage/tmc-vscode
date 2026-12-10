@@ -33,6 +33,7 @@ suite("Settings", function () {
       javaHome: " /usr/lib/jvm/java-21 ",
       "experimental.coursesMoocFi": true,
       showBrowserExercises: true,
+      revealOpenedExerciseInExplorer: false,
     })
     settings = new Settings()
     changed = vi.mocked(vscode.workspace.onDidChangeConfiguration).mock.calls.at(-1)?.[0] as never
@@ -97,6 +98,7 @@ suite("Settings", function () {
     expect(settings.getJavaHome()).toBe("/usr/lib/jvm/java-21")
     expect(settings.isCoursesMoocFiEnabled()).toBe(true)
     expect(settings.getShowBrowserExercises()).toBe(true)
+    expect(settings.getRevealOpenedExerciseInExplorer()).toBe(false)
   })
 
   test("falls back to the declared defaults", function () {
@@ -110,6 +112,7 @@ suite("Settings", function () {
     expect(settings.getJavaHome()).toBe("")
     expect(settings.isCoursesMoocFiEnabled()).toBe(false)
     expect(settings.getShowBrowserExercises()).toBe(false)
+    expect(settings.getRevealOpenedExerciseInExplorer()).toBe(true)
   })
 
   test("asks about new exercises when the setting holds an unknown value", function () {

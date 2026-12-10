@@ -56,7 +56,25 @@ const expectedCommands = [
   "tmc.resetExercise",
   "tmc.showAccountMenu",
   "tmc.showAiUseProblem",
-  "tmc.showExerciseActions",
+  "tmc.revealExerciseInSidebar",
+  "tmc.sidebar.exercise.open",
+  "tmc.sidebar.exercise.runTests",
+  "tmc.sidebar.exercise.submit",
+  "tmc.sidebar.exercise.showResults",
+  "tmc.sidebar.exercise.submissionHistory",
+  "tmc.sidebar.exercise.submissionSize",
+  "tmc.sidebar.exercise.exercisePage",
+  "tmc.sidebar.exercise.modelSolution",
+  "tmc.sidebar.exercise.getHelp",
+  "tmc.sidebar.exercise.revealInExplorer",
+  "tmc.sidebar.exercise.revealInOS",
+  "tmc.sidebar.exercise.copyLink",
+  "tmc.sidebar.exercise.download",
+  "tmc.sidebar.exercise.reset",
+  "tmc.sidebar.part.downloadAll",
+  "tmc.sidebar.part.openPage",
+  "tmc.sidebar.part.collapseAll",
+  "tmc.sidebar.part.expandAll",
   "tmc.showExerciseResults",
   "tmc.showSubmissionSize",
   "tmc.showWelcome",
@@ -514,7 +532,8 @@ suite("registerCommands", function () {
           continue
         }
         for (const term of whenTerms(menuEntry.when)) {
-          if (!term.startsWith("resourceScheme") && !palette.includes(term)) {
+          // A palette command has no clicked resource to test.
+          if (!term.includes("resource") && !palette.includes(term)) {
             missing.push(`${entry.command}: ${menu} requires ${term}`)
           }
         }

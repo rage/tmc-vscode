@@ -22,8 +22,9 @@ import { ExerciseStatus } from "../../api/workspaceManager"
 import type { NewExerciseHandling } from "../../config/settings"
 import type { UserData } from "../../config/userdata"
 import { failedLocallyView, testedLocallyView } from "../../panels/submissionView"
+import type { PartView } from "../../ui/courseViewModel"
 import { downloadedNewExercises } from "../../ui/downloadedNewExercises"
-import { buildSidebarState } from "../../ui/sidebar/sidebarState"
+import { buildSidebarState, partPageUrl } from "../../ui/sidebar/sidebarState"
 import { submissionViews } from "../../ui/submissionViews"
 import {
   MOOC_COURSE_ID,
@@ -686,5 +687,98 @@ describe("soft deadlines", function () {
     const of = course([exercise("a", { deadline: IN_SIX_DAYS })])
 
     expect(courseScreen(build(contextFor({ courses: [of] }))).course.softDeadlinePenalty).toBeNull()
+  })
+})
+
+describe("the context menus", function () {
+  test("a row offers what its exercise allows, and the block offers the same for the current one", function () {
+    const of = course([
+      exercise("a", {
+        hasModelSolution: true,
+        pageUrl: "https://courses.mooc.fi/org/o/courses/c/p",
+      }),
+      exercise("b", { outOfTries: true, triesLeft: 0, maxTries: 1 }),
+    ])
+    const { context, current } = inWorkspace(of, "a")
+
+    const state = build(context, current)
+
+    expect(rowOf(state, "a")?.menu).toEqual(exerciseBlock(state).menu)
+    expect(rowOf(state, "a")?.menu).toEqual(
+      expect.arrayContaining(["open", "runTests", "submit", "exercisePage", "copyLink"]),
+    )
+    expect(rowOf(state, "b")?.menu).not.toContain("reset")
+  })
+
+  test("a row not on disk offers Download and no file action; logged out, no Download", function () {
+    const of = course([exercise("a"), exercise("b")])
+    const { current } = inWorkspace(of, "a")
+
+    const loggedIn = build(
+      contextFor({ courses: [of], openCourse: of, onDisk: [current] }),
+      current,
+    )
+    const loggedOut = build(
+      contextFor({ courses: [of], openCourse: of, onDisk: [current], isLoggedIn: false }),
+      current,
+    )
+
+    expect(rowOf(loggedIn, "b")?.menu).toEqual(["open", "download"])
+    expect(rowOf(loggedOut, "b")?.menu).toEqual(["open"])
+  })
+
+  test("a part offers Download All while exercises are missing, and its page when it has one", function () {
+    const of = course([
+      exercise("a", { pageUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page#a" }),
+      exercise("b"),
+    ])
+    const { current } = inWorkspace(of, "a")
+    const withBoth = build(
+      contextFor({ courses: [of], openCourse: of, onDisk: [current] }),
+      current,
+    )
+    const noneMissing = build(
+      contextFor({
+        courses: [of],
+        openCourse: of,
+        onDisk: [current, onDisk(of, "b")],
+      }),
+      current,
+    )
+
+    expect(courseScreen(withBoth).parts[0]?.menu).toEqual([
+      "downloadAll",
+      "openPage",
+      "collapseAll",
+      "expandAll",
+    ])
+    expect(courseScreen(noneMissing).parts[0]?.menu).toEqual([
+      "openPage",
+      "collapseAll",
+      "expandAll",
+    ])
+  })
+
+  test("a locked part has no menu", function () {
+    const lockedChapter = { name: "Osa 2", number: 2, lockingStatus: "NotUnlockedYet" } as const
+    const locked = course([exercise("a"), exercise("c", { chapter: lockedChapter })])
+
+    const state = courseScreen(build(contextFor({ courses: [locked] })))
+
+    expect(state.parts.find((part) => part.locked)?.menu).toEqual([])
+  })
+})
+
+describe("a part's page", function () {
+  test("is the page of its first exercise with one, without the exercise's anchor", function () {
+    const part = {
+      exercises: [
+        { materialUrl: undefined },
+        { materialUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page#ex-1" },
+      ],
+    } as unknown as PartView
+
+    expect(partPageUrl(part)).toBe("https://courses.mooc.fi/org/o/courses/c/chapter-1/page")
+    expect(partPageUrl({ exercises: [] } as unknown as PartView)).toBeUndefined()
   })
 })

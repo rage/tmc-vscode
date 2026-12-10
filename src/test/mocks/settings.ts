@@ -20,6 +20,7 @@ export interface SettingsMockValues {
   logLevel: LogLevel
   "experimental.coursesMoocFi": boolean
   showBrowserExercises: boolean
+  revealOpenedExerciseInExplorer: boolean
 }
 
 /**
@@ -44,6 +45,7 @@ export function createSettingsMock(): [Settings, SettingsMockValues, SettingsMoc
     logLevel: LogLevel.Errors,
     "experimental.coursesMoocFi": false,
     showBrowserExercises: false,
+    revealOpenedExerciseInExplorer: true,
   }
 
   let onChangeHideMetaFiles: ((hide: boolean) => void) | undefined
@@ -61,6 +63,7 @@ export function createSettingsMock(): [Settings, SettingsMockValues, SettingsMoc
     getLogLevel: vi.fn(() => values.logLevel),
     isCoursesMoocFiEnabled: vi.fn(() => values["experimental.coursesMoocFi"]),
     getShowBrowserExercises: vi.fn(() => values.showBrowserExercises),
+    getRevealOpenedExerciseInExplorer: vi.fn(() => values.revealOpenedExerciseInExplorer),
     dispose: vi.fn(),
     set onChangeHideMetaFiles(callback: (hide: boolean) => void) {
       onChangeHideMetaFiles = callback

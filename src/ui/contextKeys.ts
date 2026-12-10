@@ -1,8 +1,10 @@
 import * as vscode from "vscode"
 
-import { submitRefusalOf } from "../../shared/lib"
+import { exerciseMaterialUrl, submitRefusalOf } from "../../shared/lib"
 import type WorkspaceManager from "../api/workspaceManager"
+import type { WorkspaceExercise } from "../api/workspaceManager"
 import type { UserData } from "../config/userdata"
+import { modelSolutionUrl } from "./modelSolution"
 
 /**
  * Keeps the `when`-clause context `key` equal to `compute()`, re-evaluated on each of
@@ -119,4 +121,79 @@ export function trackActiveExerciseSubmitRefused(
       userData.onDidChangeCourses,
     ],
   )
+}
+
+/** The context keys {@link trackExerciseFolders} sets, each a list of exercise folder paths. */
+export interface ExerciseFolderLists {
+  "test-my-code:ExerciseFolders": string[]
+  "test-my-code:RemovedExerciseFolders": string[]
+  "test-my-code:SubmitRefusedExerciseFolders": string[]
+  "test-my-code:NoModelSolutionExerciseFolders": string[]
+  "test-my-code:NoExercisePageExerciseFolders": string[]
+}
+
+/** Sorts the exercises' folders into the lists the Explorer menu's `when` clauses read. */
+export function exerciseFolderLists(
+  exercises: readonly Pick<WorkspaceExercise, "id" | "courseId" | "uri">[],
+  userData: Pick<UserData, "getCourse" | "getExercise">,
+  now: Date,
+): ExerciseFolderLists {
+  const lists: ExerciseFolderLists = {
+    "test-my-code:ExerciseFolders": [],
+    "test-my-code:RemovedExerciseFolders": [],
+    "test-my-code:SubmitRefusedExerciseFolders": [],
+    "test-my-code:NoModelSolutionExerciseFolders": [],
+    "test-my-code:NoExercisePageExerciseFolders": [],
+  }
+  for (const { id, courseId, uri } of exercises) {
+    const folder = uri.fsPath
+    lists["test-my-code:ExerciseFolders"].push(folder)
+    const stored = userData.getExercise(id)
+    if (stored.err) {
+      if (userData.getCourse(courseId).ok) {
+        lists["test-my-code:RemovedExerciseFolders"].push(folder)
+      }
+      continue
+    }
+    const { exercise, course } = stored.val
+    if (submitRefusalOf(exercise, now, course) !== undefined) {
+      lists["test-my-code:SubmitRefusedExerciseFolders"].push(folder)
+    }
+    if (modelSolutionUrl(stored.val) === undefined) {
+      lists["test-my-code:NoModelSolutionExerciseFolders"].push(folder)
+    }
+    if (exercise.kind !== "mooc" || exerciseMaterialUrl(exercise.data) === undefined) {
+      lists["test-my-code:NoExercisePageExerciseFolders"].push(folder)
+    }
+  }
+  return lists
+}
+
+/**
+ * Keeps the {@link ExerciseFolderLists} keys equal to the exercises' folders. An Explorer menu
+ * entry reads them as `resourcePath in <key>`, the only per-folder test a `when` clause has; it
+ * matches an exercise's own folder, not the files inside it, so an entry hidden by one of the
+ * negative lists still shows on a file.
+ */
+export function trackExerciseFolders(
+  workspaceManager: Pick<WorkspaceManager, "getExercises" | "onDidChangeExercises">,
+  userData: Pick<UserData, "getCourse" | "getExercise" | "onDidChangeCourses">,
+): vscode.Disposable {
+  let applied: string | undefined
+  const update = (): void => {
+    const lists = exerciseFolderLists(workspaceManager.getExercises(), userData, new Date())
+    const serialized = JSON.stringify(lists)
+    if (serialized === applied) {
+      return
+    }
+    applied = serialized
+    for (const [key, folders] of Object.entries(lists)) {
+      void vscode.commands.executeCommand("setContext", key, folders)
+    }
+  }
+  const subscriptions = [workspaceManager.onDidChangeExercises, userData.onDidChangeCourses].map(
+    (event) => event(update),
+  )
+  update()
+  return vscode.Disposable.from(...subscriptions)
 }

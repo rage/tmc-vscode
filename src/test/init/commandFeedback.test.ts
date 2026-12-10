@@ -151,7 +151,7 @@ const ARGUMENTS: Partial<Record<string, () => unknown[]>> = {
   "tmc.pasteExercise": () => [exercise().uri],
   "tmc.removeCourse": () => [COURSE_ID],
   "tmc.resetExercise": () => [exercise().uri],
-  "tmc.showExerciseActions": () => [exercise().uri],
+  "tmc.revealExerciseInSidebar": () => [exercise().uri],
   "tmc.showExerciseResults": () => [exercise().uri],
   "tmc.showModelSolution": () => [exercise().uri],
   "tmc.showSubmissionSize": () => [exercise().uri],
@@ -159,6 +159,22 @@ const ARGUMENTS: Partial<Record<string, () => unknown[]>> = {
   "tmc.testExercise": () => [exercise().uri],
   "tmc.updateExercises": () => ["loud"],
   "tmc.showErrorDetails": () => ["details-1"],
+  "tmc.sidebar.exercise.open": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.runTests": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.submit": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.showResults": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.submissionHistory": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.submissionSize": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.exercisePage": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.modelSolution": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.getHelp": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.revealInExplorer": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.revealInOS": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.copyLink": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.download": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.reset": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.part.downloadAll": () => [{ tmcCourse: COURSE_ID, tmcPart: "part01" }],
+  "tmc.sidebar.part.openPage": () => [{ tmcCourse: COURSE_ID, tmcPart: "part01" }],
 }
 
 /** Defines every command against a context whose CLI and network never answer. */
@@ -218,6 +234,8 @@ function watchInstantUi(): void {
       shownUi.add("settings")
     } else if (id === "workbench.action.openWalkthrough") {
       shownUi.add("walkthrough")
+    } else if (id === "revealInExplorer") {
+      shownUi.add("view")
     } else if (id === "revealFileInOS") {
       shownUi.add("fileManager")
     } else if (id.startsWith("workbench.view")) {

@@ -1,24 +1,16 @@
 import * as vscode from "vscode"
 
-import type { SidebarAction, SidebarExerciseAction } from "../../../shared/lib"
-import {
-  assertUnreachable,
-  CourseIdentifier,
-  exerciseMaterialUrl,
-  LocalCourseData,
-  NOT_LOGGED_IN_MESSAGE,
-} from "../../../shared/lib"
+import type { SidebarAction } from "../../../shared/lib"
+import { assertUnreachable, CourseIdentifier, LocalCourseData } from "../../../shared/lib"
 import type { ReadyActionContext } from "../../actions/types"
 import { languageExtensionById } from "../../api/languageExtensions"
-import { reportFailureIn } from "../../api/withOperation"
-import { SHOW_SUBMISSION_SIZE_COMMAND } from "../../errors"
-import { runCourseAction, runExerciseAction } from "../../ui/courseActions"
+import { runCourseAction } from "../../ui/courseActions"
 import { isCourseWorkspaceOpen } from "../../ui/courseWorkspace"
 import { installWithFeedback } from "../../ui/languageExtensionOffer"
-import { lastExerciseReached } from "../../ui/lastExerciseReached"
 import { shownCourseHome } from "../../ui/shownCourseHome"
+import { performSidebarExerciseAction } from "../../ui/sidebar/exerciseActions"
 import { registeredSidebar } from "../../ui/sidebar/sidebarView"
-import { openWebLink, Logger } from "../../utilities"
+import { Logger } from "../../utilities"
 import type { HandlerMap } from "../router"
 
 /** The Sidebar's messages. */
@@ -114,22 +106,11 @@ async function runSidebarAction(
   }
 }
 
-/** The command each block action runs on the exercise's folder; it opens the workspace itself. */
-const EXERCISE_COMMANDS = {
-  runTests: "tmc.testExercise",
-  submit: "tmc.submitExercise",
-  nextExercise: "tmc.openNextExercise",
-  showResults: "tmc.showExerciseResults",
-  getHelp: "tmc.pasteExercise",
-  modelSolution: "tmc.showModelSolution",
-  submissionSize: SHOW_SUBMISSION_SIZE_COMMAND,
-} as const satisfies Partial<Record<SidebarExerciseAction, string>>
-
 async function runSidebarExerciseAction(
   actionContext: ReadyActionContext,
   { exerciseId, action }: Extract<SidebarAction, { kind: "exercise" }>,
 ): Promise<void> {
-  const { userData, workspaceManager } = actionContext.startup
+  const { userData } = actionContext.startup
   const stored = userData.getExercise(exerciseId)
   const courseId = stored.ok ? LocalCourseData.getCourseId(stored.val.course) : undefined
   const shownCourse = registeredSidebar()?.shownCourse
@@ -138,58 +119,5 @@ async function runSidebarExerciseAction(
     Logger.warn("Ignoring a sidebar action on an exercise of a course it does not show")
     return
   }
-  const shownIn = shownCourseHome.failureSink(courseId)
-  const isDownloadNeeded =
-    (action === "open" || action === "download") && !workspaceManager.getExercise(exerciseId)
-  // The click asked for this exercise, so it answers here, beyond the logged-out notice.
-  if (isDownloadNeeded && !actionContext.authState.loggedIn) {
-    void actionContext.dialog.notification(NOT_LOGGED_IN_MESSAGE, [
-      "Log In",
-      (): void => void vscode.commands.executeCommand("tmc.showMoocLogin"),
-    ])
-    return
-  }
-  switch (action) {
-    case "open":
-      lastExerciseReached.clear(courseId)
-      await runExerciseAction(actionContext, courseId, exerciseId, "open", shownIn)
-      return
-    case "download":
-      await runExerciseAction(actionContext, courseId, exerciseId, "download", shownIn)
-      return
-    case "reset":
-      await runExerciseAction(actionContext, courseId, exerciseId, "reset", shownIn)
-      return
-    case "submissionHistory":
-      await runExerciseAction(actionContext, courseId, exerciseId, "downloadOldSubmission", shownIn)
-      return
-    case "logInToSubmit":
-      await vscode.commands.executeCommand("tmc.showMoocLogin")
-      return
-    case "exercisePage": {
-      const exercise = stored.ok ? stored.val.exercise : undefined
-      const url = exercise?.kind === "mooc" ? exerciseMaterialUrl(exercise.data) : undefined
-      if (url) {
-        await openWebLink(url)
-      }
-      return
-    }
-    case "runTests":
-    case "submit":
-    case "nextExercise":
-    case "showResults":
-    case "getHelp":
-    case "modelSolution":
-    case "submissionSize": {
-      const onDisk = workspaceManager.getExercise(exerciseId)
-      if (!onDisk) {
-        reportFailureIn(actionContext.dialog, shownIn, "This exercise is not downloaded.")
-        return
-      }
-      await vscode.commands.executeCommand(EXERCISE_COMMANDS[action], onDisk.uri)
-      return
-    }
-    default:
-      assertUnreachable(action)
-  }
+  await performSidebarExerciseAction(actionContext, exerciseId, action)
 }

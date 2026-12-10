@@ -13,7 +13,7 @@ import { shownCourseHome } from "../../ui/shownCourseHome"
 import { SidebarView } from "../../ui/sidebar/sidebarView"
 import { SIDEBAR_VIEW_ID } from "../../ui/sidebar/viewId"
 import { MOOC_COURSE_ID, moocCourseExercise, moocLocalCourse } from "../fixtures/courses"
-import { idOfMoocCourse } from "../fixtures/identifiers"
+import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createMockMemento } from "../mocks/vscode"
 
@@ -174,6 +174,16 @@ function fail(courseId: CourseIdentifier, headline: string, error?: Error): void
 function lastNotices(fake: FakeView): { text: string; serial: number }[] {
   const last = fake.posts.toReversed().find((post) => post.type === "sidebarState")
   return failureNotices(stateOf(last))
+}
+
+function readySidebar(): { sidebar: SidebarView; fake: FakeView } {
+  const sidebar = createSidebar()
+  sidebar.setActionContext(readyContext([course()]), createMockMemento())
+  const fake = createFakeView()
+  sidebar.resolveWebviewView(fake.view)
+  fake.send({ type: "ready" })
+  fake.posts.length = 0
+  return { sidebar, fake }
 }
 
 beforeEach(() => {
@@ -552,6 +562,63 @@ describe("SidebarView", () => {
       sidebar.resolveWebviewView(createFakeView().view)
       await sidebar.reveal({ isFocused: true })
       expect(execute).toHaveBeenCalledWith(`${SIDEBAR_VIEW_ID}.focus`)
+    })
+  })
+
+  describe("revealExercise", () => {
+    const EXERCISE_ID = idOfMoocExercise("ex-1")
+
+    test("posts the reveal once the render that shows the course has been posted", async () => {
+      const { sidebar, fake } = readySidebar()
+
+      const revealing = sidebar.revealExercise(COURSE_ID, EXERCISE_ID)
+      await vi.advanceTimersByTimeAsync(RENDER_DELAY_MS)
+      await revealing
+
+      expect(fake.posts.map((post) => post.type)).toEqual(["sidebarRevealExercise"])
+      expect(fake.posts[0]).toMatchObject({ exerciseId: EXERCISE_ID })
+    })
+
+    test("waits for a document that is not ready, then posts it with the first state", async () => {
+      const sidebar = createSidebar()
+      sidebar.setActionContext(readyContext([course()]), createMockMemento())
+      const fake = createFakeView()
+      sidebar.resolveWebviewView(fake.view)
+
+      const revealing = sidebar.revealExercise(COURSE_ID, EXERCISE_ID)
+      await vi.advanceTimersByTimeAsync(RENDER_DELAY_MS)
+      await revealing
+      expect(fake.posts).toEqual([])
+      fake.send({ type: "ready" })
+
+      expect(fake.posts.map((post) => post.type)).toEqual(["setPanel", "sidebarRevealExercise"])
+    })
+
+    test("posts a reveal once", async () => {
+      const { sidebar, fake } = readySidebar()
+
+      const revealing = sidebar.revealExercise(COURSE_ID, EXERCISE_ID)
+      await vi.advanceTimersByTimeAsync(RENDER_DELAY_MS)
+      await revealing
+      sidebar.refresh()
+      await vi.advanceTimersByTimeAsync(RENDER_DELAY_MS)
+
+      expect(fake.posts.filter((post) => post.type === "sidebarRevealExercise")).toHaveLength(1)
+    })
+  })
+
+  describe("setAllPartsOpen", () => {
+    test("tells the document to open or close every part", () => {
+      const sidebar = createSidebar()
+      sidebar.setActionContext(readyContext([course()]), createMockMemento())
+      const fake = createFakeView()
+      sidebar.resolveWebviewView(fake.view)
+      fake.send({ type: "ready" })
+      fake.posts.length = 0
+
+      sidebar.setAllPartsOpen(false)
+
+      expect(fake.posts).toMatchObject([{ type: "sidebarPartsOpen", isOpen: false }])
     })
   })
 })

@@ -2,6 +2,8 @@ import * as vscode from "vscode"
 
 import type {
   CourseHomeView,
+  ExerciseMenuFacts,
+  PartMenuAction,
   SidebarAccount,
   SidebarBlock,
   SidebarCourseEntry,
@@ -16,6 +18,7 @@ import type {
 import {
   CHECKING_LOGIN_MESSAGE,
   CourseIdentifier,
+  exerciseMenuActions,
   ExerciseIdentifier,
   isChapterAwaitingUnlock,
   LocalCourseData,
@@ -140,7 +143,7 @@ export function buildSidebarState(
         .map(({ notice }) => notice),
       ...noticesOf(readyContext, course, home.val, parts, newKeys),
     ],
-    parts: sidebarParts(parts, current?.id, newKeys, now),
+    parts: sidebarParts(parts, current?.id, newKeys, isLoggedIn, now),
   }
 }
 
@@ -207,6 +210,7 @@ function exerciseBlock(
     rightButton: !canEarn ? "nextExercise" : isLoggedIn ? "submit" : "logInToSubmit",
     primary: !canEarn || standing.isTestedLocally ? "right" : "runTests",
     nextExercise: next ? { id: next.id, name: next.name } : null,
+    menu: exerciseMenuActions(menuFactsOf(exercise, isLoggedIn)),
     actions: [
       "showResults",
       ...(isLoggedIn && !isClosed && !exercise.passed ? (["getHelp"] as const) : []),
@@ -287,6 +291,7 @@ function sidebarParts(
   parts: readonly PartView[],
   currentId: ExerciseIdentifier | undefined,
   newKeys: ReadonlySet<string>,
+  isLoggedIn: boolean,
   now: Date,
 ): SidebarPart[] {
   const currentKey = currentId && ExerciseIdentifier.key(currentId)
@@ -313,6 +318,7 @@ function sidebarParts(
               ex,
               ExerciseIdentifier.key(ex.id) === currentKey,
               newKeys.has(ExerciseIdentifier.key(ex.id)),
+              isLoggedIn,
               now,
             ),
           ),
@@ -322,6 +328,7 @@ function sidebarParts(
             url: part.hiddenBrowserExercises.pageUrl ?? null,
           }
         : null,
+      menu: isLocked ? [] : partMenuActions(part, isLoggedIn),
     }
   })
 }
@@ -396,6 +403,7 @@ function exerciseRow(
   exercise: ExerciseView,
   isCurrent: boolean,
   isNew: boolean,
+  isLoggedIn: boolean,
   now: Date,
 ): SidebarExerciseRow {
   const standing = standingOf(exercise, now)
@@ -422,7 +430,56 @@ function exerciseRow(
     statusText: isCurrent || ALWAYS_WORDED.has(standing.status) ? standing.word : null,
     isCurrent,
     accessibleStatus: spoken.join(", "),
+    menu: exerciseMenuActions(menuFactsOf(exercise, isLoggedIn)),
   }
+}
+
+function menuFactsOf(exercise: ExerciseView, isLoggedIn: boolean): ExerciseMenuFacts {
+  return {
+    isLoggedIn,
+    isOnDisk: exercise.onDisk !== undefined,
+    isRemoved: exercise.status === "removed",
+    isDownloading: exercise.status === "downloading",
+    isSubmitRefused: exercise.submitRefusal !== undefined,
+    isOutOfTries: exercise.isOutOfTries || exercise.submitRefusal === "outOfTries",
+    isPassed: exercise.passed,
+    hasMaterialUrl: exercise.materialUrl !== undefined,
+    hasModelSolution: exercise.solutionUrl !== undefined,
+  }
+}
+
+/** The exercises of `part` that Download All fetches: not on disk, or a download that failed. */
+export function downloadableExercisesOf(part: PartView): ExerciseView[] {
+  return part.exercises.filter(
+    (exercise) =>
+      exercise.status === "missing" ||
+      exercise.status === "new" ||
+      exercise.status === "downloadFailed",
+  )
+}
+
+/** The material page a part's exercises are on, which its first exercise with a page names. */
+export function partPageUrl(part: PartView): string | undefined {
+  const exerciseUrl = part.exercises.find((exercise) => exercise.materialUrl)?.materialUrl
+  if (exerciseUrl === undefined) {
+    return undefined
+  }
+  try {
+    const url = new URL(exerciseUrl)
+    url.hash = ""
+    return url.toString()
+  } catch {
+    return exerciseUrl
+  }
+}
+
+function partMenuActions(part: PartView, isLoggedIn: boolean): PartMenuAction[] {
+  return [
+    ...(isLoggedIn && downloadableExercisesOf(part).length > 0 ? (["downloadAll"] as const) : []),
+    ...(partPageUrl(part) === undefined ? [] : (["openPage"] as const)),
+    "collapseAll",
+    "expandAll",
+  ]
 }
 
 function courseEntries(

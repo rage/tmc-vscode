@@ -1,6 +1,12 @@
 import * as vscode from "vscode"
 
-import type { CourseIdentifier } from "../../shared/lib"
+import type { CourseIdentifier, ExerciseMenuAction, PartMenuAction } from "../../shared/lib"
+import {
+  ExerciseMenuActionSchema,
+  exerciseMenuCommand,
+  PartMenuActionSchema,
+  partMenuCommand,
+} from "../../shared/lib"
 import type { ActionContext, ReadyActionContext } from "../actions/types"
 import { isReady } from "../actions/types"
 import { SHOW_ERROR_DETAILS_COMMAND } from "../api/dialog"
@@ -22,7 +28,6 @@ import type { LoginOptions } from "../ui/loginScreens"
 import { registeredSidebar } from "../ui/sidebar/sidebarView"
 import { SIDEBAR_VIEW_ID } from "../ui/sidebar/viewId"
 import { showAccountMenu } from "../ui/statusBarAccount"
-import { showExerciseActions } from "../ui/statusBarExercise"
 import { cliFolder, Logger } from "../utilities"
 import { openWebLink } from "../utilities/webLink"
 import { openWalkthroughWhenRegistered, walkthroughProgressOf } from "../window/walkthrough"
@@ -36,6 +41,28 @@ async function showSidebar(): Promise<void> {
 
 function instant(ui: InstantUi): CommandFeedback {
   return { kind: "instant", ui }
+}
+
+/** How each context-menu command shows that it runs, as the command it stands for does. */
+const MENU_FEEDBACK: Record<ExerciseMenuAction | PartMenuAction, CommandFeedback> = {
+  open: ACTION,
+  runTests: ACTION,
+  submit: ACTION,
+  showResults: instant("panel"),
+  submissionHistory: instant("panel"),
+  submissionSize: instant("panel"),
+  exercisePage: instant("browser"),
+  modelSolution: instant("browser"),
+  getHelp: instant("panel"),
+  revealInExplorer: instant("view"),
+  revealInOS: instant("fileManager"),
+  copyLink: instant("clipboard"),
+  download: ACTION,
+  reset: ACTION,
+  downloadAll: ACTION,
+  openPage: instant("browser"),
+  collapseAll: instant("view"),
+  expandAll: instant("view"),
 }
 
 /**
@@ -212,15 +239,10 @@ export function registerCommands(
   )
 
   register(
-    "tmc.showExerciseActions",
-    instant("quickPick"),
+    "tmc.revealExerciseInSidebar",
+    instant("view"),
     async (resource: vscode.Uri | undefined) =>
-      showExerciseActions(
-        readyContext.dialog,
-        readyContext.startup,
-        readyContext.authState.loggedIn,
-        resource,
-      ),
+      commands.revealExerciseInSidebar(readyContext, resource),
   )
 
   register("tmc.showExerciseResults", instant("panel"), async (resource: vscode.Uri | undefined) =>
@@ -270,6 +292,17 @@ export function registerCommands(
   )
 
   register("tmc.wipe", instant("modal"), async () => commands.wipe(readyContext, context))
+
+  for (const action of ExerciseMenuActionSchema.options) {
+    register(exerciseMenuCommand(action), MENU_FEEDBACK[action], async (target: unknown) =>
+      commands.runExerciseMenuAction(readyContext, target, action),
+    )
+  }
+  for (const action of PartMenuActionSchema.options) {
+    register(partMenuCommand(action), MENU_FEEDBACK[action], async (target: unknown) =>
+      commands.runPartMenuAction(readyContext, target, action),
+    )
+  }
 
   // The test item menu hands over the item, which the exercise commands would read as a path.
   register("tmc.testing.pasteExercise", instant("panel"), (item: vscode.TestItem | undefined) =>

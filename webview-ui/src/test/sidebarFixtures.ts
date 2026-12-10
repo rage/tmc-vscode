@@ -128,6 +128,7 @@ export function exerciseRow(
     statusText: null,
     isCurrent: false,
     accessibleStatus: ACCESSIBLE[status],
+    menu: ["open", "runTests", "submit", "revealInExplorer"],
     ...overrides,
   }
 }
@@ -163,6 +164,7 @@ function part(
     locked: null,
     exercises,
     browserExercises: null,
+    menu: ["collapseAll", "expandAll"],
     ...overrides,
   }
 }
@@ -256,6 +258,7 @@ export const WORKING_BLOCK: Extract<SidebarBlock, { kind: "exercise" }> = {
   rightButton: "submit",
   primary: "runTests",
   nextExercise: { id: exerciseId("Risuneliö"), name: "Risuneliö" },
+  menu: ["open", "runTests", "submit", "showResults", "revealInExplorer"],
   actions: [
     "showResults",
     "getHelp",

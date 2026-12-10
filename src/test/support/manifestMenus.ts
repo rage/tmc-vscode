@@ -9,7 +9,7 @@ export interface MenuEntry {
 }
 
 /** The context keys a `when` clause reads. */
-export type MenuContext = Record<string, string | boolean>
+export type MenuContext = Record<string, string | boolean | string[]>
 
 /** The entries package.json contributes to `menuId`, in manifest order. */
 export function manifestMenu(menuId: string): MenuEntry[] {
@@ -37,17 +37,9 @@ export function shownMenu(menuId: string, context: MenuContext): string[] {
     .map((entry) => entry.command)
 }
 
-/** The title package.json gives `command`. */
-export function commandTitle(command: string): string | undefined {
-  const manifest = JSON.parse(
-    fs.readFileSync(path.join(__dirname, "..", "..", "..", "package.json"), "utf8"),
-  ) as { contributes: { commands: { command: string; title: string }[] } }
-  return manifest.contributes.commands.find((declared) => declared.command === command)?.title
-}
-
 /**
  * Evaluates the subset of VS Code's `when` syntax package.json uses: keys, `!`, `==`, `=~`
- * with a regex literal, `&&`, `||` and parentheses.
+ * with a regex literal, `in` a key holding a list, `&&`, `||` and parentheses.
  */
 export function evaluateWhen(when: string, context: MenuContext): boolean {
   const tokens = [...when.matchAll(/\s*(\/(?:\\.|[^/])*\/|&&|\|\||==|=~|[!()]|[^\s!()&|=]+)/g)].map(
@@ -84,6 +76,11 @@ export function evaluateWhen(when: string, context: MenuContext): boolean {
       return value
     }
     const value = context[token]
+    if (peek() === "in") {
+      next()
+      const list = context[next()]
+      return Array.isArray(list) && list.includes(String(value))
+    }
     if (peek() === "==") {
       next()
       return String(value) === next()

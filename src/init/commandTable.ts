@@ -32,6 +32,7 @@ export type InstantUi =
   | "output"
   | "walkthrough"
   | "fileManager"
+  | "clipboard"
 
 /**
  * How a command shows that it runs, so none can be silent: `action` when its work runs through

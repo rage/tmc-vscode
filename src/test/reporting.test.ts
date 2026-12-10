@@ -879,23 +879,6 @@ suite("refused while an AI extension runs: every entry point", function () {
     },
   )
 
-  test("the status bar's action pick's Run Tests says why, once, and does nothing", async function () {
-    const langs = neverCalled()
-    const { actionContext, run, shown } = await refusingHarness(langs)
-    vi.mocked(actionContext.dialog.selectItem).mockImplementation(
-      async (_options, ...items) =>
-        items.filter((item) => "value" in item).find((item) => item.label.includes("Run Tests"))
-          ?.value,
-    )
-
-    await run("tmc.showExerciseActions")
-
-    expect(shown).toEqual([`warning: ${reason}`])
-    for (const method of Object.values(langs)) {
-      expect(method).not.toHaveBeenCalled()
-    }
-  })
-
   test.each<[string, string, () => unknown[]]>([
     ["the palette", "tmc.pasteExercise", () => []],
     ["a test item's context menu", "tmc.testing.pasteExercise", () => [undefined]],

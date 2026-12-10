@@ -4,6 +4,7 @@ import { CourseHomeActionSchema } from "./courseHome"
 import type { BackendKind } from "./enum"
 import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
 import { RemedySchema } from "./remedy"
+import { ExerciseMenuActionSchema, PartMenuActionSchema } from "./sidebarMenu"
 
 const BackendKindSchema = z.enum(["tmc", "mooc"]) satisfies z.ZodType<BackendKind>
 
@@ -52,6 +53,8 @@ export const SidebarExerciseRowSchema = z.object({
   isCurrent: z.boolean(),
   /** The row's whole state as one phrase for screen readers, e.g. "passed, 1 of 1 points". */
   accessibleStatus: z.string(),
+  /** What the row's context menu offers. */
+  menu: z.array(ExerciseMenuActionSchema),
 })
 
 export type SidebarExerciseRow = z.infer<typeof SidebarExerciseRowSchema>
@@ -73,6 +76,8 @@ export const SidebarPartSchema = z.object({
   exercises: z.array(SidebarExerciseRowSchema),
   /** Browser exercises left out of `exercises`, and the course page they are done on. */
   browserExercises: z.object({ count: z.number(), url: z.string().nullable() }).nullable(),
+  /** What the heading's context menu offers; empty for a locked part. */
+  menu: z.array(PartMenuActionSchema),
 })
 
 export type SidebarPart = z.infer<typeof SidebarPartSchema>
@@ -141,6 +146,8 @@ export const SidebarBlockSchema = z.discriminatedUnion("kind", [
     primary: z.enum(["runTests", "right"]),
     /** Null when no exercise after this one is left to do. */
     nextExercise: z.object({ id: ExerciseIdentifierSchema, name: z.string() }).nullable(),
+    /** What the block's context menu offers. */
+    menu: z.array(ExerciseMenuActionSchema),
     /** The text actions and More menu items to offer, in the order to show them. */
     actions: z.array(
       SidebarExerciseActionSchema.extract([

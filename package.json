@@ -241,11 +241,6 @@
         "icon": "$(sign-in)"
       },
       {
-        "command": "tmc.showExerciseActions",
-        "title": "Show Exercise Actions...",
-        "category": "TestMyCode"
-      },
-      {
         "command": "tmc.showExerciseResults",
         "title": "Show Results",
         "category": "TestMyCode",
@@ -334,6 +329,82 @@
         "title": "Refresh Courses",
         "category": "TestMyCode",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "tmc.revealExerciseInSidebar",
+        "title": "Show Exercise in Sidebar"
+      },
+      {
+        "command": "tmc.sidebar.exercise.open",
+        "title": "Open Exercise"
+      },
+      {
+        "command": "tmc.sidebar.exercise.runTests",
+        "title": "Run Tests"
+      },
+      {
+        "command": "tmc.sidebar.exercise.submit",
+        "title": "Submit"
+      },
+      {
+        "command": "tmc.sidebar.exercise.showResults",
+        "title": "Show Results"
+      },
+      {
+        "command": "tmc.sidebar.exercise.submissionHistory",
+        "title": "Submission History"
+      },
+      {
+        "command": "tmc.sidebar.exercise.submissionSize",
+        "title": "Submission Size"
+      },
+      {
+        "command": "tmc.sidebar.exercise.exercisePage",
+        "title": "Exercise Page"
+      },
+      {
+        "command": "tmc.sidebar.exercise.modelSolution",
+        "title": "Model Solution"
+      },
+      {
+        "command": "tmc.sidebar.exercise.getHelp",
+        "title": "Get Help"
+      },
+      {
+        "command": "tmc.sidebar.exercise.revealInExplorer",
+        "title": "Reveal in Explorer View"
+      },
+      {
+        "command": "tmc.sidebar.exercise.revealInOS",
+        "title": "Reveal in File Manager"
+      },
+      {
+        "command": "tmc.sidebar.exercise.copyLink",
+        "title": "Copy Exercise Link"
+      },
+      {
+        "command": "tmc.sidebar.exercise.download",
+        "title": "Download Exercise"
+      },
+      {
+        "command": "tmc.sidebar.exercise.reset",
+        "title": "Reset Exercise…"
+      },
+      {
+        "command": "tmc.sidebar.part.downloadAll",
+        "title": "Download All Exercises in Part"
+      },
+      {
+        "command": "tmc.sidebar.part.openPage",
+        "title": "Open Part in Browser"
+      },
+      {
+        "command": "tmc.sidebar.part.collapseAll",
+        "title": "Collapse All Parts"
+      },
+      {
+        "command": "tmc.sidebar.part.expandAll",
+        "title": "Expand All Parts"
       }
     ],
     "configuration": {
@@ -408,6 +479,12 @@
           "default": false,
           "description": "Show exercises that are done on the course page. When off, a chapter only says how many there are.",
           "order": 6
+        },
+        "testMyCode.revealOpenedExerciseInExplorer": {
+          "type": "boolean",
+          "default": true,
+          "description": "When you open an exercise, also show its files in the Explorer: collapse its folders and select the opened file.",
+          "order": 7
         }
       }
     },
@@ -550,7 +627,7 @@
           "when": "false"
         },
         {
-          "command": "tmc.showExerciseActions",
+          "command": "tmc.revealExerciseInSidebar",
           "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise"
         },
         {
@@ -559,7 +636,7 @@
         },
         {
           "command": "tmc.openExerciseMaterial",
-          "when": "false"
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise"
         },
         {
           "command": "tmc.enrollOnCourse",
@@ -568,6 +645,78 @@
         {
           "command": "tmc.trustCourseWorkspace",
           "when": "test-my-code:WorkspaceActive && !isWorkspaceTrusted"
+        },
+        {
+          "command": "tmc.sidebar.exercise.open",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.runTests",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.submit",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.showResults",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.submissionHistory",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.submissionSize",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.exercisePage",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.modelSolution",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.getHelp",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.revealInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.revealInOS",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.copyLink",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.download",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.exercise.reset",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.part.downloadAll",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.part.openPage",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.part.collapseAll",
+          "when": "false"
+        },
+        {
+          "command": "tmc.sidebar.part.expandAll",
+          "when": "false"
         }
       ],
       "editor/title": [
@@ -586,7 +735,7 @@
         {
           "submenu": "tmc.exercise",
           "group": "testmycode",
-          "when": "resourceScheme == file && test-my-code:Initialized && test-my-code:WorkspaceActive"
+          "when": "resourceScheme == file && test-my-code:Initialized && test-my-code:WorkspaceActive && (!explorerResourceIsRoot || resourcePath in test-my-code:ExerciseFolders)"
         }
       ],
       "tmc.exercise": [
@@ -598,17 +747,42 @@
         {
           "command": "tmc.submitExercise",
           "group": "1_check@2",
-          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn"
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn && !(resourcePath in test-my-code:RemovedExerciseFolders) && !(resourcePath in test-my-code:SubmitRefusedExerciseFolders)"
+        },
+        {
+          "command": "tmc.showExerciseResults",
+          "group": "1_check@3",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn && !(resourcePath in test-my-code:RemovedExerciseFolders)"
         },
         {
           "command": "tmc.pasteExercise",
-          "group": "1_check@3",
-          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn"
+          "group": "1_check@4",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn && !(resourcePath in test-my-code:RemovedExerciseFolders) && !(resourcePath in test-my-code:SubmitRefusedExerciseFolders)"
         },
         {
           "command": "tmc.downloadOldSubmission",
           "group": "2_restore@1",
-          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn"
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn && !(resourcePath in test-my-code:RemovedExerciseFolders)"
+        },
+        {
+          "command": "tmc.resetExercise",
+          "group": "2_restore@2",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:LoggedIn && !(resourcePath in test-my-code:RemovedExerciseFolders)"
+        },
+        {
+          "command": "tmc.openNextExercise",
+          "group": "3_course@1",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive"
+        },
+        {
+          "command": "tmc.showModelSolution",
+          "group": "3_course@2",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && !(resourcePath in test-my-code:NoModelSolutionExerciseFolders)"
+        },
+        {
+          "command": "tmc.openExerciseMaterial",
+          "group": "3_course@3",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && !(resourcePath in test-my-code:NoExercisePageExerciseFolders)"
         }
       ],
       "view/title": [
@@ -653,6 +827,98 @@
           "command": "tmc.testing.pasteExercise",
           "group": "1_testmycode@1",
           "when": "controllerId == tmc && test-my-code:Initialized && test-my-code:LoggedIn"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "tmc.sidebar.exercise.open",
+          "group": "1_open@1",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanOpen"
+        },
+        {
+          "command": "tmc.sidebar.exercise.runTests",
+          "group": "2_run@1",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanRunTests"
+        },
+        {
+          "command": "tmc.sidebar.exercise.submit",
+          "group": "2_run@2",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanSubmit"
+        },
+        {
+          "command": "tmc.sidebar.exercise.showResults",
+          "group": "3_look@1",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanShowResults"
+        },
+        {
+          "command": "tmc.sidebar.exercise.submissionHistory",
+          "group": "3_look@2",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanSubmissionHistory"
+        },
+        {
+          "command": "tmc.sidebar.exercise.submissionSize",
+          "group": "3_look@3",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanSubmissionSize"
+        },
+        {
+          "command": "tmc.sidebar.exercise.exercisePage",
+          "group": "3_look@4",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanExercisePage"
+        },
+        {
+          "command": "tmc.sidebar.exercise.modelSolution",
+          "group": "3_look@5",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanModelSolution"
+        },
+        {
+          "command": "tmc.sidebar.exercise.getHelp",
+          "group": "3_look@6",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanGetHelp"
+        },
+        {
+          "command": "tmc.sidebar.exercise.revealInExplorer",
+          "group": "4_files@1",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanRevealInExplorer"
+        },
+        {
+          "command": "tmc.sidebar.exercise.revealInOS",
+          "group": "4_files@2",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanRevealInOS"
+        },
+        {
+          "command": "tmc.sidebar.exercise.copyLink",
+          "group": "4_files@3",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanCopyLink"
+        },
+        {
+          "command": "tmc.sidebar.exercise.download",
+          "group": "5_manage@1",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanDownload"
+        },
+        {
+          "command": "tmc.sidebar.exercise.reset",
+          "group": "5_manage@2",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanReset"
+        },
+        {
+          "command": "tmc.sidebar.part.downloadAll",
+          "group": "1_part@1",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcPart && tmcCanDownloadAll"
+        },
+        {
+          "command": "tmc.sidebar.part.openPage",
+          "group": "1_part@2",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcPart && tmcCanOpenPage"
+        },
+        {
+          "command": "tmc.sidebar.part.collapseAll",
+          "group": "2_all@1",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcPart && tmcCanCollapseAll"
+        },
+        {
+          "command": "tmc.sidebar.part.expandAll",
+          "group": "2_all@2",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcPart && tmcCanExpandAll"
         }
       ]
     },

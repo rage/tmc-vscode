@@ -28,7 +28,7 @@
     SidebarBlock,
     SidebarDue,
   } from "../../../../shared/lib"
-  import { ActionKeys } from "../../../../shared/lib"
+  import { ActionKeys, exerciseMenuContext } from "../../../../shared/lib"
   import ActionMenu from "../../components/ActionMenu.svelte"
   import Button from "../../components/Button.svelte"
   import TextButton from "../../components/TextButton.svelte"
@@ -99,7 +99,11 @@
         ]
       : []),
   ]}
-  <section class="block" aria-label="Current exercise">
+  <section
+    class="block"
+    aria-label="Current exercise"
+    data-vscode-context={exerciseMenuContext(id, block.menu)}
+  >
     {#if block.status === "grading"}
       <vscode-progress-bar class="busy" aria-label="Submitting {block.name}"></vscode-progress-bar>
     {/if}

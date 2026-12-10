@@ -2,7 +2,7 @@ import { Err, Ok } from "ts-results"
 import { vi } from "vitest"
 import * as vscode from "vscode"
 
-import type { LocalCourseData } from "../../../shared/lib"
+import type { ExerciseIdentifier, LocalCourseData } from "../../../shared/lib"
 import { makeMoocKind } from "../../../shared/lib"
 import type WorkspaceManager from "../../api/workspaceManager"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
@@ -10,11 +10,13 @@ import {
   trackActiveEditorExercise,
   trackActiveExerciseRemoved,
   trackActiveExerciseSubmitRefused,
+  exerciseFolderLists,
+  trackExerciseFolders,
   trackHasCourses,
   trackHasDownloadedExercises,
 } from "../../ui/contextKeys"
 import { moocCourseExercise, moocLocalCourse } from "../fixtures/courses"
-import { idOfMoocExercise } from "../fixtures/identifiers"
+import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import type { WorkspaceManagerMockValues } from "../mocks/workspaceManager"
 import { createWorkspaceMangerMock } from "../mocks/workspaceManager"
 
@@ -197,5 +199,69 @@ suite("trackActiveExerciseSubmitRefused", function () {
       )
       .map(([, , value]) => value)
     expect(updates).toEqual([false, true])
+  })
+})
+
+const folder = (slug: string): WorkspaceExercise =>
+  ({
+    id: idOfMoocExercise(slug),
+    courseId: idOfMoocCourse("course-1"),
+    uri: vscode.Uri.file(`/tmc/${slug}`),
+  }) as WorkspaceExercise
+
+suite("exerciseFolderLists", function () {
+  const course = moocLocalCourse()
+  function storedOf(exercises: Record<string, Parameters<typeof moocCourseExercise>[0]>) {
+    return {
+      getCourse: () => Ok(course),
+      getExercise: (id: ExerciseIdentifier) => {
+        const slug = id.kind === "mooc" ? id.data.moocExerciseId : ""
+        const found = exercises[slug]
+        return found
+          ? Ok({ course, exercise: makeMoocKind(moocCourseExercise({ id: slug, ...found })) })
+          : Err(new Error("No stored exercise"))
+      },
+    }
+  }
+
+  test("sorts folders by what the Explorer menu must hide", function () {
+    const lists = exerciseFolderLists(
+      [folder("open"), folder("refused"), folder("gone")],
+      storedOf({
+        open: { pageUrl: "https://courses.mooc.fi/p", hasModelSolution: true },
+        refused: { outOfTries: true, triesLeft: 0, maxTries: 1 },
+      }),
+      new Date("2026-06-01T12:00:00Z"),
+    )
+
+    expect(lists).toEqual({
+      "test-my-code:ExerciseFolders": ["/tmc/open", "/tmc/refused", "/tmc/gone"].map(
+        (path) => vscode.Uri.file(path).fsPath,
+      ),
+      "test-my-code:RemovedExerciseFolders": [vscode.Uri.file("/tmc/gone").fsPath],
+      "test-my-code:SubmitRefusedExerciseFolders": [vscode.Uri.file("/tmc/refused").fsPath],
+      "test-my-code:NoModelSolutionExerciseFolders": [vscode.Uri.file("/tmc/refused").fsPath],
+      "test-my-code:NoExercisePageExerciseFolders": [vscode.Uri.file("/tmc/refused").fsPath],
+    })
+  })
+
+  test("trackExerciseFolders sets every list, and again only when one changes", function () {
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    const [workspaceManager, workspace] = createWorkspaceMangerMock()
+    workspace.getExercises = [folder("a")]
+    const changed = new vscode.EventEmitter<undefined>()
+
+    trackExerciseFolders(workspaceManager, {
+      ...storedOf({ a: {} }),
+      onDidChangeCourses: changed.event,
+    })
+    const setsAfterStart = executeCommand.mock.calls.length
+    changed.fire(undefined)
+
+    expect(setsAfterStart).toBe(5)
+    expect(executeCommand).toHaveBeenCalledWith("setContext", "test-my-code:ExerciseFolders", [
+      vscode.Uri.file("/tmc/a").fsPath,
+    ])
+    expect(executeCommand.mock.calls).toHaveLength(setsAfterStart)
   })
 })

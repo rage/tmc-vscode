@@ -59,6 +59,8 @@ const BUDGET: Budget = {
   // course home that lists them is hidden.
   "src/commands/offerNewExercises.ts": { notification: 2 },
   "src/commands/openExerciseMaterial.ts": { notification: 1 },
+  // Copy Exercise Link has no screen to confirm in.
+  "src/commands/sidebarMenu.ts": { statusMessage: 1 },
   "src/commands/openExercisesFolder.ts": { errorNotification: 1 },
   "src/commands/openNextExercise.ts": { errorNotification: 1, reportError: 2, runAction: 1 },
   "src/commands/openWorkspace.ts": { runAction: 1 },
@@ -94,14 +96,14 @@ const BUDGET: Budget = {
   "src/init/commands.ts": { notification: 1 },
   "src/init/ensureLangsUpdated.ts": { progressNotification: 1, warningNotification: 1 },
   "src/panels/TmcPanel.ts": { offer: 1 },
-  // A row clicked while logged out asks to log in where the click can see it.
-  "src/panels/handlers/sidebar.ts": { notification: 1 },
   "src/panels/router.ts": { reportError: 1 },
   "src/storage/migration/exerciseData.ts": { progressNotification: 1, warningNotification: 1 },
   "src/testing/exerciseTestController.ts": { notification: 5, warningNotification: 1 },
   // Every action's native progress, the notification while its screen is out of sight included.
   "src/ui/actionProgress.ts": { progressNotification: 1 },
   "src/ui/courseActions.ts": { runAction: 2 },
+  // A row clicked while logged out asks to log in where the click can see it.
+  "src/ui/sidebar/exerciseActions.ts": { notification: 1 },
   "src/ui/exerciseFolders.ts": {
     notification: 1,
     reportError: 1,

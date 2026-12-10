@@ -73,6 +73,7 @@ import {
   trackActiveEditorExercise,
   trackActiveExerciseRemoved,
   trackActiveExerciseSubmitRefused,
+  trackExerciseFolders,
   trackHasCourses,
   trackHasDownloadedExercises,
 } from "./ui/contextKeys"
@@ -708,6 +709,7 @@ async function activateInner(
         readyContext.startup.userData,
       ),
       trackHasDownloadedExercises(readyContext.startup.workspaceManager),
+      trackExerciseFolders(readyContext.startup.workspaceManager, readyContext.startup.userData),
       // Point totals come from the backend, so without this the sidebar's totals stay stale
       // until the user refreshes by hand.
       onDidFinishSubmission((courseId) => {

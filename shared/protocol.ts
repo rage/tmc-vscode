@@ -449,6 +449,18 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
     target: targetPanelSchema("Sidebar"),
     state: SidebarStateSchema,
   }),
+  // Opens or closes every part of the sidebar's list.
+  z.object({
+    type: z.literal("sidebarPartsOpen"),
+    target: targetPanelSchema("Sidebar"),
+    isOpen: z.boolean(),
+  }),
+  // Scrolls the sidebar's list to an exercise and focuses it.
+  z.object({
+    type: z.literal("sidebarRevealExercise"),
+    target: targetPanelSchema("Sidebar"),
+    exerciseId: ExerciseIdentifierSchema,
+  }),
   // Every action running now, to every screen, on each change and again on "ready"; `finished`
   // are those that ended well since the last one.
   z.object({
