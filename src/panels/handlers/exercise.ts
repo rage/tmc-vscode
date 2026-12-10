@@ -157,6 +157,18 @@ export const exerciseHandlers = {
         await vscode.commands.executeCommand(SHOW_TEST_OUTPUT_COMMAND)
         return
       }
+      if (message.action === "openCourseHome") {
+        const stored = actionContext.startup.userData.getExercise(shown.exerciseId)
+        if (stored.err) {
+          reportFailureIn(dialog, shownIn, "This exercise is no longer in its course.")
+          return
+        }
+        await vscode.commands.executeCommand(
+          "tmc.courseDetails",
+          LocalCourseData.getCourseId(stored.val.course),
+        )
+        return
+      }
       if (message.action === "openExercise") {
         const stored = actionContext.startup.userData.getExercise(shown.exerciseId)
         if (stored.err) {

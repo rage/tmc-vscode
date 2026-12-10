@@ -422,6 +422,7 @@ export const ExerciseActionSchema = z.enum([
   "logInToSubmit",
   "openNextExercise",
   "openExercise",
+  "openCourseHome",
   "showTestOutput",
 ])
 

@@ -19,7 +19,7 @@ import type {
   WebviewState,
   WebviewToExtension,
 } from "../../shared/lib"
-import { ExerciseIdentifier, makeMoocKind, makeTmcKind } from "../../shared/lib"
+import { ActionKeys, ExerciseIdentifier, makeMoocKind, makeTmcKind } from "../../shared/lib"
 import {
   inProgressView,
   moocGradingView,
@@ -805,6 +805,26 @@ export const SCENARIOS: Scenario[] = [
         ),
       ),
       openSection(tmcResultsPanel, "getHelp"),
+    ],
+  },
+  {
+    id: "exercise-submission/tmc-running-tests",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(tmcResultsPanel.id, testedLocallyView(0)),
+      {
+        type: "runningActions",
+        actions: [
+          {
+            key: ActionKeys.exercise(tmcResultsPanel.exerciseId),
+            label: "Testing part01-03_exercise",
+            operation: "testing",
+            isCancellable: true,
+          },
+        ],
+        finished: [],
+      },
     ],
   },
   {

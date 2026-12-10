@@ -557,6 +557,32 @@ suite("TmcPanel handler dispatch", () => {
     )
   })
 
+  test("Course Home reveals the home of the shown exercise's course", async () => {
+    stubHandlers()
+    const shown = { ...exerciseSubmissionPanel(), exerciseId: idOfTmcExercise(7) }
+    const actionContext = createMockActionContext({
+      startup: {
+        userData: {
+          getExercise: () => Ok({ course: tmcLocalCourse({ id: 3 }) }),
+          onDidChangeCourses: () => new vscode.Disposable(() => {}),
+        } as unknown as UserData,
+      },
+    })
+    const { listener } = await mountSidePanel(actionContext, createMockContext(), shown)
+
+    await listener({
+      type: "exerciseAction",
+      actionId: 1,
+      sourcePanel: targetOf(shown),
+      action: "openCourseHome",
+    })
+
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      "tmc.courseDetails",
+      idOfTmcCourse(3),
+    )
+  })
+
   test("Next keeps the submission result until the next exercise is open", async () => {
     const handlers = stubHandlers()
     const shown = { ...exerciseSubmissionPanel(), exerciseId: idOfTmcExercise(7) }

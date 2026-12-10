@@ -184,7 +184,10 @@ suite("ExerciseSubmission panel (in progress)", () => {
     const background = await screen.findByRole("button", { name: "Run in Background" })
     expect(isSecondary(background)).toBe(true)
     postedMessages.mockClear()
-    await chooseMenuItem("Show Submission in Browser")
+    const show = screen.getByRole("button", { name: "Show Submission in Browser" })
+    expect(isSecondary(show)).toBe(true)
+    expect(await menuItems()).not.toContain("Show Submission in Browser")
+    show.click()
     expect(postedMessages).toHaveBeenCalledWith({
       type: "openLinkInBrowser",
       url: "https://tmc.mooc.fi/submissions/1",
@@ -360,7 +363,7 @@ suite("ExerciseSubmission panel (tmc results)", () => {
 
     await screen.findByRole("heading", { name: "Passed" })
     postedMessages.mockClear()
-    await chooseMenuItem("Show Submission in Browser")
+    screen.getByRole("button", { name: "Show Submission in Browser" }).click()
     await chooseMenuItem("Show Model Solution")
     expect(postedMessages.mock.calls).toEqual([
       [{ type: "openLinkInBrowser", url: "https://tmc.mooc.fi/submissions/1" }],
@@ -634,7 +637,7 @@ suite("ExerciseSubmission panel (mooc results)", () => {
     expect(screen.getByText("That was your last try, so this score is final.")).toBeInTheDocument()
   })
 
-  test("a pass leads on to the next exercise as the only button", async () => {
+  test("a pass leads on to the next exercise as the main button", async () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, {
       ...tmcResultView(submissionFinished({ all_tests_passed: true }), [], 2),
@@ -645,7 +648,11 @@ suite("ExerciseSubmission panel (mooc results)", () => {
 
     const next = await screen.findByRole("button", { name: "Next: part01-02_world" })
     expect(isSecondary(next)).toBe(false)
-    expect(document.querySelectorAll("vscode-button")).toHaveLength(1)
+    expect(
+      [...document.querySelectorAll<HTMLElement>("vscode-button")].filter(
+        (button) => !isSecondary(button),
+      ),
+    ).toEqual([next])
     next.click()
 
     expect(postedMessages).toHaveBeenCalledWith({
@@ -1017,6 +1024,19 @@ suite("ExerciseSubmission panel (results hub)", () => {
       expect(screen.getByRole("button", { name: "Copy Link" })).toBeInTheDocument()
     })
 
+    test("a failed local run offers Submit as a secondary button, a run with no results does not", async () => {
+      render(ExerciseSubmission, { props: { panel } })
+      showView(panel.id, failedRun)
+      const submit = await screen.findByRole("button", { name: "Submit" })
+      expect(isSecondary(submit)).toBe(true)
+      expect(isSecondary(screen.getByRole("button", { name: "Run Tests" }))).toBe(false)
+
+      showView(panel.id, localRunErrorView("The exercise did not compile.", { output: "x" }, 2))
+      await screen.findByRole("heading", { name: "The exercise did not compile." })
+      expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Run Tests" })).toBeInTheDocument()
+    })
+
     test("Show Full Test Output asks the host for the native Test Results", async () => {
       render(ExerciseSubmission, { props: { panel } })
       showView(panel.id, failedRun)
@@ -1056,30 +1076,16 @@ suite("ExerciseSubmission panel (results hub)", () => {
     })
   })
 
-  test("a local pass asks to submit, and Not Now dismisses the question for that run", async () => {
+  test("a local pass asks to submit, with Submit as its only button", async () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, testedLocallyView(LOCAL_PASS_AT))
 
     const prompt = await screen.findByRole("group", { name: "All tests pass. Submit for grading?" })
-    expect(within(prompt).getByRole("button", { name: "Submit" })).toBeInTheDocument()
+    const submit = within(prompt).getByRole("button", { name: "Submit" })
+    expect(isSecondary(submit)).toBe(false)
+    expect(within(prompt).getAllByRole("button")).toHaveLength(1)
     expect(screen.queryByText("Submit the exercise to have it graded.")).not.toBeInTheDocument()
-    await fireEvent.click(within(prompt).getByRole("button", { name: "Not Now" }))
-    await tick()
-
-    expect(screen.queryByRole("group", { name: /Submit for grading/ })).not.toBeInTheDocument()
-    expect(screen.queryByText("All tests pass. Submit for grading?")).not.toBeInTheDocument()
-    expect(isSecondary(screen.getByRole("button", { name: "Submit" }))).toBe(true)
-    expect(isSecondary(screen.getByRole("button", { name: "Run Tests" }))).toBe(false)
-    expect(screen.getByRole("button", { name: "Run Tests" })).toHaveFocus()
-
-    showView(panel.id, testedLocallyView(LOCAL_PASS_AT))
-    await tick()
-    expect(screen.queryByRole("group", { name: /Submit for grading/ })).not.toBeInTheDocument()
-
-    showView(panel.id, testedLocallyView(LOCAL_PASS_AT + 1))
-    expect(
-      await screen.findByRole("group", { name: "All tests pass. Submit for grading?" }),
-    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Not Now" })).not.toBeInTheDocument()
   })
 
   test.each([
@@ -1095,7 +1101,6 @@ suite("ExerciseSubmission panel (results hub)", () => {
 
     await screen.findByRole("heading", { name: "Tests pass on your computer" })
     expect(screen.queryByText("All tests pass. Submit for grading?")).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Not Now" })).not.toBeInTheDocument()
   })
 
   test("logged out, a local pass offers to log in and submit as its main action", async () => {
@@ -1370,26 +1375,200 @@ function submitting(shown: ExerciseSubmissionPanel): RunningAction {
   }
 }
 
+/** The test run on `shown`'s exercise, as the host says. */
+function testing(shown: ExerciseSubmissionPanel): RunningAction {
+  return {
+    key: ActionKeys.exercise(shown.exerciseId),
+    label: "Testing hello",
+    operation: "testing",
+    isCancellable: true,
+  }
+}
+
+function showRunningActions(actions: RunningAction[]): void {
+  dispatchToWebview({ type: "runningActions", actions, finished: [] })
+}
+
+suite("ExerciseSubmission panel (running tests again)", () => {
+  const twoFailed = failedLocallyView(
+    {
+      runResult: {
+        status: "TESTS_FAILED",
+        logs: {},
+        testResults: [
+          {
+            name: "test_old",
+            successful: false,
+            points: [],
+            message: "old failure",
+            exception: [],
+          },
+        ],
+      },
+      styleValidation: null,
+    },
+    LOCAL_PASS_AT,
+  )
+
+  test("clears the old results as soon as Run Tests is clicked", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, twoFailed)
+    await screen.findByText("old failure")
+
+    screen.getByRole("button", { name: "Run Tests" }).click()
+
+    expect(await screen.findByRole("heading", { name: "Running tests…" })).toBeInTheDocument()
+    expect(screen.queryByText("old failure")).not.toBeInTheDocument()
+    const bar = document.querySelector("vscode-progress-bar")!
+    expect(
+      (await withinShadowRoot(bar)).getByRole("progressbar", { name: "Running tests" }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
+  })
+
+  test("clears the results of a run started elsewhere, such as the sidebar", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, twoFailed)
+    await screen.findByText("old failure")
+
+    showRunningActions([testing(panel)])
+
+    expect(await screen.findByRole("heading", { name: "Running tests…" })).toBeInTheDocument()
+    expect(screen.queryByText("old failure")).not.toBeInTheDocument()
+  })
+
+  test("shows the new results, highlighted and announced", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, twoFailed)
+    await screen.findByText("old failure")
+    showRunningActions([testing(panel)])
+    await screen.findByRole("heading", { name: "Running tests…" })
+
+    showView(panel.id, testedLocallyView(LOCAL_PASS_AT + 1))
+    showRunningActions([])
+
+    expect(
+      await screen.findByRole("heading", { name: "Tests pass on your computer" }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("old failure")).not.toBeInTheDocument()
+    expect(document.querySelector(".result.fresh")).not.toBeNull()
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("announcer")).toHaveTextContent("Tests pass on your computer"),
+    )
+  })
+
+  test("announces results that look like the ones they replace", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, twoFailed)
+    await screen.findByText("old failure")
+    showRunningActions([testing(panel)])
+    await screen.findByRole("heading", { name: "Running tests…" })
+
+    showView(panel.id, { ...twoFailed, localPassAt: LOCAL_PASS_AT + 1 })
+    showRunningActions([])
+
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("announcer")).toHaveTextContent(twoFailed.headline),
+    )
+    expect(document.querySelector(".result.fresh")).not.toBeNull()
+  })
+
+  test("a run that ends with no results leaves an error state, not the old results", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, twoFailed)
+    await screen.findByText("old failure")
+    showRunningActions([testing(panel)])
+    await screen.findByRole("heading", { name: "Running tests…" })
+
+    showRunningActions([])
+
+    expect(await screen.findByRole("heading", { name: "No test results" })).toBeInTheDocument()
+    expect(screen.queryByText("old failure")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Run Tests" })).not.toHaveAttribute("disabled")
+    expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
+  })
+
+  test("a run that cannot compile shows its error and Run Tests", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, twoFailed)
+    await screen.findByText("old failure")
+    showRunningActions([testing(panel)])
+    await screen.findByRole("heading", { name: "Running tests…" })
+
+    showView(panel.id, localRunErrorView("The exercise did not compile.", { output: "oops" }, 9))
+    showRunningActions([])
+
+    expect(
+      await screen.findByRole("heading", { name: "The exercise did not compile." }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("old failure")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Run Tests" })).toBeInTheDocument()
+  })
+
+  test("clears a submission result too", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showTmcResult(submissionFinished({ all_tests_passed: true }))
+    await screen.findByRole("heading", { name: "Passed" })
+
+    showRunningActions([testing(panel)])
+
+    expect(await screen.findByRole("heading", { name: "Running tests…" })).toBeInTheDocument()
+  })
+})
+
+suite("ExerciseSubmission panel (nothing after a passed exercise)", () => {
+  test("offers Course Home where Next Exercise would be", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, {
+      ...tmcResultView(submissionFinished({ all_tests_passed: true }), [], 2),
+      isExercisePassed: true,
+    })
+    const home = await screen.findByRole("button", { name: "Course Home" })
+    expect(isSecondary(home)).toBe(false)
+    postedMessages.mockClear()
+
+    home.click()
+
+    expect(postedMessages).toHaveBeenCalledWith({
+      type: "exerciseAction",
+      actionId: expect.any(Number),
+      sourcePanel: { id: panel.id, type: panel.type },
+      action: "openCourseHome",
+    })
+  })
+
+  test("is not offered while a next exercise is", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, {
+      ...standingView(tmcExercise(true), undefined),
+      nextExercise: { id: makeTmcKind({ tmcExerciseId: 2 }), name: "part01-02_world" },
+    })
+
+    await screen.findByRole("button", { name: "Next: part01-02_world" })
+    expect(screen.queryByRole("button", { name: "Course Home" })).not.toBeInTheDocument()
+  })
+})
+
 suite("ExerciseSubmission panel (acting on a click)", () => {
   test("shows a clicked action as working, holds the others and sends it once", async () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, standingView(tmcExercise(false), undefined))
-    const runTests = await screen.findByRole("button", { name: "Run Tests" })
+    const submit = await screen.findByRole("button", { name: "Submit" })
     postedMessages.mockClear()
 
-    runTests.click()
+    submit.click()
     await tick()
-    runTests.click()
-    screen.getByRole("button", { name: "Submit" }).click()
+    submit.click()
+    screen.getByRole("button", { name: "Run Tests" }).click()
 
     expect(postedMessages).toHaveBeenCalledOnce()
-    expect(runTests).toHaveAttribute("aria-busy", "true")
-    expect(screen.getByRole("button", { name: "Submit" })).toHaveAttribute("disabled")
+    expect(submit).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByRole("button", { name: "Run Tests" })).toHaveAttribute("disabled")
 
     settle(postedActionId())
     await tick()
-    expect(runTests).not.toHaveAttribute("aria-busy")
-    expect(screen.getByRole("button", { name: "Submit" })).not.toHaveAttribute("disabled")
+    expect(submit).not.toHaveAttribute("aria-busy")
+    expect(screen.getByRole("button", { name: "Run Tests" })).not.toHaveAttribute("disabled")
   })
 
   test("an action stops working once a view shows where it got to", async () => {

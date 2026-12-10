@@ -35,6 +35,12 @@ vsCodeTest("a failing submission lists the server's tests", async ({ page, webvi
     await expect(sidePanel.getByText("HelloTest.counts", { exact: true })).toBeVisible()
     await expect(sidePanel.getByText("expected 2 but was 1")).toBeVisible()
   })
+
+  await vsCodeTest.step("the submission's page is a button, not a menu item", async () => {
+    await expect(
+      sidePanel.getByRole("button", { name: "Show Submission in Browser", exact: true }),
+    ).toBeVisible()
+  })
 })
 
 vsCodeTest(
