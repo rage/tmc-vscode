@@ -102,10 +102,7 @@ vsCodeTest(
 
     await vsCodeTest.step("submit it and go on to the next exercise left to do", async () => {
       await code.click()
-      await page
-        .getByRole("toolbar", { name: "Editor actions" })
-        .getByLabel("Submit", { exact: true })
-        .click()
+      await new TmcPage(page, webview).submitExercise()
       await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
       // The deadline of the exercise between them has passed, so it is skipped.
       await sidePanel.getByRole("button", { name: "Next: future_deadline_exercise" }).click()

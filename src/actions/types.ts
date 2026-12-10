@@ -3,7 +3,6 @@ import type { AiUseGate } from "../api/aiUseGate"
 import type { AuthState } from "../api/authState"
 import type { CourseWorkspaceSwitches } from "../api/courseWorkspaceSwitches"
 import type Dialog from "../api/dialog"
-import type ExerciseDecorationProvider from "../api/exerciseDecorationProvider"
 import type { KeptCopies } from "../api/keptCopies"
 import type Langs from "../api/langs"
 import type WorkspaceManager from "../api/workspaceManager"
@@ -11,6 +10,7 @@ import type { WorkspaceTrustGate } from "../api/workspaceTrustGate"
 import type Resources from "../config/resources"
 import type Settings from "../config/settings"
 import type { UserData } from "../config/userdata"
+import type ExerciseDecorationProvider from "../ui/exerciseDecorationProvider"
 
 /** The services an activation builds, once all of them have succeeded. */
 export interface ReadyStartup {

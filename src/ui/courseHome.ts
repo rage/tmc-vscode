@@ -67,7 +67,8 @@ function isOnDisk(exercise: ExerciseView): boolean {
   return exercise.status === "opened" || exercise.status === "closed"
 }
 
-function courseView(
+/** The course's parts as the sidebar and the course home read them, at `now`. */
+export function courseView(
   { startup, settings }: ReadyActionContext,
   course: LocalCourseData,
   now: Date,

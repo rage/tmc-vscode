@@ -38,6 +38,10 @@
   addMessageListener(listeningPanel, (message) => {
     if (message.type === "sidebarState") {
       sidebarState = message.state
+    } else if (message.type === "sidebarPartsOpen") {
+      tree?.setAllOpen(message.isOpen)
+    } else if (message.type === "sidebarRevealExercise") {
+      void tree?.revealExercise(message.exerciseId)
     }
   })
 
@@ -135,12 +139,14 @@
         <PartTree
           bind:this={tree}
           label="Exercises"
+          courseId={course.id}
           {parts}
           toggledParts={toggledParts.current[courseKey] ?? []}
           ontoggle={(next) => {
             toggledParts.current = { ...toggledParts.current, [courseKey]: next }
           }}
           {send}
+          {isPending}
           onopenlink={openLink}
         />
         {#if course.softDeadlinePenalty}

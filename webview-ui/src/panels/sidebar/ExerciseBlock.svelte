@@ -3,10 +3,12 @@
 
   const ACTION_LABELS: Record<SidebarExerciseAction, string> = {
     open: "Open Exercise",
+    runProgram: "Run Program",
     runTests: "Run Tests",
     submit: "Submit",
     logInToSubmit: "Log In to Submit",
     nextExercise: "Next Exercise",
+    courseHome: "Course Home",
     showResults: "Show Results",
     getHelp: "Get Help",
     exercisePage: "Exercise Page",
@@ -14,11 +16,18 @@
     submissionSize: "Submission Size",
     modelSolution: "Model Solution",
     reset: "Reset Exercise…",
-    download: "Download",
+    download: "Download Exercise",
   }
 
-  /** How many of the block's text actions show as buttons; the rest go behind "…". */
-  const VISIBLE_TEXT_ACTIONS = 2
+  const ACTION_ICONS: Partial<Record<SidebarExerciseAction, string>> = {
+    runProgram: "play",
+    runTests: "beaker",
+    exercisePage: "link-external",
+    getHelp: "question",
+    modelSolution: "lightbulb",
+    logInToSubmit: "sign-in",
+    courseHome: "home",
+  }
 </script>
 
 <script lang="ts">
@@ -28,13 +37,14 @@
     SidebarBlock,
     SidebarDue,
   } from "../../../../shared/lib"
-  import { ActionKeys } from "../../../../shared/lib"
+  import { ActionKeys, exerciseMenuContext } from "../../../../shared/lib"
   import ActionMenu from "../../components/ActionMenu.svelte"
   import Button from "../../components/Button.svelte"
-  import TextButton from "../../components/TextButton.svelte"
   import { runningActions } from "../../utilities/runningActions.svelte"
   import Due from "./Due.svelte"
   import ExerciseStatusIcon from "./ExerciseStatusIcon.svelte"
+
+  type ExerciseBlock = Extract<SidebarBlock, { kind: "exercise" }>
 
   interface Props {
     block: SidebarBlock
@@ -44,16 +54,37 @@
   }
 
   /**
-   * The pinned block at the top of the course screen: the current exercise with its two
-   * buttons and text actions, or the way back to one. Its heading is the view's `h1`.
+   * The pinned block at the top of the course screen: the current exercise with its lanes of
+   * buttons, or the way back to one. Its heading is the view's `h1`.
    */
   let { block, courseId, send, isPending }: Props = $props()
+
+  const noteId = $props.id()
 
   function exerciseAction(
     exerciseId: Extract<SidebarAction, { kind: "exercise" }>["exerciseId"],
     action: SidebarExerciseAction,
   ): SidebarAction {
     return { kind: "exercise", exerciseId, action }
+  }
+
+  /**
+   * The state of a button that runs `action` on the block's exercise: Run Tests is held while the
+   * grading runs, and each is pending while what it started runs.
+   */
+  function buttonState(exerciseBlock: ExerciseBlock, action: SidebarExerciseAction) {
+    const message = exerciseAction(exerciseBlock.exerciseId, action)
+    const isHeld = action === "runTests" && exerciseBlock.isRunTestsHeld
+    const isTesting =
+      action === "runTests" &&
+      runningActions.get(ActionKeys.exercise(exerciseBlock.exerciseId))?.operation === "testing"
+    return {
+      icon: ACTION_ICONS[action],
+      disabled: isHeld,
+      "aria-describedby": isHeld && exerciseBlock.note ? noteId : undefined,
+      pending: isPending(message) || isTesting,
+      onclick: () => send(message),
+    }
   }
 
   /** What the continue block's one button does; null when it has nothing to offer. */
@@ -75,31 +106,16 @@
 
 {#if block.kind === "exercise"}
   {@const id = block.exerciseId}
-  {@const run = exerciseAction(id, "runTests")}
-  {@const isTesting =
-    isPending(run) || runningActions.get(ActionKeys.exercise(id))?.operation === "testing"}
-  {@const right =
-    block.rightButton === "nextExercise"
-      ? block.nextExercise && exerciseAction(block.nextExercise.id, "open")
-      : exerciseAction(id, block.rightButton)}
-  {@const textActions = block.actions.filter((action) => action !== "reset")}
-  {@const visibleActions = textActions.slice(0, VISIBLE_TEXT_ACTIONS)}
-  {@const menuActions = [
-    ...textActions.slice(VISIBLE_TEXT_ACTIONS).map((action) => ({
-      label: ACTION_LABELS[action],
-      onselect: () => send(exerciseAction(id, action)),
-    })),
-    ...(block.actions.includes("reset")
-      ? [
-          {
-            label: ACTION_LABELS.reset,
-            isSeparated: textActions.length > VISIBLE_TEXT_ACTIONS,
-            onselect: () => send(exerciseAction(id, "reset")),
-          },
-        ]
-      : []),
-  ]}
-  <section class="block" aria-label="Current exercise">
+  {@const menuActions = block.actions.map((action, index) => ({
+    label: ACTION_LABELS[action],
+    isSeparated: action === "reset" && index > 0,
+    onselect: () => send(exerciseAction(id, action)),
+  }))}
+  <section
+    class="block"
+    aria-label="Current exercise"
+    data-vscode-context={exerciseMenuContext(id, block.menu)}
+  >
     {#if block.status === "grading"}
       <vscode-progress-bar class="busy" aria-label="Submitting {block.name}"></vscode-progress-bar>
     {/if}
@@ -113,46 +129,42 @@
       <span class="state-icon"><ExerciseStatusIcon status={block.status} /></span>
       <span>{block.statusLine}</span>
     </p>
-    <div class="buttons">
-      <Button
-        class="half"
-        icon="beaker"
-        secondary={block.primary !== "runTests"}
-        pending={isTesting}
-        onclick={() => send(run)}>Run Tests</Button
+    <div class="work">
+      <Button class="primary" {...buttonState(block, block.primary)}
+        >{ACTION_LABELS[block.primary]}</Button
       >
-      {#if right}
-        <Button
-          class="half"
-          icon={block.rightButton === "nextExercise" ? undefined : "cloud-upload"}
-          icon-after={block.rightButton === "nextExercise" ? "arrow-right" : undefined}
-          secondary={block.primary !== "right"}
-          pending={block.rightButton === "submit"
-            ? block.status === "grading" || isPending(right)
-            : isPending(right)}
-          onclick={() => send(right)}>{ACTION_LABELS[block.rightButton]}</Button
-        >
-      {/if}
+      <ActionMenu align="end" appearance="button" actions={menuActions} />
     </div>
-    <div class="text-actions">
-      {#each visibleActions as action (action)}
-        {@const message = exerciseAction(id, action)}
-        <TextButton pending={isPending(message)} onclick={() => send(message)}
-          >{ACTION_LABELS[action]}</TextButton
-        >
-      {/each}
-      <ActionMenu align="start" actions={menuActions} />
-      {#if block.rightButton !== "nextExercise" && block.nextExercise}
-        {@const next = exerciseAction(block.nextExercise.id, "open")}
-        <TextButton
-          class="next"
-          iconEnd="arrow-right"
-          title="Next: {block.nextExercise.name}"
-          pending={isPending(next)}
-          onclick={() => send(next)}>Next Exercise</TextButton
-        >
-      {/if}
-    </div>
+    {#if block.buttons.length > 0}
+      <div class="lane reference">
+        {#each block.buttons as action (action)}
+          <Button secondary {...buttonState(block, action)}>{ACTION_LABELS[action]}</Button>
+        {/each}
+      </div>
+    {/if}
+    {#if block.nextSteps.length > 0}
+      <div class="lane next">
+        {#each block.nextSteps as step (step)}
+          {@const message =
+            step === "nextExercise" && block.nextExercise
+              ? exerciseAction(block.nextExercise.id, "open")
+              : exerciseAction(id, step)}
+          <Button
+            secondary
+            icon={ACTION_ICONS[step]}
+            icon-after={step === "nextExercise" ? "arrow-right" : undefined}
+            title={step === "nextExercise" && block.nextExercise
+              ? `Next: ${block.nextExercise.name}`
+              : undefined}
+            pending={isPending(message)}
+            onclick={() => send(message)}>{ACTION_LABELS[step]}</Button
+          >
+        {/each}
+      </div>
+    {/if}
+    {#if block.note}
+      <p class="held" id={noteId}>{block.note}</p>
+    {/if}
   </section>
 {:else}
   {@const exercise = block.exercise}
@@ -242,26 +254,42 @@
   }
   .buttons {
     display: flex;
-    gap: var(--tmc-space-2);
+    gap: var(--tmc-space-1);
     margin-top: var(--tmc-space-2);
-  }
-  .buttons :global(.half) {
-    flex: 1 1 0;
-    min-width: 0;
   }
   .buttons :global(.whole) {
     flex: 1;
   }
-  .text-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    /* Keeps the 22px "…" clear of its neighbors (WCAG 2.5.8 target spacing). */
-    gap: 2px;
-    margin: var(--tmc-space-1) -6px 0;
+  .work {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--tmc-space-1);
+    margin-top: var(--tmc-space-2);
   }
-  .text-actions :global(.next) {
-    margin-left: auto;
+  .work :global(.primary) {
+    min-width: 0;
+  }
+  /* Two columns while half the width holds the longest label, else one. */
+  .lane {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(128px, calc(50% - 2px)), 1fr));
+    gap: var(--tmc-space-1);
+    margin-top: var(--tmc-space-1);
+  }
+  .lane > :global(*) {
+    min-width: 0;
+  }
+  .next {
+    grid-template-columns: repeat(auto-fit, minmax(max(138px, calc(50% - 2px)), 1fr));
+  }
+  .reference > :global(:last-child:nth-child(odd)),
+  .next > :global(:only-child) {
+    grid-column: 1 / -1;
+  }
+  .held {
+    margin: var(--tmc-space-2) 0 0;
+    font-size: 12px;
+    line-height: 16px;
   }
   .note {
     margin: 6px 0 4px;
@@ -270,7 +298,8 @@
     color: var(--tmc-fg-muted);
   }
   /* High Contrast draws every button as an outline; the primary one is inverted to stand out. */
-  :global(body.vscode-high-contrast) .buttons :global(vscode-button:not([secondary])) {
+  :global(body.vscode-high-contrast) .buttons :global(vscode-button:not([secondary])),
+  :global(body.vscode-high-contrast) .work :global(vscode-button:not([secondary])) {
     --vscode-button-background: var(--vscode-foreground);
     --vscode-button-foreground: var(--tmc-sidebar-background);
     --vscode-button-hoverBackground: var(--vscode-foreground);

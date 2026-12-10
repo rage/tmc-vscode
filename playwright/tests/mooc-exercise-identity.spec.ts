@@ -43,10 +43,7 @@ vsCodeTest(
       await page.keyboard.type(`${edit}\n`)
       await page.keyboard.press("ControlOrMeta+S")
       await expect(editor.getByText(edit)).toBeVisible()
-      await page
-        .getByRole("toolbar", { name: "Editor actions" })
-        .getByLabel("Submit", { exact: true })
-        .click()
+      await new TmcPage(page, webview).submitExercise()
       await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
     })
 

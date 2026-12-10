@@ -130,12 +130,44 @@ for (const exercise of exercises) {
       }
     })
 
-    await vsCodeTest.step("submit from the sidebar", async () => {
+    await vsCodeTest.step("running the tests again clears the old results at once", async () => {
+      const running = sidePanel.getByRole("heading", { name: "Running tests…", exact: true })
+      const rerunFromResults = sidePanel.getByRole("button", { name: "Run Tests", exact: true })
+      if (exercise.expected_result === "fail") {
+        await rerunFromResults.click()
+        await expect(running).toBeVisible()
+        await expect(sidePanel.getByText("1 of 1 test failed")).toBeHidden()
+        await expect(
+          sidePanel.getByRole("heading", { name: "1 of 1 test failed", exact: true }),
+        ).toBeVisible()
+        await expect(running).toBeHidden()
+      } else {
+        // A pass leaves Submit as the results screen's only button, so another run starts elsewhere.
+        await sidebar.blockButton("Run Tests").click()
+        await expect(running).toBeVisible()
+        await expect(passedLocally(sidePanel)).toBeHidden()
+        await expect(passedLocally(sidePanel)).toBeVisible()
+        await expect(running).toBeHidden()
+      }
+    })
+
+    await vsCodeTest.step("the results screen offers Submit after the run", async () => {
+      const submit = sidePanel.getByRole("button", { name: "Submit", exact: true })
+      await expect(submit).toBeVisible()
+      await expect(sidePanel.getByRole("button", { name: "Not Now" })).toBeHidden()
+      expect(
+        await submit.evaluate((button) =>
+          Boolean((button as HTMLElement & { secondary: boolean }).secondary),
+        ),
+      ).toBe(exercise.expected_result === "fail")
+    })
+
+    await vsCodeTest.step("submit from the results screen", async () => {
       const expectedString = expectedResultInSubmissionView(exercise.expected_result)
       await expect(
         sidePanel.getByRole("heading", { name: expectedString, exact: true }),
       ).toBeHidden()
-      await sidebar.blockButton("Submit").click()
+      await sidePanel.getByRole("button", { name: "Submit", exact: true }).click()
       await expect(
         sidePanel.getByRole("heading", { name: expectedString, exact: true }),
       ).toBeVisible()
@@ -210,7 +242,7 @@ vsCodeTest(
       fs.rmSync(join(folder ?? "", "src", "passing_exercise.py"))
       await sidebar.goto()
       await sidebar.expectCurrentExercise(exercise)
-      await sidebar.blockButton("Submit").click()
+      await sidebar.runMoreAction("Submit")
       const question = page
         .locator(".monaco-dialog-box")
         .filter({ hasText: new RegExp(`is missing from \\S*${exercise}\\. Submit anyway\\?`) })

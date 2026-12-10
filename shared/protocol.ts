@@ -382,6 +382,11 @@ export const SubmissionViewSchema = z.object({
 
 export type SubmissionView = z.infer<typeof SubmissionViewSchema>
 
+/** Whether `view` is a submission still under way, which a local test run must not replace. */
+export function isSubmissionUnderWay(view: SubmissionView): boolean {
+  return view.canKeepWaiting || view.phase === "uploading" || view.phase === "grading"
+}
+
 /** One earlier submission, help request or backup of an exercise, as its History lists it. */
 export const SubmissionHistoryEntrySchema = z.object({
   /** Names the entry to `restoreSubmission`, for the panel that listed it only. */
@@ -422,6 +427,7 @@ export const ExerciseActionSchema = z.enum([
   "logInToSubmit",
   "openNextExercise",
   "openExercise",
+  "openCourseHome",
   "showTestOutput",
 ])
 
@@ -448,6 +454,18 @@ export const ExtensionToWebviewSchema = z.discriminatedUnion("type", [
     type: z.literal("sidebarState"),
     target: targetPanelSchema("Sidebar"),
     state: SidebarStateSchema,
+  }),
+  // Opens or closes every part of the sidebar's list.
+  z.object({
+    type: z.literal("sidebarPartsOpen"),
+    target: targetPanelSchema("Sidebar"),
+    isOpen: z.boolean(),
+  }),
+  // Scrolls the sidebar's list to an exercise and focuses it.
+  z.object({
+    type: z.literal("sidebarRevealExercise"),
+    target: targetPanelSchema("Sidebar"),
+    exerciseId: ExerciseIdentifierSchema,
   }),
   // Every action running now, to every screen, on each change and again on "ready"; `finished`
   // are those that ended well since the last one.

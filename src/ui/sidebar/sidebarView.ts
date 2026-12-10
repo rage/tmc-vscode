@@ -2,6 +2,7 @@ import * as vscode from "vscode"
 
 import type {
   CourseIdentifier,
+  ExerciseIdentifier as ExerciseId,
   FinishedAction,
   Panel,
   SidebarNotice,
@@ -81,6 +82,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
   private _failures: SidebarFailure[] = []
   private _lastExercise: WorkspaceExercise | undefined
   private _isWebviewReady = false
+  /** An exercise to scroll to and focus once the document shows the course it is in. */
+  private _pendingReveal: ExerciseId | undefined
   /** The state the document last got, so a change event that alters nothing posts nothing. */
   private _postedState: string | undefined
   private _pendingRender: ReturnType<typeof setTimeout> | undefined
@@ -247,6 +250,31 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     return actionContext && isReady(actionContext) ? actionContext : undefined
   }
 
+  /** Opens or closes every part of the list. */
+  public setAllPartsOpen(isOpen: boolean): void {
+    this._post({ type: "sidebarPartsOpen", target: this._panel, isOpen })
+  }
+
+  /**
+   * Shows `exerciseId`'s course in the sidebar, then opens the sidebar on that exercise's row,
+   * focused.
+   */
+  public async revealExercise(courseId: CourseIdentifier, exerciseId: ExerciseId): Promise<void> {
+    this._pendingReveal = exerciseId
+    await this.pickCourse(courseId)
+    await this.reveal({ isFocused: true })
+    this._flushReveal()
+  }
+
+  /** Posts the pending reveal once the rendered state is the document's, which a render follows. */
+  private _flushReveal(): void {
+    const exerciseId = this._pendingReveal
+    if (exerciseId && this._view && this._isWebviewReady && this._pendingRender === undefined) {
+      this._pendingReveal = undefined
+      this._post({ type: "sidebarRevealExercise", target: this._panel, exerciseId })
+    }
+  }
+
   /** Opens the sidebar, leaving the focus where it is unless `isFocused`. */
   public async reveal({ isFocused = false }: { isFocused?: boolean } = {}): Promise<void> {
     if (this._view && !isFocused) {
@@ -322,11 +350,11 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     }
     const state = this._state()
     const posted = JSON.stringify(state)
-    if (posted === this._postedState) {
-      return
+    if (posted !== this._postedState) {
+      this._postedState = posted
+      this._post({ type: "sidebarState", target: this._panel, state })
     }
-    this._postedState = posted
-    this._post({ type: "sidebarState", target: this._panel, state })
+    this._flushReveal()
   }
 
   private _state(): SidebarState {
@@ -437,6 +465,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
     if (actionRegistry.running.length > 0) {
       this._postRunningActions()
     }
+    this._flushReveal()
   }
 
   private _post(message: PanelMessage): void {

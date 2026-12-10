@@ -38,6 +38,9 @@ if (vscode.QuickInputButtons === undefined) {
   vscode.QuickInputButtons = { Back: { iconPath: new vscode.ThemeIcon("arrow-left") } }
 }
 
+// jest-mock-vscode's provider registrations return no disposable, which activation keeps.
+vscode.languages.registerCodeLensProvider = vi.fn(() => ({ dispose: () => {} }))
+
 // jest-mock-vscode's `createDiagnosticCollection` returns nothing. This one keeps what is set
 // on it, keyed like the real one by the uri's string form.
 vscode.languages.createDiagnosticCollection = vi.fn((name = "") => {

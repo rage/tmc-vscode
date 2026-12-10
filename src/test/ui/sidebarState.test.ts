@@ -22,8 +22,9 @@ import { ExerciseStatus } from "../../api/workspaceManager"
 import type { NewExerciseHandling } from "../../config/settings"
 import type { UserData } from "../../config/userdata"
 import { failedLocallyView, testedLocallyView } from "../../panels/submissionView"
+import type { PartView } from "../../ui/courseViewModel"
 import { downloadedNewExercises } from "../../ui/downloadedNewExercises"
-import { buildSidebarState } from "../../ui/sidebar/sidebarState"
+import { buildSidebarState, partPageUrl } from "../../ui/sidebar/sidebarState"
 import { submissionViews } from "../../ui/submissionViews"
 import {
   MOOC_COURSE_ID,
@@ -35,6 +36,7 @@ import {
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createSettingsMock } from "../mocks/settings"
+import { makeTmpDirs } from "../utils"
 
 const NOW = new Date("2026-06-01T12:00:00Z")
 const IN_SIX_DAYS = "2026-06-07T12:00:00Z"
@@ -247,7 +249,7 @@ describe("the sidebar's screens", function () {
 })
 
 describe("the exercise block", function () {
-  test("a failing local run says how many tests pass, with Run Tests as the primary button", function () {
+  test("a failing local run says how many tests pass; outside Python, Run Tests leads", function () {
     const of = course([exercise("a", { deadline: IN_SIX_DAYS })])
     const { context, current } = inWorkspace(of, "a")
     showView(
@@ -276,16 +278,19 @@ describe("the exercise block", function () {
     expect(block).toMatchObject({
       status: "inProgress",
       statusLine: "2 of 4 tests pass on your computer",
-      rightButton: "submit",
+      note: null,
       primary: "runTests",
+      isRunTestsHeld: false,
+      buttons: ["getHelp"],
+      nextSteps: [],
       partName: "Osa 1",
       due: { text: "due in 6 days", tone: "normal" },
     })
     expect(block.actions).toEqual([
       "showResults",
-      "getHelp",
       "submissionHistory",
       "submissionSize",
+      "submit",
       "reset",
     ])
     expect(rowOf(state, "a")).toMatchObject({ isCurrent: true, statusText: "2 of 4 tests" })
@@ -301,19 +306,22 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "inProgress",
       statusLine: "0 of 1 tests passed",
-      rightButton: "submit",
     })
     expect(rowOf(state, "a")?.accessibleStatus).toBe("in progress, 0 of 1 points")
   })
 
-  test("all local tests passing makes Submit the primary button", function () {
+  test("all local tests passing keeps the primary, with Submit still only in the menu", function () {
     const of = course([exercise("a")])
     const { context, current } = inWorkspace(of, "a")
     showView("a", testedLocallyView(1))
 
-    expect(exerciseBlock(build(context, current))).toMatchObject({
-      rightButton: "submit",
-      primary: "right",
+    const state = build(context, current)
+
+    expect(exerciseBlock(state)).toMatchObject({ status: "testsPass", primary: "runTests" })
+    expect(exerciseBlock(state).actions).toContain("submit")
+    expect(rowOf(state, "a")).toMatchObject({
+      status: "testsPass",
+      accessibleStatus: "tests pass, not submitted, 0 of 1 points",
     })
   })
 
@@ -328,7 +336,8 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "grading",
       statusLine: "Submitted. Grading takes a moment.",
-      rightButton: "submit",
+      isRunTestsHeld: true,
+      note: "You can run the tests again once the grading is done.",
     })
     expect(rowOf(state, "b")).toMatchObject({ status: "grading", statusText: "Grading…" })
   })
@@ -345,12 +354,12 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "passed",
       statusLine: "Passed, 1 of 1 points",
-      rightButton: "nextExercise",
-      primary: "right",
+      primary: "runTests",
+      nextSteps: ["nextExercise"],
       nextExercise: { name: "b" },
       due: null,
     })
-    expect(exerciseBlock(state).actions).not.toContain("getHelp")
+    expect(exerciseBlock(state).buttons).not.toContain("getHelp")
     expect(rowOf(state, "a")?.statusText).toBe("Passed 1/1")
     expect(rowOf(state, "b")?.statusText).toBeNull()
   })
@@ -387,16 +396,12 @@ describe("the exercise block", function () {
     expect(block).toMatchObject({
       status: "closed",
       statusLine: "Out of tries, 0 of 1 points",
-      rightButton: "nextExercise",
-      primary: "right",
+      note: "You have no tries left on a, so it can no longer be submitted.",
+      primary: "runTests",
+      buttons: ["exercisePage", "modelSolution"],
+      nextSteps: ["courseHome"],
     })
-    expect(block.actions).toEqual([
-      "showResults",
-      "exercisePage",
-      "submissionHistory",
-      "submissionSize",
-      "modelSolution",
-    ])
+    expect(block.actions).toEqual(["showResults", "submissionHistory", "submissionSize"])
     expect(rowOf(state, "a")?.statusText).toBe("Out of tries")
   })
 
@@ -409,7 +414,7 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "closed",
       statusLine: "Deadline passed, 0 of 1 points",
-      rightButton: "nextExercise",
+      note: "The deadline of a has passed, so it can no longer be submitted.",
       due: null,
     })
     expect(rowOf(state, "a")?.statusText).toBe("Deadline passed")
@@ -426,14 +431,75 @@ describe("the exercise block", function () {
     expect(exerciseBlock(build(context, current)).due).toMatchObject({ tone: "warning" })
   })
 
-  test("logged out, the right button logs in to submit", function () {
-    const of = course([exercise("a")])
+  test("logged out, row 2 offers to log in to submit, beside the next exercise", function () {
+    const of = course([exercise("a"), exercise("b")])
     const { context, current } = inWorkspace(of, "a", { isLoggedIn: false })
 
     const block = exerciseBlock(build(context, current))
 
-    expect(block.rightButton).toBe("logInToSubmit")
+    expect(block.nextSteps).toEqual(["logInToSubmit", "nextExercise"])
+    expect(block.buttons).not.toContain("getHelp")
     expect(block.actions).toEqual(["showResults", "submissionSize"])
+  })
+
+  test("a passed exercise past its deadline offers neither Submit nor Get Help", function () {
+    const of = course([
+      exercise("a", { passed: true, awardedPoints: 1, deadline: YESTERDAY }),
+      exercise("b"),
+    ])
+    const { context, current } = inWorkspace(of, "a")
+
+    const block = exerciseBlock(build(context, current))
+
+    expect(block.status).toBe("passed")
+    expect(block.actions).not.toContain("submit")
+    expect(block.menu).not.toContain("submit")
+    expect(block.buttons).not.toContain("getHelp")
+  })
+
+  test("a passed exercise with nothing after it offers Course Home", function () {
+    const of = course([exercise("a", { passed: true, awardedPoints: 1 })])
+    const { context, current } = inWorkspace(of, "a")
+
+    expect(exerciseBlock(build(context, current))).toMatchObject({
+      nextExercise: null,
+      nextSteps: ["courseHome"],
+    })
+  })
+
+  test("an exercise that can still earn points but has nothing after it offers no next step", function () {
+    const of = course([exercise("a")])
+    const { context, current } = inWorkspace(of, "a")
+
+    expect(exerciseBlock(build(context, current)).nextSteps).toEqual([])
+  })
+
+  test("a refusal the status line already gives is not repeated under it", function () {
+    const of = course([exercise("a", { exerciseLocked: true })])
+    const { context, current } = inWorkspace(of, "a")
+
+    expect(exerciseBlock(build(context, current))).toMatchObject({
+      status: "closed",
+      statusLine: "The teacher has locked a, so it can no longer be submitted.",
+      note: null,
+    })
+  })
+
+  test("a Python exercise leads with Run Program, with Run Tests first on row 2", function () {
+    const of = course([
+      exercise("a", {
+        hasModelSolution: true,
+        pageUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page",
+      }),
+    ])
+    const root = makeTmpDirs({ "src/main.py": "", "test/test_main.py": "" })
+    const current = { ...onDisk(of, "a"), uri: vscode.Uri.file(root) }
+    const context = contextFor({ courses: [of], openCourse: of, onDisk: [current] })
+
+    expect(exerciseBlock(build(context, current))).toMatchObject({
+      primary: "runProgram",
+      buttons: ["runTests", "exercisePage", "getHelp", "modelSolution"],
+    })
   })
 
   test("outside the workspace, the block offers to continue in the course workspace", function () {
@@ -472,7 +538,7 @@ test("rows name their standing in the words screen readers and the end-to-end te
 })
 
 describe("the course list", function () {
-  test("lists every course, the picked one shown, with points and a problem's next step", function () {
+  test("lists every course, the picked one shown, with a problem's next step", function () {
     const python = course([exercise("a", { awardedPoints: 1, passed: true })])
     const java = course([exercise("j")], {
       id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -500,11 +566,6 @@ describe("the course list", function () {
       ["Data Analysis", "mooc", false],
       ["Python Course", "tmc", false],
     ])
-    expect(state.courses[0]).toMatchObject({
-      awardedPoints: 1,
-      availablePoints: 1,
-      segments: [{ awarded: 1, available: 1, isLocked: false }],
-    })
     expect(state.courses[2]?.problem).toMatchObject({ kind: "notEnrolled", action: "enrollAgain" })
   })
 
@@ -591,33 +652,8 @@ describe("the parts", function () {
       name: "Osa 2",
       exercises: [],
       locked: { reason: "Opens at 9.75 points in Osa 1. You have 2." },
-      points: { awarded: 0, available: 4 },
     })
     expect(third).toMatchObject({ exercises: [], locked: { reason: null } })
-    expect(state.course.segments.map((segment) => segment.isLocked)).toEqual([false, true, true])
-  })
-
-  test("part points sum to the course total", function () {
-    const of = course([
-      exercise("a", { awardedPoints: 1, availablePoints: 2 }),
-      exercise("b", { awardedPoints: 3, availablePoints: 3, passed: true }),
-      exercise("c", { chapter: { name: "Osa 2", number: 2 }, availablePoints: 5 }),
-      exercise("d", {
-        chapter: { name: "Osa 2", number: 2 },
-        browserOnly: true,
-        availablePoints: 2,
-      }),
-    ])
-
-    const state = courseScreen(build(contextFor({ courses: [of] })))
-    const sum = (key: "awarded" | "available") =>
-      state.parts.reduce((total, part) => total + part.points[key], 0)
-
-    expect([sum("awarded"), sum("available")]).toEqual([
-      state.course.awardedPoints,
-      state.course.availablePoints,
-    ])
-    expect(state.course.availablePoints).toBe(12)
   })
 })
 
@@ -709,5 +745,112 @@ describe("soft deadlines", function () {
     const of = course([exercise("a", { deadline: IN_SIX_DAYS })])
 
     expect(courseScreen(build(contextFor({ courses: [of] }))).course.softDeadlinePenalty).toBeNull()
+  })
+})
+
+describe("the context menus", function () {
+  test("a row offers what its exercise allows, and the block offers the same for the current one", function () {
+    const of = course([
+      exercise("a", {
+        hasModelSolution: true,
+        pageUrl: "https://courses.mooc.fi/org/o/courses/c/p",
+      }),
+      exercise("b", { outOfTries: true, triesLeft: 0, maxTries: 1 }),
+    ])
+    const { context, current } = inWorkspace(of, "a")
+
+    const state = build(context, current)
+
+    expect(rowOf(state, "a")?.menu).toEqual(exerciseBlock(state).menu)
+    expect(rowOf(state, "a")?.menu).toEqual(
+      expect.arrayContaining(["open", "runTests", "submit", "exercisePage", "copyLink"]),
+    )
+    expect(rowOf(state, "b")?.menu).not.toContain("reset")
+  })
+
+  test("a row not on disk offers Download and no file action; logged out, no Download", function () {
+    const of = course([exercise("a"), exercise("b")])
+    const { current } = inWorkspace(of, "a")
+
+    const loggedIn = build(
+      contextFor({ courses: [of], openCourse: of, onDisk: [current] }),
+      current,
+    )
+    const loggedOut = build(
+      contextFor({ courses: [of], openCourse: of, onDisk: [current], isLoggedIn: false }),
+      current,
+    )
+
+    expect(rowOf(loggedIn, "b")?.menu).toEqual(["open", "download"])
+    expect(rowOf(loggedOut, "b")?.menu).toEqual(["open"])
+  })
+
+  test("the block's More menu offers Download exactly when the context menu does", function () {
+    const of = course([exercise("a"), exercise("b")])
+    const { current } = inWorkspace(of, "a")
+    const blockOf = (isLoggedIn: boolean) =>
+      exerciseBlock(
+        build(contextFor({ courses: [of], openCourse: of, onDisk: [], isLoggedIn }), current),
+      )
+
+    expect(blockOf(true).actions).toContain("download")
+    expect(blockOf(true).menu).toContain("download")
+    expect(blockOf(false).actions).not.toContain("download")
+    expect(blockOf(false).menu).not.toContain("download")
+  })
+
+  test("a part offers Download All while exercises are missing, and its page when it has one", function () {
+    const of = course([
+      exercise("a", { pageUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page#a" }),
+      exercise("b"),
+    ])
+    const { current } = inWorkspace(of, "a")
+    const withBoth = build(
+      contextFor({ courses: [of], openCourse: of, onDisk: [current] }),
+      current,
+    )
+    const noneMissing = build(
+      contextFor({
+        courses: [of],
+        openCourse: of,
+        onDisk: [current, onDisk(of, "b")],
+      }),
+      current,
+    )
+
+    expect(courseScreen(withBoth).parts[0]?.menu).toEqual([
+      "downloadAll",
+      "openPage",
+      "collapseAll",
+      "expandAll",
+    ])
+    expect(courseScreen(noneMissing).parts[0]?.menu).toEqual([
+      "openPage",
+      "collapseAll",
+      "expandAll",
+    ])
+  })
+
+  test("a locked part has no menu", function () {
+    const lockedChapter = { name: "Osa 2", number: 2, lockingStatus: "NotUnlockedYet" } as const
+    const locked = course([exercise("a"), exercise("c", { chapter: lockedChapter })])
+
+    const state = courseScreen(build(contextFor({ courses: [locked] })))
+
+    expect(state.parts.find((part) => part.locked)?.menu).toEqual([])
+  })
+})
+
+describe("a part's page", function () {
+  test("is the page of its first exercise with one, without the exercise's anchor", function () {
+    const part = {
+      exercises: [
+        { materialUrl: undefined },
+        { materialUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page#ex-1" },
+      ],
+    } as unknown as PartView
+
+    expect(partPageUrl(part)).toBe("https://courses.mooc.fi/org/o/courses/c/chapter-1/page")
+    expect(partPageUrl({ exercises: [] } as unknown as PartView)).toBeUndefined()
   })
 })

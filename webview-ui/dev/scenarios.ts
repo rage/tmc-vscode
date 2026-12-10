@@ -19,7 +19,7 @@ import type {
   WebviewState,
   WebviewToExtension,
 } from "../../shared/lib"
-import { ExerciseIdentifier, makeMoocKind, makeTmcKind } from "../../shared/lib"
+import { ActionKeys, ExerciseIdentifier, makeMoocKind, makeTmcKind } from "../../shared/lib"
 import {
   inProgressView,
   moocGradingView,
@@ -39,12 +39,16 @@ import {
   courseState,
   deadlinePassedState,
   gradingState,
+  javaExerciseState,
+  lastExerciseState,
   LOGGED_OUT_STATE,
+  loggedOutExerciseState,
   NEW_EXERCISES_NOTICE,
   NO_COURSE_STATE,
   outOfTriesState,
   outsideWorkspaceState,
   passedState,
+  rowStatusesState,
 } from "../src/test/sidebarFixtures"
 
 /** One screen in one state, reproduced by answering the panel the way the extension host would. */
@@ -465,6 +469,10 @@ export const SCENARIOS: Scenario[] = [
   sidebarScenario("passed", passedState()),
   sidebarScenario("out-of-tries", outOfTriesState()),
   sidebarScenario("deadline-passed", deadlinePassedState()),
+  sidebarScenario("row-statuses", rowStatusesState()),
+  sidebarScenario("last-exercise", lastExerciseState()),
+  sidebarScenario("logged-out-exercise", loggedOutExerciseState()),
+  sidebarScenario("java-exercise", javaExerciseState()),
   sidebarScenario("outside-workspace", outsideWorkspaceState()),
   sidebarScenario("short-window", courseState({ notices: [] }), { listScrollTop: 400 }),
   sidebarScenario(
@@ -803,6 +811,26 @@ export const SCENARIOS: Scenario[] = [
         ),
       ),
       openSection(tmcResultsPanel, "getHelp"),
+    ],
+  },
+  {
+    id: "exercise-submission/tmc-running-tests",
+    panel: tmcResultsPanel,
+    reply: answerResultsRequests(tmcResultsPanel, []),
+    pushes: [
+      submissionViewMessage(tmcResultsPanel.id, testedLocallyView(0)),
+      {
+        type: "runningActions",
+        actions: [
+          {
+            key: ActionKeys.exercise(tmcResultsPanel.exerciseId),
+            label: "Testing part01-03_exercise",
+            operation: "testing",
+            isCancellable: true,
+          },
+        ],
+        finished: [],
+      },
     ],
   },
   {

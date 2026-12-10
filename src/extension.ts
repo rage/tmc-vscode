@@ -22,7 +22,6 @@ import { createAuthState, isRetryableCheckFailure } from "./api/authState"
 import { CourseWorkspaceSwitches } from "./api/courseWorkspaceSwitches"
 import type { NotificationButton } from "./api/dialog"
 import Dialog from "./api/dialog"
-import ExerciseDecorationProvider from "./api/exerciseDecorationProvider"
 import { KeptCopies } from "./api/keptCopies"
 import Langs from "./api/langs"
 import {
@@ -72,14 +71,19 @@ import { ActionProgress } from "./ui/actionProgress"
 import { actionRegistry } from "./ui/actionRegistry"
 import {
   trackActiveEditorExercise,
+  trackActiveExerciseIsPython,
   trackActiveExerciseRemoved,
   trackActiveExerciseSubmitRefused,
+  trackExerciseFolders,
   trackHasCourses,
   trackHasDownloadedExercises,
 } from "./ui/contextKeys"
 import { openCourseId } from "./ui/courseHome"
+import { downloadFailures } from "./ui/downloadFailures"
+import ExerciseDecorationProvider from "./ui/exerciseDecorationProvider"
 import { failedUpdates } from "./ui/failedUpdates"
 import { LanguageExtensionOffer } from "./ui/languageExtensionOffer"
+import { RunProgramCodeLensProvider } from "./ui/runProgramCodeLens"
 import { shownCourseHome } from "./ui/shownCourseHome"
 import { SidebarView } from "./ui/sidebar/sidebarView"
 import { SIDEBAR_VIEW_ID } from "./ui/sidebar/viewId"
@@ -88,6 +92,7 @@ import { AccountStatusBarItem, accountLabel } from "./ui/statusBarAccount"
 import { BackgroundStatusBarItem } from "./ui/statusBarBackground"
 import { ExerciseStatusBarItem } from "./ui/statusBarExercise"
 import { submissionViews } from "./ui/submissionViews"
+import { updateablesRegistry } from "./ui/updateablesRegistry"
 import { recordCli } from "./uninstall"
 import type { VersionChange } from "./utilities"
 import {
@@ -557,7 +562,16 @@ async function activateInner(
   }
   const exerciseDecorationProvider =
     workspaceManager && userData?.ok
-      ? new ExerciseDecorationProvider(userData.val, workspaceManager)
+      ? new ExerciseDecorationProvider(userData.val, workspaceManager, [
+          userData.val.onDidChangeCourses,
+          workspaceManager.onDidChangeExercises,
+          actionRegistry.onDidChange,
+          downloadFailures.onDidChange,
+          updateablesRegistry.onDidChange,
+          submissionViews.onDidUpdate,
+          submissionViews.onDidClear,
+          (refresh) => authState.subscribe(refresh),
+        ])
       : undefined
 
   const courseWorkspaceSwitches = new CourseWorkspaceSwitches(context.globalStorageUri.fsPath)
@@ -688,6 +702,11 @@ async function activateInner(
         globalState,
       ),
       trackHasCourses(readyContext.startup.userData),
+      trackActiveExerciseIsPython(readyContext.startup.workspaceManager),
+      vscode.languages.registerCodeLensProvider(
+        { language: "python", scheme: "file" },
+        new RunProgramCodeLensProvider(readyContext),
+      ),
       trackActiveExerciseRemoved(
         readyContext.startup.workspaceManager,
         readyContext.startup.userData,
@@ -697,6 +716,7 @@ async function activateInner(
         readyContext.startup.userData,
       ),
       trackHasDownloadedExercises(readyContext.startup.workspaceManager),
+      trackExerciseFolders(readyContext.startup.workspaceManager, readyContext.startup.userData),
       // Point totals come from the backend, so without this the sidebar's totals stay stale
       // until the user refreshes by hand.
       onDidFinishSubmission((courseId) => {

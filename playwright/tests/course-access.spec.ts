@@ -28,8 +28,7 @@ vsCodeTest(
 
     await sidebar.expandPart("Exercises")
     await sidebar.openExercise("passing_exercise")
-    const moreMenu = await sidebar.openMoreMenu()
-    await expect(moreMenu.getByRole("menuitem", { name: "Exercise Page" })).toBeVisible()
+    await expect(sidebar.blockButton("Exercise Page")).toBeVisible()
   },
 )
 
@@ -53,10 +52,7 @@ vsCodeTest(
     await vsCodeTest.step("a submission refused as not enrolled marks the course", async () => {
       expect((await setEnrolled(false)).status).toBe(204)
       await code.click()
-      await page
-        .getByRole("toolbar", { name: "Editor actions" })
-        .getByLabel("Submit", { exact: true })
-        .click()
+      await new TmcPage(page, webview).submitExercise()
       // Once the course is marked, the refusal heads the result instead of the failed submit.
       await expect(sidePanel.getByRole("heading", { name: "Not enrolled" })).toBeVisible()
 

@@ -1,6 +1,6 @@
 # Submit
 
-**Submit**, the cloud next to the beaker in the editor's title bar, sends the exercise folder to the course's server, which tests it again and awards the points.
+**Submit** sends the exercise folder to the course's server, which tests it again and awards the points. The results of a test run offer it, and so do the sidebar's **…** menu and **TestMyCode: Submit** in the Command Palette.
 
 The result opens beside your code, and your points update in the sidebar and the status bar.
 

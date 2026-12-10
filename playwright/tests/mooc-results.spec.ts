@@ -26,14 +26,17 @@ vsCodeTest("a failing submission lists the server's tests", async ({ page, webvi
 
   await vsCodeTest.step("submit it and see which test failed, and why", async () => {
     await page.locator(".monaco-editor").first().click()
-    await page
-      .getByRole("toolbar", { name: "Editor actions" })
-      .getByLabel("Submit", { exact: true })
-      .click()
+    await new TmcPage(page, webview).submitExercise()
     await expect(sidePanel.getByRole("heading", { name: "Not passed", exact: true })).toBeVisible()
     await expect(sidePanel.getByText("1 of 2 tests passed")).toBeVisible()
     await expect(sidePanel.getByText("HelloTest.counts", { exact: true })).toBeVisible()
     await expect(sidePanel.getByText("expected 2 but was 1")).toBeVisible()
+  })
+
+  await vsCodeTest.step("the submission's page is a button, not a menu item", async () => {
+    await expect(
+      sidePanel.getByRole("button", { name: "Show Submission in Browser", exact: true }),
+    ).toBeVisible()
   })
 })
 
@@ -72,9 +75,6 @@ vsCodeTest(
     const sidebar = new SidebarPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
     const courseTitle = "MOOC Variants Course"
-    const submitButton = page
-      .getByRole("toolbar", { name: "Editor actions" })
-      .getByLabel("Submit", { exact: true })
 
     await vsCodeTest.step("open the exercise, which has one try, in its workspace", async () => {
       await sidebar.goto()
@@ -87,7 +87,7 @@ vsCodeTest(
 
     await vsCodeTest.step("submitting asks first, as it is the last try", async () => {
       await page.getByText("def hello()").click()
-      await submitButton.click()
+      await sidebar.submitExercise()
       const dialog = page.locator(".monaco-dialog-box")
       await expect(dialog).toContainText("This is your last try on limited_tries_exercise. Submit?")
       await dialog.getByRole("button", { name: "Submit", exact: true }).click()
@@ -105,9 +105,8 @@ vsCodeTest(
       await sidebar.goto()
       await sidebar.expandPart("Exercises")
       await sidebar.expectRowStatus("limited_tries_exercise", "out of tries")
-      await expect(sidebar.blockButton("Submit")).toHaveCount(0)
-      await page.getByText("def hello()").click()
-      await expect(submitButton).toHaveCount(0)
+      const menu = await sidebar.openMoreMenu()
+      await expect(menu.getByRole("menuitem", { name: "Submit", exact: true })).toHaveCount(0)
     })
   },
 )

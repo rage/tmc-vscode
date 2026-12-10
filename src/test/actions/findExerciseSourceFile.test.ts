@@ -6,9 +6,13 @@ import type { Mock } from "vitest"
 import * as vscode from "vscode"
 
 import {
+  findExerciseProgramFile,
   findExerciseSourceFile,
   findMainSourceFile,
+  findPythonProgramFile,
   forgetExerciseSourceFiles,
+  isProgramCandidate,
+  mainBlockLine,
 } from "../../actions/findExerciseSourceFile"
 import type { ReadyActionContext } from "../../actions/types"
 import type Langs from "../../api/langs"
@@ -127,5 +131,85 @@ suite("findExerciseSourceFile", function () {
     await find()
 
     expect(getStudentFilePaths).toHaveBeenCalledTimes(2)
+  })
+})
+
+const MAIN_BLOCK = 'def main():\n    pass\n\nif __name__ == "__main__":\n    main()\n'
+
+suite("findPythonProgramFile", function () {
+  test("prefers the file with a main block over the main source file", async function () {
+    const root = makeTmpDirs({
+      "src/a_helpers.py": "def helper(): pass\n",
+      "src/program.py": MAIN_BLOCK,
+      "test/test_program.py": MAIN_BLOCK,
+    })
+
+    expect(await findPythonProgramFile(root, ["src"])).toBe(path.join(root, "src/program.py"))
+  })
+
+  test("falls back to the main Python source file when no file has a main block", async function () {
+    const root = makeTmpDirs({ "src/deep/b.py": "", "src/a.py": "print(1)\n", "src/a.txt": "" })
+
+    expect(await findPythonProgramFile(root, ["src"])).toBe(path.join(root, "src/a.py"))
+  })
+
+  test("finds nothing without a Python file", async function () {
+    const root = makeTmpDirs({ "src/Main.java": "" })
+
+    expect(await findPythonProgramFile(root, ["src"])).toBeUndefined()
+  })
+})
+
+suite("findExerciseProgramFile", function () {
+  test("asks tmc-langs once per exercise, and falls back to the default folders", async function () {
+    forgetExerciseSourceFiles()
+    const root = vscode.Uri.file(makeTmpDirs({ "src/main.py": MAIN_BLOCK })).fsPath
+    const getStudentFilePaths = vi.fn<Langs["getStudentFilePaths"]>(async () => Ok(["missing"]))
+    const actionContext = createMockActionContext({
+      startup: { langs: { getStudentFilePaths } as unknown as Langs },
+    })
+    const exercise = { uri: vscode.Uri.file(root), exerciseSlug: "main" }
+
+    expect(await findExerciseProgramFile(actionContext, exercise)).toBe(
+      path.join(root, "src/main.py"),
+    )
+    await findExerciseProgramFile(actionContext, exercise)
+
+    expect(getStudentFilePaths).toHaveBeenCalledOnce()
+  })
+})
+
+suite("mainBlockLine", function () {
+  test("finds the block in either quote style, by its 0-based line", function () {
+    expect(mainBlockLine(MAIN_BLOCK)).toBe(3)
+    expect(mainBlockLine("if __name__=='__main__':\n  pass")).toBe(0)
+  })
+
+  test("ignores an indented, commented or mismatched one", function () {
+    expect(mainBlockLine('  if __name__ == "__main__":\n')).toBeUndefined()
+    expect(mainBlockLine('# if __name__ == "__main__":\n')).toBeUndefined()
+    expect(mainBlockLine("if __name__ == \"__main__':\n")).toBeUndefined()
+  })
+})
+
+suite("isProgramCandidate", function () {
+  const root = path.join(path.sep, "exercises", "hello")
+
+  test("takes a student's Python file", function () {
+    expect(isProgramCandidate(root, path.join(root, "src", "hello.py"))).toBe(true)
+    expect(isProgramCandidate(root, path.join(root, "hello.py"))).toBe(true)
+  })
+
+  test("leaves out tests, tooling, other languages and files outside the exercise", function () {
+    for (const file of [
+      path.join(root, "test", "test_hello.py"),
+      path.join(root, "src", "test_hello.py"),
+      path.join(root, "tmc", "points.py"),
+      path.join(root, ".venv", "lib.py"),
+      path.join(root, "src", "Hello.java"),
+      path.join(path.sep, "elsewhere", "hello.py"),
+    ]) {
+      expect(isProgramCandidate(root, file), file).toBe(false)
+    }
   })
 })

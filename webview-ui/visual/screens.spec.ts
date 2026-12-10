@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import type { BrowserContext, Page } from "@playwright/test"
+import type { BrowserContext } from "@playwright/test"
 import { expect, test } from "@playwright/test"
+
+import { INTERACTIONS } from "../dev/interactions"
 
 // `pnpm run test:visual` builds this with `vite build --config dev/vite.config.ts` first.
 const HARNESS_DIST = join(import.meta.dirname, "..", "dev", "dist")
@@ -55,18 +57,9 @@ const SIDEBAR_VIEWPORT = { width: 340, height: 900 }
 const SIDEBAR_VIEWPORTS: Record<string, { width: number; height: number }> = {
   "sidebar/short-window": { width: 340, height: 650 },
 }
-const SIDEBAR_NARROW_WIDTH = 280
-const SIDEBAR_NARROW_SCENARIO_IDS = ["sidebar/course-workspace"]
-
-/** What a scenario's screenshot shows after it loads: a menu or popover opened. */
-const INTERACTIONS: Record<string, (page: Page) => Promise<void>> = {
-  "sidebar/more-menu": async (page) => {
-    await page.getByRole("button", { name: "More Actions" }).click()
-  },
-  "sidebar/course-picker": async (page) => {
-    await page.getByRole("button", { name: "Ohjelmoinnin perusteet 2027", exact: true }).click()
-    await expect(page.getByRole("listbox", { name: "Courses" })).toBeVisible()
-  },
+const SIDEBAR_NARROW_SCENARIO_IDS: Record<number, string[]> = {
+  280: ["sidebar/course-workspace"],
+  220: ["sidebar/course-workspace", "sidebar/logged-out-exercise", "sidebar/last-exercise"],
 }
 
 function viewportOf(scenarioId: string): { width: number; height: number } | undefined {
@@ -124,21 +117,27 @@ for (const scenarioId of NARROW_SCENARIO_IDS) {
   }
 }
 
-for (const scenarioId of SIDEBAR_NARROW_SCENARIO_IDS) {
-  for (const [themeKey, themeId] of Object.entries(THEMES)) {
-    test(`${scenarioId} at ${SIDEBAR_NARROW_WIDTH}px in ${themeId}`, async ({ context, page }) => {
-      await page.setViewportSize({ ...SIDEBAR_VIEWPORT, width: SIDEBAR_NARROW_WIDTH })
-      await page.clock.setFixedTime(new Date("2026-10-01T09:00:00Z"))
-      await serveHarness(context)
-      const query = new URLSearchParams({ scenario: scenarioId, theme: themeId, reduceMotion: "1" })
-      await page.goto(`${ORIGIN}/frame.html?${query}`)
-      await page.addStyleTag({ content: PINNED_FONTS })
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
-      await page.evaluate(() => document.fonts.ready)
-      await expect(page).toHaveScreenshot(
-        `${scenarioId.replace("/", "--")}-${SIDEBAR_NARROW_WIDTH}px-${themeKey}.png`,
-        { fullPage: true, animations: "disabled", caret: "hide" },
-      )
-    })
+for (const [width, scenarioIds] of Object.entries(SIDEBAR_NARROW_SCENARIO_IDS)) {
+  for (const scenarioId of scenarioIds) {
+    for (const [themeKey, themeId] of Object.entries(THEMES)) {
+      test(`${scenarioId} at ${width}px in ${themeId}`, async ({ context, page }) => {
+        await page.setViewportSize({ ...SIDEBAR_VIEWPORT, width: Number(width) })
+        await page.clock.setFixedTime(new Date("2026-10-01T09:00:00Z"))
+        await serveHarness(context)
+        const query = new URLSearchParams({
+          scenario: scenarioId,
+          theme: themeId,
+          reduceMotion: "1",
+        })
+        await page.goto(`${ORIGIN}/frame.html?${query}`)
+        await page.addStyleTag({ content: PINNED_FONTS })
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        await expect(page).toHaveScreenshot(
+          `${scenarioId.replace("/", "--")}-${width}px-${themeKey}.png`,
+          { fullPage: true, animations: "disabled", caret: "hide" },
+        )
+      })
+    }
   }
 }

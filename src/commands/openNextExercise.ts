@@ -11,7 +11,7 @@ import { exerciseToContinue, openCourseId } from "../ui/courseHome"
 import { nextExerciseAfter } from "../ui/courseViewModel"
 import { isCourseWorkspaceOpen, openExerciseInCourseWorkspace } from "../ui/courseWorkspace"
 import { showExerciseSourceFile } from "../ui/exerciseSourceFile"
-import { lastExerciseReached } from "../ui/lastExerciseReached"
+import { lastExerciseReached, showCourseHomeAfterLastExercise } from "../ui/lastExerciseReached"
 import { shownCourseHome } from "../ui/shownCourseHome"
 import { pickCourse } from "./pickCourse"
 
@@ -44,8 +44,7 @@ export async function openNextExercise(
   const { course, nextId } = found
   const courseId = LocalCourseData.getCourseId(course)
   if (!nextId) {
-    lastExerciseReached.add(courseId)
-    await vscode.commands.executeCommand("tmc.courseDetails", courseId)
+    await showCourseHomeAfterLastExercise(courseId)
     return
   }
   lastExerciseReached.clear(courseId)

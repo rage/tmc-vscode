@@ -44,10 +44,14 @@ const BANNED_TERMS: (string | RegExp)[] = [
 const ALLOWED: string[] = [
   // VS Code shows the trust capability's description in its own Restricted Mode view.
   "package.json: Restricted Mode",
+  // Course Home, the results screen's way on from a finished last exercise.
+  "webview-ui/src/panels/ExerciseSubmission.svelte: course home",
   // A log summary built before the Logger call that prints it.
   "src/api/aiRestriction.ts: AI assistance",
   // The log banner.
   "src/extension.ts: TestMyCode tools",
+  // Course Home, the block's way on from a finished last exercise.
+  "webview-ui/src/panels/sidebar/ExerciseBlock.svelte: course home",
   // A console message for developers.
   "webview-ui/src/utilities/vscode.ts: Extension Host",
 ]

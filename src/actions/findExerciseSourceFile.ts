@@ -44,12 +44,15 @@ const MAX_ENTRIES = 2000
 
 // By exercise folder: finding one costs a CLI run and a walk of the folder.
 const foundSourceFiles = new Map<string, string>()
+// By exercise folder: the CodeLens asks on every edit, and each ask would cost a CLI run.
+const knownStudentPaths = new Map<string, readonly string[]>()
 // Bumped by each forget, so that a find started before one does not store its stale answer.
 let foundSourceFilesGeneration = 0
 
 /** Forgets every main source file found so far; call after anything rewrites exercise files. */
 export function forgetExerciseSourceFiles(): void {
   foundSourceFiles.clear()
+  knownStudentPaths.clear()
   foundSourceFilesGeneration++
 }
 
@@ -68,10 +71,12 @@ function isSourceFile(fileName: string): boolean {
  * hidden folders are skipped.
  *
  * @param studentPaths Files and folders relative to `exercisePath`.
+ * @param accepts Narrows the candidates further, e.g. to files with a main block.
  */
 export async function findMainSourceFile(
   exercisePath: string,
   studentPaths: readonly string[],
+  accepts: (file: string) => Promise<boolean> = () => Promise.resolve(true),
 ): Promise<string | undefined> {
   let found: { file: string; depth: number } | undefined
   let budget = MAX_ENTRIES
@@ -90,7 +95,7 @@ export async function findMainSourceFile(
     }
     const stat = await fs.stat(entry).catch(() => undefined)
     if (stat?.isFile()) {
-      if (isSourceFile(entry)) {
+      if (isSourceFile(entry) && (await accepts(entry))) {
         consider(entry, depth)
       }
       return
@@ -141,4 +146,84 @@ export async function findExerciseSourceFile(
     foundSourceFiles.set(exercisePath, found)
   }
   return found
+}
+
+const MAIN_BLOCK = /^if\s+__name__\s*==\s*(["'])__main__\1\s*:/m
+
+/** The 0-based line of the `if __name__ == "__main__":` block in Python `source`, if any. */
+export function mainBlockLine(source: string): number | undefined {
+  const match = MAIN_BLOCK.exec(source)
+  return match ? source.slice(0, match.index).split("\n").length - 1 : undefined
+}
+
+/**
+ * Whether `file` is a Python file a student could run as the program of the exercise at
+ * `exercisePath`: not a test, package marker or a file in a test, build or hidden folder.
+ */
+export function isProgramCandidate(exercisePath: string, file: string): boolean {
+  const relative = path.relative(exercisePath, file)
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    return false
+  }
+  const folders = relative.split(path.sep).slice(0, -1)
+  return (
+    isPythonFile(file) &&
+    isSourceFile(file) &&
+    !folders.some((folder) => folder.startsWith(".") || SKIPPED_FOLDERS.has(folder))
+  )
+}
+
+function isPythonFile(file: string): boolean {
+  return path.extname(file).toLowerCase() === ".py"
+}
+
+async function hasMainBlock(file: string): Promise<boolean> {
+  const source = await fs.readFile(file, "utf8").catch(() => "")
+  return mainBlockLine(source) !== undefined
+}
+
+/**
+ * The Python file Run Program runs: among `studentPaths`, the main source file with an
+ * `if __name__ == "__main__":` block, else the main Python source file.
+ */
+export async function findPythonProgramFile(
+  exercisePath: string,
+  studentPaths: readonly string[],
+): Promise<string | undefined> {
+  return (
+    (await findMainSourceFile(
+      exercisePath,
+      studentPaths,
+      async (file) => isPythonFile(file) && (await hasMainBlock(file)),
+    )) ??
+    (await findMainSourceFile(exercisePath, studentPaths, (file) =>
+      Promise.resolve(isPythonFile(file)),
+    ))
+  )
+}
+
+/**
+ * The Python file Run Program runs for `exercise`, from the student files tmc-langs names for it,
+ * else from the language plugins' default folders; see {@link findPythonProgramFile}.
+ */
+export async function findExerciseProgramFile(
+  actionContext: ReadyActionContext,
+  exercise: Pick<WorkspaceExercise, "uri" | "exerciseSlug">,
+): Promise<string | undefined> {
+  const exercisePath = exercise.uri.fsPath
+  let studentPaths = knownStudentPaths.get(exercisePath)
+  if (!studentPaths) {
+    const generation = foundSourceFilesGeneration
+    const fromCli = await actionContext.startup.langs.getStudentFilePaths(exercisePath)
+    if (fromCli.err) {
+      Logger.warn(`Could not read the student files of ${exercise.exerciseSlug}`, fromCli.val)
+    } else if (generation === foundSourceFilesGeneration) {
+      knownStudentPaths.set(exercisePath, fromCli.val)
+    }
+    studentPaths = fromCli.ok ? fromCli.val : undefined
+  }
+  return (
+    (studentPaths && (await findPythonProgramFile(exercisePath, studentPaths))) ??
+    (await findPythonProgramFile(exercisePath, DEFAULT_STUDENT_PATHS))
+  )
 }

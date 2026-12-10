@@ -4,6 +4,7 @@ import { CourseHomeActionSchema } from "./courseHome"
 import type { BackendKind } from "./enum"
 import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
 import { RemedySchema } from "./remedy"
+import { ExerciseMenuActionSchema, PartMenuActionSchema } from "./sidebarMenu"
 
 const BackendKindSchema = z.enum(["tmc", "mooc"]) satisfies z.ZodType<BackendKind>
 
@@ -20,11 +21,12 @@ export type SidebarDue = z.infer<typeof SidebarDueSchema>
 
 /**
  * Where an exercise stands, which picks its icon. `closed` is out of tries, deadline passed or
- * locked.
+ * locked; `testsPass` is every local test passing with the answer not yet submitted.
  */
 export const SidebarExerciseStatusSchema = z.enum([
   "notStarted",
   "inProgress",
+  "testsPass",
   "grading",
   "passed",
   "closed",
@@ -51,6 +53,8 @@ export const SidebarExerciseRowSchema = z.object({
   isCurrent: z.boolean(),
   /** The row's whole state as one phrase for screen readers, e.g. "passed, 1 of 1 points". */
   accessibleStatus: z.string(),
+  /** What the row's context menu offers. */
+  menu: z.array(ExerciseMenuActionSchema),
 })
 
 export type SidebarExerciseRow = z.infer<typeof SidebarExerciseRowSchema>
@@ -60,8 +64,6 @@ export const SidebarPartSchema = z.object({
   /** Unique among the course's parts. */
   key: z.string(),
   name: z.string(),
-  /** Every exercise of the part, browser and locked ones included; parts sum to the course total. */
-  points: z.object({ awarded: z.number(), available: z.number() }),
   /** The soonest deadline still ahead or just missed; null when none matters. */
   due: SidebarDueSchema.nullable(),
   isDefaultOpen: z.boolean(),
@@ -74,18 +76,11 @@ export const SidebarPartSchema = z.object({
   exercises: z.array(SidebarExerciseRowSchema),
   /** Browser exercises left out of `exercises`, and the course page they are done on. */
   browserExercises: z.object({ count: z.number(), url: z.string().nullable() }).nullable(),
+  /** What the heading's context menu offers; empty for a locked part. */
+  menu: z.array(PartMenuActionSchema),
 })
 
 export type SidebarPart = z.infer<typeof SidebarPartSchema>
-
-/** One segment of a segmented course meter: a part, as wide as its share of the points. */
-export const SidebarMeterSegmentSchema = z.object({
-  awarded: z.number(),
-  available: z.number(),
-  isLocked: z.boolean(),
-})
-
-export type SidebarMeterSegment = z.infer<typeof SidebarMeterSegmentSchema>
 
 /** What stops a course from working normally, with the one next step for it. */
 export const SidebarCourseProblemSchema = z.object({
@@ -106,9 +101,6 @@ export const SidebarCourseEntrySchema = z.object({
   backend: BackendKindSchema,
   /** Set only when another added course has the same title, e.g. "fi-FI", to tell them apart. */
   distinction: z.string().nullable(),
-  awardedPoints: z.number(),
-  availablePoints: z.number(),
-  segments: z.array(SidebarMeterSegmentSchema),
   /** This window is the course's workspace ("Open now"). */
   isOpenNow: z.boolean(),
   isShown: z.boolean(),
@@ -120,10 +112,12 @@ export type SidebarCourseEntry = z.infer<typeof SidebarCourseEntrySchema>
 /** What the block's buttons and text actions offer for its exercise. */
 export const SidebarExerciseActionSchema = z.enum([
   "open",
+  "runProgram",
   "runTests",
   "submit",
   "logInToSubmit",
   "nextExercise",
+  "courseHome",
   "showResults",
   "getHelp",
   "exercisePage",
@@ -148,21 +142,35 @@ export const SidebarBlockSchema = z.discriminatedUnion("kind", [
     status: SidebarExerciseStatusSchema,
     /** One sentence, e.g. "2 of 4 tests pass on your computer" or "Out of tries, 0 of 1 points". */
     statusLine: z.string(),
-    /** The right button: `submit` while a submission can earn points, else `nextExercise`. */
-    rightButton: z.enum(["submit", "logInToSubmit", "nextExercise"]),
-    /** The one blue button. */
-    primary: z.enum(["runTests", "right"]),
+    /**
+     * A sentence under the status line on what is held back and why: why a submission would be
+     * refused, or that Run Tests waits for the grading; null when nothing is held back.
+     */
+    note: z.string().nullable(),
+    /** The blue button on the first row, the same in every state: Run Program for a Python exercise. */
+    primary: z.enum(["runProgram", "runTests"]),
+    /** Run Tests is disabled while a submission is graded; `note` says so. */
+    isRunTestsHeld: z.boolean(),
+    /** The reference buttons in display order; one the exercise lacks is not listed. */
+    buttons: z.array(
+      SidebarExerciseActionSchema.extract(["runTests", "exercisePage", "getHelp", "modelSolution"]),
+    ),
+    /** What leads on from this exercise, on the last row. */
+    nextSteps: z.array(
+      SidebarExerciseActionSchema.extract(["logInToSubmit", "nextExercise", "courseHome"]),
+    ),
     /** Null when no exercise after this one is left to do. */
     nextExercise: z.object({ id: ExerciseIdentifierSchema, name: z.string() }).nullable(),
-    /** The text actions and More menu items to offer, in the order to show them. */
+    /** What the block's context menu offers. */
+    menu: z.array(ExerciseMenuActionSchema),
+    /** The More menu's items, in the order to show them. */
     actions: z.array(
       SidebarExerciseActionSchema.extract([
         "showResults",
-        "getHelp",
-        "exercisePage",
         "submissionHistory",
         "submissionSize",
-        "modelSolution",
+        "download",
+        "submit",
         "reset",
       ]),
     ),
@@ -296,9 +304,6 @@ export const SidebarStateSchema = z.discriminatedUnion("screen", [
       id: CourseIdentifierSchema,
       title: z.string(),
       backend: BackendKindSchema,
-      awardedPoints: z.number(),
-      availablePoints: z.number(),
-      segments: z.array(SidebarMeterSegmentSchema),
       /** The course material on the web, for Open Course Material. */
       materialUrl: z.string().nullable(),
       /**

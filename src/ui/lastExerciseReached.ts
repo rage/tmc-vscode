@@ -35,3 +35,12 @@ class LastExerciseReached {
 }
 
 export const lastExerciseReached = new LastExerciseReached()
+
+/**
+ * Course Home after a passed exercise with nothing after it: shows the course, whose notice says
+ * whether anything else in it is left to do.
+ */
+export async function showCourseHomeAfterLastExercise(courseId: CourseIdentifier): Promise<void> {
+  lastExerciseReached.add(courseId)
+  await vscode.commands.executeCommand("tmc.courseDetails", courseId)
+}

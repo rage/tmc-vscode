@@ -78,11 +78,9 @@ realTest("b3b: out of tries, after a restart", async ({ page, webview, openedExt
     await serverSubmissions(EX)
   })
 
-  await step("model solution", async () => {
-    await s.palette("TestMyCode: Show Exercise Actions...")
+  await step("exercise in the sidebar", async () => {
+    await s.palette("TestMyCode: Show Exercise in Sidebar")
     await page.waitForTimeout(1500)
-    await shot(page, "exercise-actions")
-    console.log("EXERCISE ACTIONS", await page.locator(".quick-input-widget .quick-input-list .monaco-list-row").allTextContents())
-    await page.keyboard.press("Escape")
+    await shot(page, "exercise-in-sidebar")
   })
 })

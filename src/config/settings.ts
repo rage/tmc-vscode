@@ -116,6 +116,14 @@ export default class Settings implements vscode.Disposable {
     return Settings._configuration().get<boolean>("showBrowserExercises", false)
   }
 
+  /**
+   * Whether opening an exercise also shows its files in the Explorer
+   * (`testMyCode.revealOpenedExerciseInExplorer`).
+   */
+  public getRevealOpenedExerciseInExplorer(): boolean {
+    return Settings._configuration().get<boolean>("revealOpenedExerciseInExplorer", true)
+  }
+
   private static _configuration(): vscode.WorkspaceConfiguration {
     return vscode.workspace.getConfiguration("testMyCode")
   }

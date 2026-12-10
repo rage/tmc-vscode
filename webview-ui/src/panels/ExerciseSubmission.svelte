@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte"
-  import { tick } from "svelte"
+  import { tick, untrack } from "svelte"
 
   import type {
     ExerciseAction,
@@ -10,7 +10,7 @@
     SubmissionView,
     WebviewError,
   } from "../../../shared/lib"
-  import { ActionKeys, withoutLogIn } from "../../../shared/lib"
+  import { ActionKeys, isSubmissionUnderWay, withoutLogIn } from "../../../shared/lib"
   import type { BarAction } from "../components/ActionBar.svelte"
   import ActionBar from "../components/ActionBar.svelte"
   import type { MenuAction } from "../components/ActionMenu.svelte"
@@ -34,11 +34,14 @@
   import { addMessageListener, createRequester } from "../utilities/script"
   import { restoreScroll, uiState } from "../utilities/uiState.svelte"
   import { vscode } from "../utilities/vscode"
+  import { runningTestsView, testsNotFinishedView } from "./exerciseSubmission/clearedViews"
   import SubmissionHistory from "./exerciseSubmission/SubmissionHistory.svelte"
 
   interface Props {
     panel: ExerciseSubmissionPanel
   }
+
+  type BarSecondary = NonNullable<ComponentProps<typeof ActionBar>["secondary"]>
 
   let { panel }: Props = $props()
 
@@ -51,17 +54,50 @@
   const request = createRequester()
 
   // Undefined only until the host's first view arrives.
-  let view = $state.raw<SubmissionView | undefined>(undefined)
+  let latest = $state.raw<SubmissionView | undefined>(undefined)
+  // The view a test run started over; while `latest` is still it, its results stay cleared.
+  let viewBeforeRun = $state.raw<SubmissionView | undefined>(undefined)
+  let isRunningTestsNoted = false
+  let isResultFresh = $state(false)
   let isFeedbackSending = $state(false)
-  const feedbackStatus = $derived(
-    view?.feedback?.isSent ? "sent" : isFeedbackSending ? "sending" : "editing",
-  )
   let feedbackError = $state<WebviewError | undefined>(undefined)
   let isKeepWaitingRequested = $state(false)
   // Until the upload ends one way or the other: the host only stops it.
   let isCancelRequested = $state(false)
   // svelte-ignore state_referenced_locally -- the panel identity never changes: a new one remounts
   const exerciseKey = ActionKeys.exercise(panel.exerciseId)
+  // A test run of this exercise, from wherever it was started, or a click here the host has not
+  // yet taken up.
+  const isTesting = $derived(
+    runningActions.get(exerciseKey)?.operation === "testing" ||
+      runningActions.isPending(ActionKeys.testRequest(panel.exerciseId)),
+  )
+  $effect.pre(() => {
+    if (!isTesting) {
+      isRunningTestsNoted = false
+      return
+    }
+    if (!isRunningTestsNoted) {
+      isRunningTestsNoted = true
+      const shown = untrack(() => latest)
+      // The host keeps showing a submission under way instead of the run's results.
+      if (!shown || !isSubmissionUnderWay(shown)) {
+        viewBeforeRun = shown
+        isResultFresh = false
+      }
+    }
+  })
+  const isResultCleared = $derived(latest !== undefined && latest === viewBeforeRun)
+  const view = $derived(
+    latest === undefined || !isResultCleared
+      ? latest
+      : isTesting
+        ? runningTestsView(latest)
+        : testsNotFinishedView(latest),
+  )
+  const feedbackStatus = $derived(
+    view?.feedback?.isSent ? "sent" : isFeedbackSending ? "sending" : "editing",
+  )
   let keepWaitingError = $state<WebviewError | undefined>(undefined)
   let isHistoryOpen = $state(false)
   let history = $state<ReturnType<typeof SubmissionHistory> | undefined>(undefined)
@@ -72,9 +108,6 @@
   const isGetHelpRequested = uiState("isGetHelpRequested", false)
   // The last section request handled, so one resent after a reload does not paste again.
   const handledSectionSerial = uiState("handledSectionSerial", 0)
-  // The local pass whose submit prompt the student answered Not Now; the next run asks again.
-  const dismissedLocalPassAt = uiState("dismissedLocalPassAt", -1)
-  let actionBarSlot = $state<HTMLElement | undefined>(undefined)
   let pasteHelp = $state<ReturnType<typeof PasteHelpBox> | undefined>(undefined)
 
   // Logged out, Log In to Submit asks instead; a refusal says why submitting is not offered.
@@ -82,8 +115,7 @@
     view?.phase === "testedLocally" &&
       !view.isLoggedOut &&
       !view.submitRefusal &&
-      !view.exerciseState &&
-      view.localPassAt !== dismissedLocalPassAt.current,
+      !view.exerciseState,
   )
   const explanation = $derived(
     view?.phase === "testedLocally" && !view.isLoggedOut ? undefined : view?.explanation,
@@ -91,6 +123,10 @@
 
   const isLocalRun = $derived(view?.phase === "testedLocally" || view?.phase === "failedLocally")
   const isInProgress = $derived(view?.phase === "uploading" || view?.phase === "grading")
+  const isLocalRunError = $derived(
+    view?.phase === "failedLocally" && view.testCases.length === 0 && !view.validations,
+  )
+  const isTestsRunningShown = $derived(isResultCleared && isTesting)
   const canRetry = $derived(
     (view?.phase === "finished" || view?.phase === "failed") && !view.isExercisePassed,
   )
@@ -110,6 +146,7 @@
           : ActionKeys.screen(panel.id, action)
       case "openExercise":
         return ActionKeys.exerciseFolder(panel.exerciseId)
+      case "openCourseHome":
       case "showTestOutput":
         return ActionKeys.screen(panel.id, action)
     }
@@ -130,6 +167,7 @@
       case "logInToSubmit":
       case "openNextExercise":
       case "openExercise":
+      case "openCourseHome":
       case "showTestOutput":
         return runningActions.isPending(keyOf(action))
     }
@@ -175,6 +213,9 @@
     view?.isLoggedOut ? logInToSubmit : { ...submitAgain, label: "Submit" },
   )
 
+  const openCourseHome: BarAction = $derived(
+    exerciseActionButton("openCourseHome", "Course Home", "home"),
+  )
   const openExercise: BarAction = $derived(
     exerciseActionButton("openExercise", "Open Exercise", "go-to-file"),
   )
@@ -212,8 +253,18 @@
     (shownError?.actions ?? []).map((remedy): BarAction => remedyButton(remedy, commands)),
   )
 
-  /** The state's one suggested next step and its alternative; the rest is in `menuActions`. */
-  const barActions = $derived.by((): ComponentProps<typeof ActionBar> => {
+  const showSubmission = $derived.by((): BarAction | undefined => {
+    const submissionUrl = view?.submissionUrl
+    return submissionUrl
+      ? {
+          label: "Show Submission in Browser",
+          onclick: () => showInBrowser(submissionUrl),
+        }
+      : undefined
+  })
+
+  /** The state's one suggested next step and its alternatives; the rest is in `menuActions`. */
+  const stateActions = $derived.by((): ComponentProps<typeof ActionBar> => {
     if (view === undefined) {
       const running = runningActions.get(exerciseKey)
       return running
@@ -230,6 +281,9 @@
       }
       const canCancel = runningActions.get(exerciseKey)?.isCancellable === true
       return { secondary: canCancel ? [cancel, runInBackground] : [runInBackground] }
+    }
+    if (isResultCleared) {
+      return { primary: runTests }
     }
     const [remedy] = remedies
     if (view?.canKeepWaiting) {
@@ -254,6 +308,10 @@
             : [],
       }
     }
+    // Nothing follows a passed exercise, so the course is where to go on.
+    if (view?.isExercisePassed && !view.exerciseState) {
+      return { primary: openCourseHome, secondary: showSolution ? [showSolution] : [] }
+    }
     if (view?.exerciseState === "notOnDisk") {
       return { primary: openExercise }
     }
@@ -264,13 +322,14 @@
       return { secondary: showSolution ? [runTests, showSolution] : [runTests] }
     }
     if (view?.phase === "testedLocally") {
-      if (isSubmitPromptShown) {
-        return { primary: submit, secondary: [{ label: "Not Now", onclick: dismissSubmitPrompt }] }
-      }
-      return view.isLoggedOut ? { primary: submit } : { primary: runTests, secondary: [submit] }
+      return { primary: submit }
     }
     if (view?.phase === "failedLocally") {
-      return { primary: runTests, secondary: [submit, showTestOutput] }
+      // Partial points are a reason to submit; a run that produced no results has nothing to send.
+      return {
+        primary: runTests,
+        secondary: isLocalRunError ? [showTestOutput] : [submit, showTestOutput],
+      }
     }
     if (view?.phase === "standing") {
       if (view.isExercisePassed) {
@@ -293,19 +352,23 @@
     return view?.isExercisePassed && showSolution ? { secondary: [showSolution] } : {}
   })
 
+  const barActions = $derived.by((): ComponentProps<typeof ActionBar> => {
+    const { primary, secondary = [] } = stateActions
+    if (!showSubmission) {
+      return stateActions
+    }
+    return { primary, secondary: [...secondary, showSubmission] as BarSecondary }
+  })
+
   const isSolutionInBar = $derived.by(() => {
     const secondary: readonly BarAction[] = barActions.secondary ?? []
     return showSolution !== undefined && secondary.includes(showSolution)
   })
 
   const menuActions = $derived.by((): MenuAction[] => {
-    const submissionUrl = view?.submissionUrl
     const solutionUrl = view?.solutionUrl
     const materialUrl = view?.materialUrl
     return [
-      ...(submissionUrl
-        ? [{ label: "Show Submission in Browser", onselect: () => showInBrowser(submissionUrl) }]
-        : []),
       ...(solutionUrl
         ? isSolutionInBar
           ? []
@@ -349,34 +412,47 @@
     if (message.type !== "submissionView") {
       return
     }
-    const previous = view
-    view = message.view
-    if (previous?.phase !== view.phase) {
+    const previous = latest
+    const next = message.view
+    // Results arriving where a test run had cleared the old ones.
+    const isNewResult = previous !== undefined && previous === viewBeforeRun
+    if (previous === undefined && isTesting) {
+      viewBeforeRun = next
+    }
+    latest = next
+    if (previous?.phase !== next.phase) {
       isCancelRequested = false
     }
     // Help asked for on a result that did not pass stays with it, not with the next one.
-    if (previous?.canPaste && !view.canPaste) {
+    if (previous?.canPaste && !next.canPaste) {
       isGetHelpRequested.current = false
       isGetHelpOpen = false
     }
     if (previous === undefined) {
       void tick().then(restoreScroll)
     }
-    const latestStep = view.progressSteps.at(-1)
-    if (isSubmitPromptShown && previous?.localPassAt !== view.localPassAt) {
-      announce(`${view.headline}. ${SUBMIT_PROMPT}`)
-    } else if (previous?.phase !== view.phase || previous.headline !== view.headline) {
-      announce(view.headline)
+    const latestStep = next.progressSteps.at(-1)
+    if (isNewResult) {
+      isResultFresh = true
+    }
+    if (isSubmitPromptShown && (isNewResult || previous?.localPassAt !== next.localPassAt)) {
+      announce(`${next.headline}. ${SUBMIT_PROMPT}`)
+    } else if (
+      isNewResult ||
+      previous?.phase !== next.phase ||
+      previous.headline !== next.headline
+    ) {
+      announce(next.headline)
     } else if (latestStep !== undefined && latestStep !== previous.progressSteps.at(-1)) {
       announce(latestStep)
     }
   })
 
-  async function dismissSubmitPrompt() {
-    dismissedLocalPassAt.current = view?.localPassAt ?? -1
-    await tick()
-    actionBarSlot?.querySelector<HTMLElement>("vscode-button")?.focus()
-  }
+  $effect(() => {
+    if (isResultCleared && !isTesting && view) {
+      announce(view.headline)
+    }
+  })
   function closePanel() {
     vscode.postMessage({ type: "closeSidePanel" })
   }
@@ -458,66 +534,75 @@
   {/snippet}
 </PanelHeader>
 
-<StatusBanner tone={view?.tone ?? "progress"} title={view?.headline ?? "Loading…"}>
-  {#if isInProgress || view === undefined}
-    <vscode-progress-bar
-      aria-label={view ? "Processing submission" : "Loading"}
-      indeterminate={view?.progressFraction === undefined}
-      value={(view?.progressFraction ?? 0) * 100}
-    ></vscode-progress-bar>
-    {#if view && view.progressSteps.length > 0}
-      <ul class="progress-steps">
-        {#each view.progressSteps as step, index (index)}
-          {@const isDone = index < view.progressSteps.length - 1}
-          <li>
-            <vscode-icon
-              class="step-icon"
-              class:done={isDone}
-              name={isDone ? "check" : "arrow-right"}
-              aria-hidden="true"
-            ></vscode-icon>
-            {#if isDone}<span class="visually-hidden">Done:</span>{/if}
-            <span>{step}</span>
-          </li>
-        {/each}
-      </ul>
+<div class="result" class:fresh={isResultFresh} onanimationend={() => (isResultFresh = false)}>
+  <StatusBanner tone={view?.tone ?? "progress"} title={view?.headline ?? "Loading…"}>
+    {#if isInProgress || isTestsRunningShown || view === undefined}
+      <vscode-progress-bar
+        aria-label={isTestsRunningShown
+          ? "Running tests"
+          : view
+            ? "Processing submission"
+            : "Loading"}
+        indeterminate={view?.progressFraction === undefined}
+        value={(view?.progressFraction ?? 0) * 100}
+      ></vscode-progress-bar>
+      {#if view && view.progressSteps.length > 0}
+        <ul class="progress-steps">
+          {#each view.progressSteps as step, index (index)}
+            {@const isDone = index < view.progressSteps.length - 1}
+            <li>
+              <vscode-icon
+                class="step-icon"
+                class:done={isDone}
+                name={isDone ? "check" : "arrow-right"}
+                aria-hidden="true"
+              ></vscode-icon>
+              {#if isDone}<span class="visually-hidden">Done:</span>{/if}
+              <span>{step}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     {/if}
-  {/if}
-  {#if view?.points}
-    <Meter label="Points" value={view.points.given} max={view.points.max} />
-  {:else if view?.heldPointsMax !== undefined}
-    <p class="muted">Points after review, out of {view.heldPointsMax}</p>
-  {/if}
-  {#if isSubmitPromptShown}
-    <p id={submitPromptId}>{SUBMIT_PROMPT}</p>
-  {:else if explanation}
-    <p>{explanation}</p>
-  {/if}
-  {#if view?.pendingReview}
-    <p>{view.pendingReview}</p>
-  {/if}
-  {#if view?.feedbackText}
-    <p class="feedback-text"><span class="muted">Grader feedback:</span> {view.feedbackText}</p>
-  {/if}
-  {#if shownError}
-    {@const detailsId = shownError.detailsId}
-    <div role="alert">
-      <p>{shownError.message}</p>
-    </div>
-    {#if detailsId !== undefined}
-      <Button secondary onclick={() => vscode.postMessage({ type: "showErrorDetails", detailsId })}>
-        Show Details
-      </Button>
+    {#if view?.points}
+      <Meter label="Points" value={view.points.given} max={view.points.max} />
+    {:else if view?.heldPointsMax !== undefined}
+      <p class="muted">Points after review, out of {view.heldPointsMax}</p>
     {/if}
-  {/if}
-  {#if view?.serverOutput}
-    <CodeBlock
-      code={view.serverOutput}
-      label={isLocalRun ? "Test output" : "Server output"}
-      oncopy={copyToClipboard}
-    />
-  {/if}
-</StatusBanner>
+    {#if isSubmitPromptShown}
+      <p id={submitPromptId}>{SUBMIT_PROMPT}</p>
+    {:else if explanation}
+      <p>{explanation}</p>
+    {/if}
+    {#if view?.pendingReview}
+      <p>{view.pendingReview}</p>
+    {/if}
+    {#if view?.feedbackText}
+      <p class="feedback-text"><span class="muted">Grader feedback:</span> {view.feedbackText}</p>
+    {/if}
+    {#if shownError}
+      {@const detailsId = shownError.detailsId}
+      <div role="alert">
+        <p>{shownError.message}</p>
+      </div>
+      {#if detailsId !== undefined}
+        <Button
+          secondary
+          onclick={() => vscode.postMessage({ type: "showErrorDetails", detailsId })}
+        >
+          Show Details
+        </Button>
+      {/if}
+    {/if}
+    {#if view?.serverOutput}
+      <CodeBlock
+        code={view.serverOutput}
+        label={isLocalRun ? "Test output" : "Server output"}
+        oncopy={copyToClipboard}
+      />
+    {/if}
+  </StatusBanner>
+</div>
 
 {#if view !== undefined}
   {#if exerciseStateNote}
@@ -526,7 +611,6 @@
     <p class="muted">{triesNote}</p>
   {/if}
   <div
-    bind:this={actionBarSlot}
     role={isSubmitPromptShown ? "group" : undefined}
     aria-labelledby={isSubmitPromptShown ? submitPromptId : undefined}
   >
@@ -603,6 +687,20 @@
 {/if}
 
 <style>
+  .result.fresh {
+    border-radius: var(--tmc-radius);
+    animation: result-highlight 1.2s ease-out;
+  }
+  @keyframes result-highlight {
+    from {
+      outline: 2px solid var(--tmc-focus-border);
+      outline-offset: 2px;
+    }
+    to {
+      outline: 2px solid transparent;
+      outline-offset: 2px;
+    }
+  }
   vscode-progress-bar {
     display: block;
     margin-top: var(--tmc-space-3);

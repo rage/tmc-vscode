@@ -76,6 +76,8 @@
   --tmc-menu-selection-foreground: var(--vscode-menu-selectionForeground, inherit);
   --tmc-menu-selection-border: var(--vscode-menu-selectionBorder, transparent);
   --tmc-menu-shadow: var(--vscode-widget-shadow, transparent);
+  /* Dims the sidebar behind an open popover; black, as the widget shadow is invisible on dark. */
+  --tmc-scrim: color-mix(in srgb, black 55%, transparent);
 
   /* The banner states an outcome; its tone is the accent alone, so one background serves all. */
   --tmc-banner-background: var(--vscode-textBlockQuote-background, transparent);

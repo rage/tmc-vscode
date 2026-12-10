@@ -32,6 +32,8 @@ export const BASE_USER_SETTINGS = {
   // On a fresh profile VS Code's own welcome walkthrough sometimes opens late and takes over
   // the Get Started editor from ours.
   "workbench.startupEditor": "none",
+  // Showing the Explorer on every open hides the sidebar the specs drive.
+  "testMyCode.revealOpenedExerciseInExplorer": false,
 }
 
 // Chromium's helper processes exit with the main process, so killing it leaks nothing.

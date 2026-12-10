@@ -204,15 +204,20 @@ export class TmcPage {
   /**
    * Runs a command the palette lists only while the active editor is an exercise, such as
    * "TestMyCode: Reset Exercise". The palette checks that once on opening, so this first
-   * waits for the Submit editor action, which has the same `when` keys (package.json).
+   * waits for the Run Tests editor action, which needs the same key (package.json).
    */
   public async runExercisePaletteCommand(title: string): Promise<void> {
     await expect(
       this.page
         .getByRole("toolbar", { name: "Editor actions" })
-        .getByLabel("Submit", { exact: true }),
+        .getByLabel("Run Tests", { exact: true }),
     ).toBeVisible()
     await this.runPaletteCommand(title)
+  }
+
+  /** Submits the active editor's exercise from the palette; the editor title offers no Submit. */
+  public async submitExercise(): Promise<void> {
+    await this.runExercisePaletteCommand("TestMyCode: Submit")
   }
 
   public getSidePanel(): FrameLocator {

@@ -206,7 +206,7 @@ vsCodeTest(
       await sidebar.expandPart("Part 1")
       await sidebar.row(FIRST_EXERCISE).click()
       await sidebar.expectCurrentExercise(FIRST_EXERCISE)
-      await sidebar.blockButton("Submit").click()
+      await sidebar.runMoreAction("Submit")
       const refusal = toast(page, RESTRICTED_MESSAGE)
       await refusal.getByRole("button", { name: "Trust Course Workspace" }).click()
       await answer(page, WORKSPACE_QUESTION, "Trust Workspace & Continue")

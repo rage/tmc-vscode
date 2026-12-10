@@ -1,31 +1,29 @@
 import * as vscode from "vscode"
 
-import type { LocalCourseExercise, MoocExerciseChapter, SubmitRefusal } from "../../shared/lib"
+import type {
+  LocalCourseData,
+  LocalCourseExercise,
+  MoocExerciseChapter,
+  SubmitRefusal,
+} from "../../shared/lib"
 import {
   arePointsHeldForReview,
   ExerciseIdentifier,
-  LocalCourseData,
   submitRefusalIcon,
   submitRefusalLabel,
   submitRefusalOf,
   PENDING_REVIEW_ICONS,
   PENDING_REVIEW_LABELS,
   triesLeftText,
-  exerciseMaterialUrl,
 } from "../../shared/lib"
-import type Dialog from "../api/dialog"
-import type { Item } from "../api/dialog"
-import { separator } from "../api/dialog"
 import type WorkspaceManager from "../api/workspaceManager"
 import type { WorkspaceExercise } from "../api/workspaceManager"
-import { exerciseFor } from "../api/workspaceManager"
 import type { UserData } from "../config/userdata"
 import { getExerciseIncludingClosedChapters } from "../config/userdata"
-import { modelSolutionUrl } from "./modelSolution"
 import { pointsText } from "./points"
 import { tooltipOf } from "./tooltip"
 
-/** What the exercise status bar item and its action pick read. */
+/** What the exercise status bar item reads. */
 export interface ExerciseStatusSources {
   workspaceManager: Pick<
     WorkspaceManager,
@@ -39,8 +37,8 @@ export interface ExerciseStatusSources {
 
 /**
  * The status bar item that names the exercise the active editor belongs to, with its points,
- * and opens {@link showExerciseActions} when clicked. Hidden on any other file. A test run or
- * submission in progress shows in `BackgroundStatusBarItem` instead.
+ * and shows the exercise in the TestMyCode sidebar when clicked. Hidden on any other file. A test
+ * run or submission in progress shows in `BackgroundStatusBarItem` instead.
  */
 export class ExerciseStatusBarItem implements vscode.Disposable {
   private readonly _item: vscode.StatusBarItem
@@ -72,8 +70,8 @@ export class ExerciseStatusBarItem implements vscode.Disposable {
       return
     }
     this._item.command = {
-      title: "Show Exercise Actions",
-      command: "tmc.showExerciseActions",
+      title: "Show Exercise in Sidebar",
+      command: "tmc.revealExerciseInSidebar",
       arguments: [exercise.uri],
     }
     const slug = exercise.exerciseSlug
@@ -105,13 +103,13 @@ export class ExerciseStatusBarItem implements vscode.Disposable {
         `TestMyCode exercise ${slug}` +
         (points ? `, ${points.spoken}` : "") +
         (shownStanding ? `, ${shownStanding.text}` : "") +
-        ". Show exercise actions",
+        ". Show in the TestMyCode sidebar",
     }
     this._item.tooltip = tooltipOf([
       slug,
       exercise.courseSlug,
       ...(points ? [`${points.short} points${standing ? `, ${standing.text}` : ""}`] : []),
-      "Click for exercise actions.",
+      "Click to show it in the TestMyCode sidebar.",
     ])
     this._item.show()
   }
@@ -188,89 +186,4 @@ function standingOf(
   }
   const tries = stored.kind === "mooc" ? triesLeftText(stored.data.triesLeft) : undefined
   return tries === undefined ? undefined : { text: tries }
-}
-
-interface ExerciseAction {
-  command: string
-  arguments: unknown[]
-}
-
-/**
- * Offers the actions for one exercise and runs the one the user picks.
- *
- * @param resource A file or folder of the exercise; the active editor's exercise when omitted.
- * @param isLoggedIn Whether to offer the actions that reach a backend.
- */
-export async function showExerciseActions(
-  dialog: Dialog,
-  sources: Pick<ExerciseStatusSources, "workspaceManager" | "userData">,
-  isLoggedIn: boolean,
-  resource?: vscode.Uri,
-): Promise<void> {
-  const exercise = exerciseFor(sources.workspaceManager, resource)
-  if (!exercise) {
-    return
-  }
-  const target = [exercise.uri]
-  const action = (label: string, command: string): Item<ExerciseAction> => ({
-    label,
-    value: { command, arguments: target },
-  })
-  const course = sources.userData.getCourse(exercise.courseId)
-  const stored = getExerciseIncludingClosedChapters(sources.userData, exercise.id)
-  const isUnlisted = course.ok && stored.err
-  const refusal = stored.ok
-    ? submitRefusalOf(stored.val.exercise, new Date(), stored.val.course)
-    : undefined
-  // A passed exercise reads as passed, as its row does; the chapter's lock is the chapter's to tell.
-  const shownRefusal =
-    refusal === "chapterNotUnlockedYet" && stored.ok && stored.val.exercise.data.passed
-      ? undefined
-      : refusal
-  const closedChapter =
-    refusal === "chapterNotOpenYet" && course.ok
-      ? LocalCourseData.getClosedChapterOf(course.val, exercise.id)
-      : undefined
-  const placeHolder = closedChapter
-    ? `Its chapter "${closedChapter.name}" has not opened yet: it can't be submitted, but its tests run here`
-    : isUnlisted
-      ? "Removed from the course: it can no longer be submitted, but its tests still run here"
-      : shownRefusal
-        ? `Can't be submitted: ${submitRefusalLabel(shownRefusal, stored.ok ? chapterOf(stored.val.exercise) : undefined)}`
-        : "What do you want to do with this exercise?"
-  const hasBackendActions = isLoggedIn && !isUnlisted
-  const materialUrl =
-    stored.ok && stored.val.exercise.kind === "mooc"
-      ? exerciseMaterialUrl(stored.val.exercise.data)
-      : undefined
-  // Each label is its command's title in package.json.
-  const picked = await dialog.selectItem(
-    { title: exercise.exerciseSlug, placeHolder },
-    action("$(beaker) Run Tests", "tmc.testExercise"),
-    ...(hasBackendActions
-      ? [
-          ...(refusal ? [] : [action("$(cloud-upload) Submit", "tmc.submitExercise")]),
-          action("$(output) Show Results", "tmc.showExerciseResults"),
-          action("$(link) Get Help", "tmc.pasteExercise"),
-          separator("Restore"),
-          action("$(history) History", "tmc.downloadOldSubmission"),
-          action("$(discard) Reset Exercise", "tmc.resetExercise"),
-        ]
-      : []),
-    separator("Course"),
-    action("$(arrow-right) Open Next Exercise", "tmc.openNextExercise"),
-    ...(stored.ok && modelSolutionUrl(stored.val)
-      ? [action("$(lightbulb) Show Model Solution", "tmc.showModelSolution")]
-      : []),
-    ...(materialUrl ? [action("$(book) Open Course Material", "tmc.openExerciseMaterial")] : []),
-    ...(course.ok
-      ? [action("$(layout-sidebar-left) Show TestMyCode Sidebar", "tmc.myCourses")]
-      : []),
-    separator("Folder"),
-    action("$(trash) Delete Generated Files", "tmc.cleanExercise"),
-    action("$(close) Close Exercise", "tmc.closeExercise"),
-  )
-  if (picked) {
-    await vscode.commands.executeCommand(picked.command, ...picked.arguments)
-  }
 }

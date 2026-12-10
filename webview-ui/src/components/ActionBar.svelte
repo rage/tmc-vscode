@@ -19,8 +19,8 @@
   interface Props {
     /** The state's next step; absent when there is none to suggest. */
     primary?: BarAction | undefined
-    /** At most two; anything more belongs in the panel header's `ActionMenu`. */
-    secondary?: [] | [BarAction] | [BarAction, BarAction]
+    /** At most three; anything more belongs in the panel header's `ActionMenu`. */
+    secondary?: [] | [BarAction] | [BarAction, BarAction] | [BarAction, BarAction, BarAction]
   }
 
   /**

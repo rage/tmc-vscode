@@ -12,9 +12,14 @@ import {
   NEW_EXERCISES_NOTICE,
   NO_COURSE_STATE,
   deadlinePassedState,
+  javaExerciseState,
+  lastExerciseState,
+  loggedOutExerciseState,
   outOfTriesState,
   outsideWorkspaceState,
   passedState,
+  rowStatusesState,
+  WORKING_BLOCK,
 } from "../test/sidebarFixtures"
 import { enterScreen } from "../utilities/uiState.svelte"
 import Sidebar from "./Sidebar.svelte"
@@ -49,6 +54,12 @@ function courseTrigger(): HTMLElement {
 async function openCourseList() {
   await fireEvent.click(courseTrigger())
   return within(screen.getByRole("group", { name: "Course list" }))
+}
+
+function iconNames(element: HTMLElement): string[] {
+  return [...element.querySelectorAll("vscode-icon")].map(
+    (icon) => (icon as HTMLElement & { name: string }).name,
+  )
 }
 
 function courseIdOf(title: string) {
@@ -161,40 +172,87 @@ suite("the sidebar", () => {
       expect(screen.getByText("2 of 4 tests pass on your computer")).toBeInTheDocument()
     })
 
-    test("makes Run Tests the one primary button while tests fail", async () => {
+    test("leads a Python exercise with Run Program, and offers the exercise page beside it", async () => {
       await renderSidebar(courseState())
-      expect(isSecondary(button("Run Tests"))).toBe(false)
-      expect(isSecondary(button("Submit"))).toBe(true)
+      expect(isSecondary(button("Run Program"))).toBe(false)
+      for (const name of ["Exercise Page", "Run Tests", "Get Help", "Model Solution"]) {
+        expect(isSecondary(button(name))).toBe(true)
+      }
+      expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument()
+      await fireEvent.click(button("Run Program"))
+      await fireEvent.click(button("Exercise Page"))
       await fireEvent.click(button("Run Tests"))
-      await fireEvent.click(button("Submit"))
-      await fireEvent.click(button("Show Results"))
+      await fireEvent.click(button("Get Help"))
+      await fireEvent.click(button("Model Solution"))
       await fireEvent.click(button("Next Exercise"))
       expect(sentActions()).toEqual([
+        exerciseAction("Risulaatikko", "runProgram"),
+        exerciseAction("Risulaatikko", "exercisePage"),
         exerciseAction("Risulaatikko", "runTests"),
-        exerciseAction("Risulaatikko", "submit"),
-        exerciseAction("Risulaatikko", "showResults"),
+        exerciseAction("Risulaatikko", "getHelp"),
+        exerciseAction("Risulaatikko", "modelSolution"),
         exerciseAction("Risuneliö", "open"),
       ])
     })
 
-    test("puts the rarer actions behind More, with Reset set apart last", async () => {
+    test("leads an exercise in another language with Run Tests", async () => {
+      await renderSidebar(javaExerciseState())
+      expect(isSecondary(button("Run Tests"))).toBe(false)
+      expect(screen.queryByRole("button", { name: "Run Program" })).not.toBeInTheDocument()
+    })
+
+    test("renders only the buttons the exercise has, with no placeholder for a missing one", async () => {
+      await renderSidebar(passedState())
+      expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
+      expect(document.querySelector(".empty-slot")).toBeNull()
+      expect(button("Model Solution")).toBeInTheDocument()
+    })
+
+    test("orders the block's buttons primary, menu, reference, then next steps", async () => {
+      await renderSidebar(courseState())
+      const names = within(screen.getByRole("region", { name: "Current exercise" }))
+        .getAllByRole("button")
+        .map((element) => element.getAttribute("aria-label") ?? element.textContent?.trim())
+      expect(names).toEqual([
+        "Run Program",
+        "More Actions",
+        "Run Tests",
+        "Exercise Page",
+        "Get Help",
+        "Model Solution",
+        "Next Exercise",
+      ])
+    })
+
+    test("renders no lane for buttons it has none of", async () => {
+      await renderSidebar(courseState({ block: { ...WORKING_BLOCK, buttons: [], nextSteps: [] } }))
+      expect(document.querySelector(".reference")).toBeNull()
+      expect(document.querySelector(".next")).toBeNull()
+    })
+
+    test("puts Submit and the rarer actions behind More, with Reset set apart last", async () => {
       await renderSidebar(courseState())
       await fireEvent.click(button("More Actions"))
       const menu = within(screen.getByRole("menu"))
       expect(menu.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
-        "Exercise Page",
+        "Show Results",
         "Submission History",
-        "Model Solution",
+        "Submission Size",
+        "Submit",
         "Reset Exercise…",
       ])
       expect(menu.getByRole("separator")).toBeInTheDocument()
-      await fireEvent.click(menu.getByRole("menuitem", { name: "Reset Exercise…" }))
-      expect(sentActions()).toEqual([exerciseAction("Risulaatikko", "reset")])
+      await fireEvent.click(menu.getByRole("menuitem", { name: "Submit" }))
+      expect(sentActions()).toEqual([exerciseAction("Risulaatikko", "submit")])
     })
 
-    test("shows Submit as busy while the grading runs", async () => {
+    test("holds Run Tests while the grading runs, and says why", async () => {
       await renderSidebar(gradingState())
-      expect(button(/^Submit/)).toHaveAttribute("aria-busy", "true")
+      const runTests = button("Run Tests")
+      expect(runTests).toHaveAttribute("disabled")
+      expect(runTests).toHaveAccessibleDescription(
+        "You can run the tests again once the grading is done.",
+      )
       expect(screen.getByLabelText("Submitting Risulaatikko")).toBeInTheDocument()
       expect(screen.getByText("Submitted. Grading takes a moment.")).toBeInTheDocument()
     })
@@ -202,33 +260,60 @@ suite("the sidebar", () => {
     test("moves on to the next exercise once the exercise is passed", async () => {
       await renderSidebar(passedState())
       const next = button("Next Exercise")
-      expect(isSecondary(next)).toBe(false)
-      expect(isSecondary(button("Run Tests"))).toBe(true)
+      expect(isSecondary(next)).toBe(true)
+      expect(isSecondary(button("Run Program"))).toBe(false)
       await fireEvent.click(next)
       expect(sentActions()).toEqual([exerciseAction("Risuneliö", "open")])
     })
 
-    test("marks a deadline within a day in the warning color", async () => {
+    test("leads back to the course from a passed last exercise", async () => {
+      await renderSidebar(lastExerciseState())
+      expect(screen.queryByRole("button", { name: "Next Exercise" })).not.toBeInTheDocument()
+      await fireEvent.click(button("Course Home"))
+      expect(sentActions()).toEqual([exerciseAction("Risulaatikko", "courseHome")])
+    })
+
+    test("logged out, offers to log in to submit beside the next exercise", async () => {
+      await renderSidebar(loggedOutExerciseState())
+      await fireEvent.click(button("Log In to Submit"))
+      expect(sentActions()).toEqual([exerciseAction("Risulaatikko", "logInToSubmit")])
+      expect(button("Next Exercise")).toBeInTheDocument()
+    })
+
+    test("marks a deadline within a day in the warning color, and says why submitting is over", async () => {
       await renderSidebar(outOfTriesState())
       expect(screen.getByText("Out of tries, 0 of 1 points")).toBeInTheDocument()
+      expect(
+        screen.getByText("You have no tries left on Kolmio, so it can no longer be submitted."),
+      ).toBeInTheDocument()
       for (const due of screen.getAllByText("due in 6 hours")) {
         expect(due).toHaveClass("is-soon")
       }
     })
 
-    test("leaves out Get Help and Reset once the exercise is closed", async () => {
+    test("leaves out Get Help, Submit and Reset once the exercise is closed", async () => {
       await renderSidebar(deadlinePassedState())
       expect(screen.getByRole("heading", { level: 1, name: "Kertoma" })).toBeInTheDocument()
       expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
       await fireEvent.click(button("More Actions"))
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
-        "Exercise Page",
+        "Show Results",
         "Submission History",
+        "Submission Size",
       ])
       expect(screen.getByRole("treeitem", { name: "Kertoma, closed" })).toHaveAttribute(
         "aria-current",
         "true",
       )
+    })
+
+    test("marks passing tests not yet submitted with their own icon", async () => {
+      await renderSidebar(rowStatusesState())
+      const testsPass = screen.getByRole("treeitem", { current: true })
+      const withCheck = screen
+        .getAllByRole("treeitem")
+        .filter((row) => iconNames(row).includes("check"))
+      expect(withCheck).toEqual([testsPass])
     })
 
     test("leads back into the course from another folder, saying that folder closes", async () => {
@@ -267,9 +352,10 @@ suite("the sidebar", () => {
       const current = screen.getByRole("treeitem", { name: "Risulaatikko, in progress" })
       expect(current).toHaveAttribute("aria-current", "true")
       expect(within(current).getByText("2 of 4 tests")).toBeInTheDocument()
-      expect(
-        screen.getByRole("treeitem", { name: /^Osa 4 due in 6 days 2 of 38 ?points$/ }),
-      ).toHaveAttribute("aria-expanded", "true")
+      expect(screen.getByRole("treeitem", { name: "Osa 4 due in 6 days" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      )
     })
 
     test("is one tab stop, starting on the current exercise", async () => {
@@ -300,7 +386,7 @@ suite("the sidebar", () => {
       expect(part).toHaveAttribute("aria-expanded", "true")
 
       await fireEvent.keyDown(part, { key: "Home" })
-      expect(screen.getByRole("treeitem", { name: /^Osa 1 / })).toHaveFocus()
+      expect(screen.getByRole("treeitem", { name: "Osa 1" })).toHaveFocus()
     })
 
     test("opens a part from its header and remembers it", async () => {
@@ -315,6 +401,40 @@ suite("the sidebar", () => {
       const locked = screen.getByRole("treeitem", { name: "Osa 5, locked" })
       expect(locked).toHaveAccessibleDescription("Opens at 9.75 points in Osa 4. You have 2.")
       expect(locked).not.toHaveAttribute("aria-expanded")
+    })
+
+    test("shows no points on the part headers", async () => {
+      await renderSidebar(courseState())
+      expect(screen.queryByText(/of 38/)).not.toBeInTheDocument()
+    })
+
+    test("shows a spinner on a row from its click until the host answers", async () => {
+      await renderSidebar(courseState())
+      const row = screen.getByRole("treeitem", { name: /^Risuneliö,/ })
+      expect(row).not.toHaveAttribute("aria-busy")
+      await fireEvent.click(row)
+      expect(row).toHaveAttribute("aria-busy", "true")
+      expect(iconNames(row)).toEqual(["loading"])
+    })
+
+    test("keeps a locked part's reason readable", async () => {
+      await renderSidebar(courseState())
+      const reason = screen.getByText("Opens at 9.75 points in Osa 4. You have 2.")
+      expect(reason.closest("[aria-hidden=true]")).toBeNull()
+    })
+
+    test("gives tests passing its own glyph", async () => {
+      const state = courseState()
+      const part = state.parts[3]!
+      state.parts[3] = {
+        ...part,
+        exercises: part.exercises.map((row) =>
+          row.name === "Kolmio" ? { ...row, status: "testsPass" } : row,
+        ),
+      }
+      await renderSidebar(state)
+      const row = screen.getByRole("treeitem", { name: /^Kolmio,/ })
+      expect(iconNames(row)).toEqual(["check"])
     })
 
     test("links the exercises done in the browser to the course page", async () => {
@@ -464,10 +584,7 @@ suite("the sidebar", () => {
       await renderSidebar(courseState())
       const trigger = courseTrigger()
       expect(trigger).toHaveAttribute("aria-haspopup", "listbox")
-      expect(screen.getByRole("meter", { name: "Course points" })).toHaveAttribute(
-        "aria-valuetext",
-        "33 of 229 points",
-      )
+      expect(screen.queryByRole("meter")).not.toBeInTheDocument()
 
       await fireEvent.click(trigger)
       await tick()
@@ -475,7 +592,7 @@ suite("the sidebar", () => {
       expect(trigger).toHaveAttribute("aria-expanded", "true")
       expect(trigger).toHaveAttribute("aria-controls", listbox.id)
       const shown = within(listbox).getByRole("option", {
-        name: "Ohjelmoinnin perusteet 2027, open now, 33 of 229 points",
+        name: "Ohjelmoinnin perusteet 2027, open now",
       })
       expect(shown).toHaveAttribute("aria-selected", "true")
       expect(shown).toHaveFocus()
@@ -484,7 +601,7 @@ suite("the sidebar", () => {
       ).toBeInTheDocument()
 
       await fireEvent.keyDown(shown, { key: "ArrowDown" })
-      const next = within(listbox).getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027,/ })
+      const next = within(listbox).getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027/ })
       expect(next).toHaveFocus()
       await fireEvent.keyDown(next, { key: "Escape" })
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
@@ -498,7 +615,7 @@ suite("the sidebar", () => {
       expect(listbox.getByRole("group", { name: "MOOC.fi" })).toBeInTheDocument()
       expect(
         within(listbox.getByRole("group", { name: "TMC (legacy)" })).getByRole("option", {
-          name: /^Java Programming I,/,
+          name: /^Java Programming I/,
         }),
       ).toBeInTheDocument()
     })
@@ -506,7 +623,7 @@ suite("the sidebar", () => {
     test("switches course, enrolls again, adds a course and logs out", async () => {
       await renderSidebar(courseState())
       await fireEvent.click(
-        (await openCourseList()).getByRole("option", { name: /^Tietokantojen perusteet,/ }),
+        (await openCourseList()).getByRole("option", { name: /^Tietokantojen perusteet/ }),
       )
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
       await fireEvent.click((await openCourseList()).getByRole("button", { name: "Enroll Again" }))

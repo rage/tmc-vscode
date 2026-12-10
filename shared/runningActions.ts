@@ -61,6 +61,9 @@ export const ActionKeys = {
   /** A Run Tests asked for, from before its test run holds the exercise. */
   testRequest: (id: ExerciseIdentifier): ActionKey =>
     `exercise/${ExerciseIdentifier.key(id)}/testRequest`,
+  /** Starting an exercise's program in a terminal. */
+  runProgram: (id: ExerciseIdentifier): ActionKey =>
+    `exercise/${ExerciseIdentifier.key(id)}/runProgram`,
   /** Adding an exercise to its course workspace or taking it out; see {@link FolderOperation}. */
   exerciseFolder: (id: ExerciseIdentifier): ActionKey =>
     `exercise/${ExerciseIdentifier.key(id)}/folder`,
@@ -158,6 +161,8 @@ export function sidebarActionKey(action: SidebarAction): ActionKey {
       switch (action.action) {
         case "runTests":
           return ActionKeys.testRequest(action.exerciseId)
+        case "runProgram":
+          return ActionKeys.runProgram(action.exerciseId)
         case "open":
         case "download":
         case "reset":

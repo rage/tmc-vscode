@@ -10,7 +10,6 @@
   import { CourseIdentifier } from "../../../../shared/lib"
   import type { MenuAction } from "../../components/ActionMenu.svelte"
   import ActionMenu from "../../components/ActionMenu.svelte"
-  import SegmentedMeter from "../../components/SegmentedMeter.svelte"
   import TextButton from "../../components/TextButton.svelte"
 
   type CourseScreen = Extract<SidebarState, { screen: "course" }>
@@ -26,9 +25,9 @@
   }
 
   /**
-   * The pinned course bar: a dropdown naming the shown course, its segmented points meter and a
-   * menu of course actions. The dropdown opens the course list as a popover over the exercise
-   * list, which dims behind it; Escape or a click outside closes it.
+   * The pinned course bar: a dropdown naming the shown course, opening the course list as a
+   * popover over the dimmed exercise list, and a menu of course actions. Escape or an outside
+   * click closes the popover.
    */
   let { course, courses, account, switchClosesOpenFolder, send, isPending, onopenlink }: Props =
     $props()
@@ -187,9 +186,7 @@
     return [
       entry.distinction ? `${entry.title} (${entry.distinction})` : entry.title,
       entry.isOpenNow && "open now",
-      entry.problem
-        ? entry.problem.text
-        : `${entry.awardedPoints} of ${entry.availablePoints} points`,
+      entry.problem?.text,
     ]
       .filter(Boolean)
       .join(", ")
@@ -215,12 +212,6 @@
     </button>
     <ActionMenu label="Course Actions" actions={menuActions} />
   </div>
-  <SegmentedMeter
-    label="Course points"
-    awarded={course.awardedPoints}
-    available={course.availablePoints}
-    segments={course.segments}
-  />
 </div>
 
 {#if isOpen}
@@ -270,23 +261,14 @@
                   {#if entry.problem}<vscode-icon class="warning" name="warning" aria-hidden="true"
                     ></vscode-icon>{/if}
                   <span class="course-title"
-                    >{entry.title}{#if entry.distinction}<span class="muted">
+                    >{entry.title}{#if entry.distinction}<span>
                         {entry.distinction}</span
                       >{/if}</span
                   >
-                  {#if entry.isOpenNow}<span class="muted small">Open now</span>{/if}
+                  {#if entry.isOpenNow}<span class="small">Open now</span>{/if}
                 </span>
                 {#if entry.problem}
-                  <span class="line small muted problem-text">{entry.problem.text}</span>
-                {:else}
-                  <span class="line muted" aria-hidden="true">
-                    <SegmentedMeter
-                      label="Points"
-                      awarded={entry.awardedPoints}
-                      available={entry.availablePoints}
-                      segments={entry.segments}
-                    />
-                  </span>
+                  <span class="line small problem-text">{entry.problem.text}</span>
                 {/if}
               </div>
             {/each}
@@ -330,13 +312,13 @@
       {#if account}
         <span class="account-name"
           >{accountName(account) ?? ""}
-          <span class="muted small">MOOC.fi account</span></span
+          <span class="small">MOOC.fi account</span></span
         >
         <TextButton pending={isPending({ kind: "logOut" })} onclick={() => send({ kind: "logOut" })}
           >Log Out</TextButton
         >
       {:else}
-        <span class="account-name muted">Not logged in</span>
+        <span class="account-name">Not logged in</span>
         <TextButton pending={isPending({ kind: "logIn" })} onclick={() => send({ kind: "logIn" })}
           >Log In</TextButton
         >
@@ -393,7 +375,7 @@
     position: absolute;
     inset: 0;
     z-index: 2;
-    background: color-mix(in srgb, var(--tmc-sidebar-background) 65%, transparent);
+    background: var(--tmc-scrim);
   }
   .popover {
     position: absolute;
@@ -405,11 +387,11 @@
     max-height: calc(100% - 38px - var(--tmc-space-2));
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--tmc-menu-border);
+    border: 1px solid var(--tmc-focus-border);
     border-radius: var(--tmc-radius);
     background: var(--tmc-menu-background);
     color: var(--tmc-menu-foreground);
-    box-shadow: 0 2px 8px var(--tmc-menu-shadow);
+    box-shadow: 0 6px 20px 2px var(--tmc-menu-shadow);
   }
   .popover:focus {
     outline: none;
@@ -426,7 +408,6 @@
     padding: 0 10px;
     font-size: 12px;
     line-height: 16px;
-    color: var(--tmc-fg-muted);
   }
   .group-label {
     margin: 0;
@@ -435,7 +416,6 @@
     font-weight: normal;
     letter-spacing: normal;
     text-transform: none;
-    color: var(--tmc-fg-muted);
   }
   .course-option,
   .add-course {
@@ -452,7 +432,7 @@
     box-sizing: border-box;
     flex-direction: column;
     gap: 3px;
-    padding: 4px 10px 7px;
+    padding: 4px 10px;
   }
   .course-option:hover,
   .add-course:hover {
@@ -474,9 +454,6 @@
     min-height: 20px;
     width: 100%;
   }
-  .line > :global(.segmented-meter) {
-    flex: 1;
-  }
   .course-title {
     flex: 1;
     min-width: 0;
@@ -493,9 +470,6 @@
   }
   .warning {
     color: var(--tmc-status-warning);
-  }
-  .muted {
-    color: var(--tmc-fg-muted);
   }
   .small {
     font-size: 12px;

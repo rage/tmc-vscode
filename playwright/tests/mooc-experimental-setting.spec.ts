@@ -2,7 +2,6 @@ import * as fs from "fs"
 import { join } from "node:path"
 
 import { expect } from "@playwright/test"
-import type { Page } from "@playwright/test"
 
 import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { pythonCourse } from "../../backend/mooc/fixtures"
@@ -18,9 +17,6 @@ import { TmcPage } from "../pages/tmc"
 
 const COURSE_TITLE = "MOOC Python Course"
 const SETTING = "testMyCode.experimental.coursesMoocFi"
-
-const submitButton = (page: Page) =>
-  page.getByRole("toolbar", { name: "Editor actions" }).getByLabel("Submit", { exact: true })
 
 vsCodeTest.describe(() => {
   vsCodeTest.use({ isCoursesMoocFiEnabled: true })
@@ -48,7 +44,7 @@ vsCodeTest.describe(() => {
       await sidebar.expandPart("Exercises")
       await sidebar.openExercise("passing_exercise")
       await page.locator(".monaco-editor").first().click()
-      await submitButton(page).click()
+      await sidebar.submitExercise()
 
       await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
     },

@@ -259,21 +259,25 @@ export class SidebarPage extends TmcPage {
 
 /** The block's buttons and text actions, by accessible name. */
 export type BlockButton =
+  | "Run Program"
   | "Run Tests"
-  | "Submit"
+  | "Exercise Page"
   | "Log In to Submit"
   | "Next Exercise"
-  | "Show Results"
+  | "Course Home"
   | "Get Help"
+  | "Model Solution"
   | "More Actions"
   | "Open Course Workspace"
   | "Open Exercise"
 
 /** The block's More menu items, by accessible name. */
 export type MoreMenuItem =
-  | "Exercise Page"
+  | "Show Results"
   | "Submission History"
-  | "Model Solution"
+  | "Submission Size"
+  | "Download"
+  | "Submit"
   | "Reset Exercise…"
 
 /** The course menu's items, by accessible name; `course.actions` in shared/sidebar.ts. */
