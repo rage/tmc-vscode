@@ -224,12 +224,12 @@ function exerciseBlock(
           ? "You can run the tests again once the grading is done."
           : null,
     primary: isPython ? "runProgram" : "runTests",
-    hasExercisePage: exercise.materialUrl !== undefined,
     isRunTestsHeld: isGrading,
     buttons: [
-      ...(isPython ? [{ action: "runTests" as const, isAvailable: true }] : []),
-      { action: "getHelp", isAvailable: menu.includes("getHelp") && !isClosed },
-      { action: "modelSolution", isAvailable: exercise.solutionUrl !== undefined },
+      ...(isPython ? (["runTests"] as const) : []),
+      ...(exercise.materialUrl !== undefined ? (["exercisePage"] as const) : []),
+      ...(menu.includes("getHelp") && !isClosed ? (["getHelp"] as const) : []),
+      ...(exercise.solutionUrl !== undefined ? (["modelSolution"] as const) : []),
     ],
     nextSteps: [
       ...(canEarn && !isLoggedIn ? (["logInToSubmit"] as const) : []),

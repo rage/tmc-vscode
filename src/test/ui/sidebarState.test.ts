@@ -280,12 +280,8 @@ describe("the exercise block", function () {
       statusLine: "2 of 4 tests pass on your computer",
       note: null,
       primary: "runTests",
-      hasExercisePage: false,
       isRunTestsHeld: false,
-      buttons: [
-        { action: "getHelp", isAvailable: true },
-        { action: "modelSolution", isAvailable: false },
-      ],
+      buttons: ["getHelp"],
       nextSteps: [],
       partName: "Osa 1",
       due: { text: "due in 6 days", tone: "normal" },
@@ -363,7 +359,7 @@ describe("the exercise block", function () {
       nextExercise: { name: "b" },
       due: null,
     })
-    expect(exerciseBlock(state).buttons).toContainEqual({ action: "getHelp", isAvailable: false })
+    expect(exerciseBlock(state).buttons).not.toContain("getHelp")
     expect(rowOf(state, "a")?.statusText).toBe("Passed 1/1")
     expect(rowOf(state, "b")?.statusText).toBeNull()
   })
@@ -402,11 +398,7 @@ describe("the exercise block", function () {
       statusLine: "Out of tries, 0 of 1 points",
       note: "You have no tries left on a, so it can no longer be submitted.",
       primary: "runTests",
-      hasExercisePage: true,
-      buttons: [
-        { action: "getHelp", isAvailable: false },
-        { action: "modelSolution", isAvailable: true },
-      ],
+      buttons: ["exercisePage", "modelSolution"],
       nextSteps: ["courseHome"],
     })
     expect(block.actions).toEqual(["showResults", "submissionHistory", "submissionSize"])
@@ -446,7 +438,7 @@ describe("the exercise block", function () {
     const block = exerciseBlock(build(context, current))
 
     expect(block.nextSteps).toEqual(["logInToSubmit", "nextExercise"])
-    expect(block.buttons).toContainEqual({ action: "getHelp", isAvailable: false })
+    expect(block.buttons).not.toContain("getHelp")
     expect(block.actions).toEqual(["showResults", "submissionSize"])
   })
 
@@ -462,7 +454,7 @@ describe("the exercise block", function () {
     expect(block.status).toBe("passed")
     expect(block.actions).not.toContain("submit")
     expect(block.menu).not.toContain("submit")
-    expect(block.buttons).toContainEqual({ action: "getHelp", isAvailable: false })
+    expect(block.buttons).not.toContain("getHelp")
   })
 
   test("a passed exercise with nothing after it offers Course Home", function () {
@@ -506,11 +498,7 @@ describe("the exercise block", function () {
 
     expect(exerciseBlock(build(context, current))).toMatchObject({
       primary: "runProgram",
-      buttons: [
-        { action: "runTests", isAvailable: true },
-        { action: "getHelp", isAvailable: true },
-        { action: "modelSolution", isAvailable: true },
-      ],
+      buttons: ["runTests", "exercisePage", "getHelp", "modelSolution"],
     })
   })
 

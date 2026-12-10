@@ -19,6 +19,7 @@ import {
   outsideWorkspaceState,
   passedState,
   rowStatusesState,
+  WORKING_BLOCK,
 } from "../test/sidebarFixtures"
 import { enterScreen } from "../utilities/uiState.svelte"
 import Sidebar from "./Sidebar.svelte"
@@ -200,12 +201,33 @@ suite("the sidebar", () => {
       expect(screen.queryByRole("button", { name: "Run Program" })).not.toBeInTheDocument()
     })
 
-    test("keeps the place of a button the exercise lacks, hidden from everyone", async () => {
+    test("renders only the buttons the exercise has, with no placeholder for a missing one", async () => {
       await renderSidebar(passedState())
       expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
-      const slot = document.querySelector(".empty-slot")
-      expect(slot).toHaveAttribute("aria-hidden", "true")
-      expect(slot).toHaveTextContent("Get Help")
+      expect(document.querySelector(".empty-slot")).toBeNull()
+      expect(button("Model Solution")).toBeInTheDocument()
+    })
+
+    test("orders the block's buttons primary, menu, reference, then next steps", async () => {
+      await renderSidebar(courseState())
+      const names = within(screen.getByRole("region", { name: "Current exercise" }))
+        .getAllByRole("button")
+        .map((element) => element.getAttribute("aria-label") ?? element.textContent?.trim())
+      expect(names).toEqual([
+        "Run Program",
+        "More Actions",
+        "Run Tests",
+        "Exercise Page",
+        "Get Help",
+        "Model Solution",
+        "Next Exercise",
+      ])
+    })
+
+    test("renders no lane for buttons it has none of", async () => {
+      await renderSidebar(courseState({ block: { ...WORKING_BLOCK, buttons: [], nextSteps: [] } }))
+      expect(document.querySelector(".reference")).toBeNull()
+      expect(document.querySelector(".next")).toBeNull()
     })
 
     test("puts Submit and the rarer actions behind More, with Reset set apart last", async () => {

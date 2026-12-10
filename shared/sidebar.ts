@@ -147,23 +147,15 @@ export const SidebarBlockSchema = z.discriminatedUnion("kind", [
      * refused, or that Run Tests waits for the grading; null when nothing is held back.
      */
     note: z.string().nullable(),
-    /** Row 1's blue button, the same in every state: Run Program for a Python exercise. */
+    /** The blue button on the first row, the same in every state: Run Program for a Python exercise. */
     primary: z.enum(["runProgram", "runTests"]),
-    /** Exercise Page beside the primary on row 1; without one the primary spans the row. */
-    hasExercisePage: z.boolean(),
     /** Run Tests is disabled while a submission is graded; `note` says so. */
     isRunTestsHeld: z.boolean(),
-    /**
-     * Row 2's buttons in order. One the exercise lacks keeps its place, empty, so the buttons
-     * after it never move.
-     */
+    /** The reference buttons in display order; one the exercise lacks is not listed. */
     buttons: z.array(
-      z.object({
-        action: SidebarExerciseActionSchema.extract(["runTests", "getHelp", "modelSolution"]),
-        isAvailable: z.boolean(),
-      }),
+      SidebarExerciseActionSchema.extract(["runTests", "exercisePage", "getHelp", "modelSolution"]),
     ),
-    /** What leads on from this exercise, at the end of row 2. */
+    /** What leads on from this exercise, on the last row. */
     nextSteps: z.array(
       SidebarExerciseActionSchema.extract(["logInToSubmit", "nextExercise", "courseHome"]),
     ),

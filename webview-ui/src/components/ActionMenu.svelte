@@ -19,6 +19,8 @@
     actions: MenuAction[]
     /** Which edge of the trigger the menu lines up with; `start` for a trigger near the left. */
     align?: "start" | "end"
+    /** `button` draws the trigger as a square secondary button, to sit in a row of buttons. */
+    appearance?: "plain" | "button"
   }
 
   /**
@@ -26,7 +28,7 @@
    * keyboard-operable WAI-ARIA menu button. Selecting an item closes the menu and returns focus
    * to the trigger before `onselect` runs, so an action that moves focus keeps it.
    */
-  let { label = "More Actions", actions, align = "end" }: Props = $props()
+  let { label = "More Actions", actions, align = "end", appearance = "plain" }: Props = $props()
 
   const menuId = $props.id()
   let isOpen = $state(false)
@@ -121,7 +123,7 @@
     <button
       bind:this={trigger}
       type="button"
-      class="trigger"
+      class={["trigger", appearance === "button" && "is-button"]}
       aria-label={label}
       title={label}
       aria-haspopup="menu"
@@ -180,6 +182,21 @@
   .trigger[aria-expanded="true"] {
     background: var(--tmc-toolbar-hover);
     border-color: var(--tmc-hc-active-outline);
+  }
+  .trigger.is-button {
+    width: 26px;
+    height: 26px;
+    border-color: var(--vscode-button-border, var(--tmc-hc-outline));
+    background: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+  }
+  .trigger.is-button:hover,
+  .trigger.is-button[aria-expanded="true"] {
+    background: var(
+      --vscode-button-secondaryHoverBackground,
+      var(--vscode-button-secondaryBackground)
+    );
+    border-color: var(--vscode-button-border, var(--tmc-hc-active-outline));
   }
   .menu {
     position: absolute;

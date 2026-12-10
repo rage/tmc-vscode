@@ -257,24 +257,19 @@ export const WORKING_BLOCK: Extract<SidebarBlock, { kind: "exercise" }> = {
   statusLine: "2 of 4 tests pass on your computer",
   note: null,
   primary: "runProgram",
-  hasExercisePage: true,
   isRunTestsHeld: false,
-  buttons: [
-    { action: "runTests", isAvailable: true },
-    { action: "getHelp", isAvailable: true },
-    { action: "modelSolution", isAvailable: true },
-  ],
+  buttons: ["runTests", "exercisePage", "getHelp", "modelSolution"],
   nextSteps: ["nextExercise"],
   nextExercise: { id: exerciseId("Risuneliö"), name: "Risuneliö" },
   menu: ["open", "runTests", "submit", "showResults", "revealInExplorer"],
   actions: ["showResults", "submissionHistory", "submissionSize", "submit", "reset"],
 }
 
-/** Row 2 of a settled exercise: nothing left to ask help with. */
+/** The reference buttons of a settled exercise: nothing left to ask help with. */
 const SETTLED_BUTTONS: Extract<SidebarBlock, { kind: "exercise" }>["buttons"] = [
-  { action: "runTests", isAvailable: true },
-  { action: "getHelp", isAvailable: false },
-  { action: "modelSolution", isAvailable: true },
+  "runTests",
+  "exercisePage",
+  "modelSolution",
 ]
 
 /** State 3: in the course workspace, two of four tests passing on the student's computer. */
@@ -463,11 +458,7 @@ export function loggedOutExerciseState(): CourseState {
     notices: [],
     block: {
       ...WORKING_BLOCK,
-      buttons: [
-        { action: "runTests", isAvailable: true },
-        { action: "getHelp", isAvailable: false },
-        { action: "modelSolution", isAvailable: true },
-      ],
+      buttons: SETTLED_BUTTONS,
       nextSteps: ["logInToSubmit", "nextExercise"],
       actions: ["showResults", "submissionSize"],
     },
@@ -481,10 +472,7 @@ export function javaExerciseState(): CourseState {
     block: {
       ...WORKING_BLOCK,
       primary: "runTests",
-      buttons: [
-        { action: "getHelp", isAvailable: true },
-        { action: "modelSolution", isAvailable: false },
-      ],
+      buttons: ["exercisePage", "getHelp"],
     },
   })
 }

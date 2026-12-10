@@ -23,6 +23,9 @@
     runProgram: "play",
     runTests: "beaker",
     exercisePage: "link-external",
+    getHelp: "question",
+    modelSolution: "lightbulb",
+    logInToSubmit: "sign-in",
     courseHome: "home",
   }
 </script>
@@ -51,7 +54,7 @@
   }
 
   /**
-   * The pinned block at the top of the course screen: the current exercise with its two rows of
+   * The pinned block at the top of the course screen: the current exercise with its lanes of
    * buttons, or the way back to one. Its heading is the view's `h1`.
    */
   let { block, courseId, send, isPending }: Props = $props()
@@ -103,7 +106,6 @@
 
 {#if block.kind === "exercise"}
   {@const id = block.exerciseId}
-  {@const page = exerciseAction(id, "exercisePage")}
   {@const menuActions = block.actions.map((action, index) => ({
     label: ACTION_LABELS[action],
     isSeparated: action === "reset" && index > 0,
@@ -127,57 +129,42 @@
       <span class="state-icon"><ExerciseStatusIcon status={block.status} /></span>
       <span>{block.statusLine}</span>
     </p>
+    <div class="work">
+      <Button class="primary" {...buttonState(block, block.primary)}
+        >{ACTION_LABELS[block.primary]}</Button
+      >
+      <ActionMenu align="end" appearance="button" actions={menuActions} />
+    </div>
+    {#if block.buttons.length > 0}
+      <div class="lane reference">
+        {#each block.buttons as action (action)}
+          <Button secondary {...buttonState(block, action)}>{ACTION_LABELS[action]}</Button>
+        {/each}
+      </div>
+    {/if}
+    {#if block.nextSteps.length > 0}
+      <div class="lane next">
+        {#each block.nextSteps as step (step)}
+          {@const message =
+            step === "nextExercise" && block.nextExercise
+              ? exerciseAction(block.nextExercise.id, "open")
+              : exerciseAction(id, step)}
+          <Button
+            secondary
+            icon={ACTION_ICONS[step]}
+            icon-after={step === "nextExercise" ? "arrow-right" : undefined}
+            title={step === "nextExercise" && block.nextExercise
+              ? `Next: ${block.nextExercise.name}`
+              : undefined}
+            pending={isPending(message)}
+            onclick={() => send(message)}>{ACTION_LABELS[step]}</Button
+          >
+        {/each}
+      </div>
+    {/if}
     {#if block.note}
       <p class="held" id={noteId}>{block.note}</p>
     {/if}
-    <div class="buttons">
-      <Button
-        class={block.hasExercisePage ? "half" : "whole"}
-        {...buttonState(block, block.primary)}>{ACTION_LABELS[block.primary]}</Button
-      >
-      {#if block.hasExercisePage}
-        <Button
-          class="half"
-          icon={ACTION_ICONS.exercisePage}
-          secondary
-          pending={isPending(page)}
-          onclick={() => send(page)}>{ACTION_LABELS.exercisePage}</Button
-        >
-      {/if}
-    </div>
-    <div class="secondary-row">
-      {#each block.buttons as { action, isAvailable } (action)}
-        {#if !isAvailable}
-          <!-- Holds the missing button's width, so the buttons after it stay in place. -->
-          <span class="empty-slot" aria-hidden="true" inert>
-            <Button secondary>{ACTION_LABELS[action]}</Button>
-          </span>
-        {:else}
-          <Button secondary {...buttonState(block, action)}>{ACTION_LABELS[action]}</Button>
-        {/if}
-      {/each}
-      <ActionMenu align="start" actions={menuActions} />
-      {#if block.nextSteps.length > 0}
-        <span class="next-steps">
-          {#each block.nextSteps as step (step)}
-            {@const message =
-              step === "nextExercise" && block.nextExercise
-                ? exerciseAction(block.nextExercise.id, "open")
-                : exerciseAction(id, step)}
-            <Button
-              secondary
-              icon={ACTION_ICONS[step]}
-              icon-after={step === "nextExercise" ? "arrow-right" : undefined}
-              title={step === "nextExercise" && block.nextExercise
-                ? `Next: ${block.nextExercise.name}`
-                : undefined}
-              pending={isPending(message)}
-              onclick={() => send(message)}>{ACTION_LABELS[step]}</Button
-            >
-          {/each}
-        </span>
-      {/if}
-    </div>
   </section>
 {:else}
   {@const exercise = block.exercise}
@@ -267,36 +254,42 @@
   }
   .buttons {
     display: flex;
-    gap: var(--tmc-space-2);
+    gap: var(--tmc-space-1);
     margin-top: var(--tmc-space-2);
-  }
-  .buttons :global(.half) {
-    flex: 1 1 0;
-    min-width: 0;
   }
   .buttons :global(.whole) {
     flex: 1;
   }
+  .work {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--tmc-space-1);
+    margin-top: var(--tmc-space-2);
+  }
+  .work :global(.primary) {
+    min-width: 0;
+  }
+  /* Two columns while half the width holds the longest label, else one. */
+  .lane {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(128px, calc(50% - 2px)), 1fr));
+    gap: var(--tmc-space-1);
+    margin-top: var(--tmc-space-1);
+  }
+  .lane > :global(*) {
+    min-width: 0;
+  }
+  .next {
+    grid-template-columns: repeat(auto-fit, minmax(max(138px, calc(50% - 2px)), 1fr));
+  }
+  .reference > :global(:last-child:nth-child(odd)),
+  .next > :global(:only-child) {
+    grid-column: 1 / -1;
+  }
   .held {
-    margin: 2px 0 0;
+    margin: var(--tmc-space-2) 0 0;
     font-size: 12px;
     line-height: 16px;
-  }
-  .secondary-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--tmc-space-1);
-    margin: var(--tmc-space-2) 0 var(--tmc-space-1);
-  }
-  .empty-slot {
-    visibility: hidden;
-  }
-  .next-steps {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--tmc-space-1);
-    margin-left: auto;
   }
   .note {
     margin: 6px 0 4px;
@@ -305,7 +298,8 @@
     color: var(--tmc-fg-muted);
   }
   /* High Contrast draws every button as an outline; the primary one is inverted to stand out. */
-  :global(body.vscode-high-contrast) .buttons :global(vscode-button:not([secondary])) {
+  :global(body.vscode-high-contrast) .buttons :global(vscode-button:not([secondary])),
+  :global(body.vscode-high-contrast) .work :global(vscode-button:not([secondary])) {
     --vscode-button-background: var(--vscode-foreground);
     --vscode-button-foreground: var(--tmc-sidebar-background);
     --vscode-button-hoverBackground: var(--vscode-foreground);

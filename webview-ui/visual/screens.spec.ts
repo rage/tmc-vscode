@@ -57,8 +57,10 @@ const SIDEBAR_VIEWPORT = { width: 340, height: 900 }
 const SIDEBAR_VIEWPORTS: Record<string, { width: number; height: number }> = {
   "sidebar/short-window": { width: 340, height: 650 },
 }
-const SIDEBAR_NARROW_WIDTH = 280
-const SIDEBAR_NARROW_SCENARIO_IDS = ["sidebar/course-workspace"]
+const SIDEBAR_NARROW_SCENARIO_IDS: Record<number, string[]> = {
+  280: ["sidebar/course-workspace"],
+  220: ["sidebar/course-workspace", "sidebar/logged-out-exercise", "sidebar/last-exercise"],
+}
 
 function viewportOf(scenarioId: string): { width: number; height: number } | undefined {
   return scenarioId.startsWith("sidebar/")
@@ -115,21 +117,27 @@ for (const scenarioId of NARROW_SCENARIO_IDS) {
   }
 }
 
-for (const scenarioId of SIDEBAR_NARROW_SCENARIO_IDS) {
-  for (const [themeKey, themeId] of Object.entries(THEMES)) {
-    test(`${scenarioId} at ${SIDEBAR_NARROW_WIDTH}px in ${themeId}`, async ({ context, page }) => {
-      await page.setViewportSize({ ...SIDEBAR_VIEWPORT, width: SIDEBAR_NARROW_WIDTH })
-      await page.clock.setFixedTime(new Date("2026-10-01T09:00:00Z"))
-      await serveHarness(context)
-      const query = new URLSearchParams({ scenario: scenarioId, theme: themeId, reduceMotion: "1" })
-      await page.goto(`${ORIGIN}/frame.html?${query}`)
-      await page.addStyleTag({ content: PINNED_FONTS })
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
-      await page.evaluate(() => document.fonts.ready)
-      await expect(page).toHaveScreenshot(
-        `${scenarioId.replace("/", "--")}-${SIDEBAR_NARROW_WIDTH}px-${themeKey}.png`,
-        { fullPage: true, animations: "disabled", caret: "hide" },
-      )
-    })
+for (const [width, scenarioIds] of Object.entries(SIDEBAR_NARROW_SCENARIO_IDS)) {
+  for (const scenarioId of scenarioIds) {
+    for (const [themeKey, themeId] of Object.entries(THEMES)) {
+      test(`${scenarioId} at ${width}px in ${themeId}`, async ({ context, page }) => {
+        await page.setViewportSize({ ...SIDEBAR_VIEWPORT, width: Number(width) })
+        await page.clock.setFixedTime(new Date("2026-10-01T09:00:00Z"))
+        await serveHarness(context)
+        const query = new URLSearchParams({
+          scenario: scenarioId,
+          theme: themeId,
+          reduceMotion: "1",
+        })
+        await page.goto(`${ORIGIN}/frame.html?${query}`)
+        await page.addStyleTag({ content: PINNED_FONTS })
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        await expect(page).toHaveScreenshot(
+          `${scenarioId.replace("/", "--")}-${width}px-${themeKey}.png`,
+          { fullPage: true, animations: "disabled", caret: "hide" },
+        )
+      })
+    }
   }
 }
