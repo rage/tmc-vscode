@@ -160,6 +160,7 @@ const ARGUMENTS: Partial<Record<string, () => unknown[]>> = {
   "tmc.updateExercises": () => ["loud"],
   "tmc.showErrorDetails": () => ["details-1"],
   "tmc.sidebar.exercise.open": () => [{ tmcExercise: idOfTmcExercise(1) }],
+  "tmc.sidebar.exercise.runProgram": () => [{ tmcExercise: idOfTmcExercise(1) }],
   "tmc.sidebar.exercise.runTests": () => [{ tmcExercise: idOfTmcExercise(1) }],
   "tmc.sidebar.exercise.submit": () => [{ tmcExercise: idOfTmcExercise(1) }],
   "tmc.sidebar.exercise.showResults": () => [{ tmcExercise: idOfTmcExercise(1) }],

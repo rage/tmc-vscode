@@ -112,10 +112,12 @@ export type SidebarCourseEntry = z.infer<typeof SidebarCourseEntrySchema>
 /** What the block's buttons and text actions offer for its exercise. */
 export const SidebarExerciseActionSchema = z.enum([
   "open",
+  "runProgram",
   "runTests",
   "submit",
   "logInToSubmit",
   "nextExercise",
+  "courseHome",
   "showResults",
   "getHelp",
   "exercisePage",
@@ -140,23 +142,43 @@ export const SidebarBlockSchema = z.discriminatedUnion("kind", [
     status: SidebarExerciseStatusSchema,
     /** One sentence, e.g. "2 of 4 tests pass on your computer" or "Out of tries, 0 of 1 points". */
     statusLine: z.string(),
-    /** The right button: `submit` while a submission can earn points, else `nextExercise`. */
-    rightButton: z.enum(["submit", "logInToSubmit", "nextExercise"]),
-    /** The one blue button. */
-    primary: z.enum(["runTests", "right"]),
+    /**
+     * A sentence under the status line on what is held back and why: why a submission would be
+     * refused, or that Run Tests waits for the grading; null when nothing is held back.
+     */
+    note: z.string().nullable(),
+    /** Row 1's blue button, the same in every state: Run Program for a Python exercise. */
+    primary: z.enum(["runProgram", "runTests"]),
+    /** Exercise Page beside the primary on row 1; without one the primary spans the row. */
+    hasExercisePage: z.boolean(),
+    /** Run Tests is disabled while a submission is graded; `note` says so. */
+    isRunTestsHeld: z.boolean(),
+    /**
+     * Row 2's buttons in order. One the exercise lacks keeps its place, empty, so the buttons
+     * after it never move.
+     */
+    buttons: z.array(
+      z.object({
+        action: SidebarExerciseActionSchema.extract(["runTests", "getHelp", "modelSolution"]),
+        isAvailable: z.boolean(),
+      }),
+    ),
+    /** What leads on from this exercise, at the end of row 2. */
+    nextSteps: z.array(
+      SidebarExerciseActionSchema.extract(["logInToSubmit", "nextExercise", "courseHome"]),
+    ),
     /** Null when no exercise after this one is left to do. */
     nextExercise: z.object({ id: ExerciseIdentifierSchema, name: z.string() }).nullable(),
     /** What the block's context menu offers. */
     menu: z.array(ExerciseMenuActionSchema),
-    /** The text actions and More menu items to offer, in the order to show them. */
+    /** The More menu's items, in the order to show them. */
     actions: z.array(
       SidebarExerciseActionSchema.extract([
         "showResults",
-        "getHelp",
-        "exercisePage",
         "submissionHistory",
         "submissionSize",
-        "modelSolution",
+        "download",
+        "submit",
         "reset",
       ]),
     ),

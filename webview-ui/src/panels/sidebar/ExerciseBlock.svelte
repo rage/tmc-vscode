@@ -3,10 +3,12 @@
 
   const ACTION_LABELS: Record<SidebarExerciseAction, string> = {
     open: "Open Exercise",
+    runProgram: "Run Program",
     runTests: "Run Tests",
     submit: "Submit",
     logInToSubmit: "Log In to Submit",
     nextExercise: "Next Exercise",
+    courseHome: "Course Home",
     showResults: "Show Results",
     getHelp: "Get Help",
     exercisePage: "Exercise Page",
@@ -17,8 +19,12 @@
     download: "Download",
   }
 
-  /** How many of the block's text actions show as buttons; the rest go behind "…". */
-  const VISIBLE_TEXT_ACTIONS = 2
+  const ACTION_ICONS: Partial<Record<SidebarExerciseAction, string>> = {
+    runProgram: "play",
+    runTests: "beaker",
+    exercisePage: "link-external",
+    courseHome: "home",
+  }
 </script>
 
 <script lang="ts">
@@ -31,10 +37,11 @@
   import { ActionKeys, exerciseMenuContext } from "../../../../shared/lib"
   import ActionMenu from "../../components/ActionMenu.svelte"
   import Button from "../../components/Button.svelte"
-  import TextButton from "../../components/TextButton.svelte"
   import { runningActions } from "../../utilities/runningActions.svelte"
   import Due from "./Due.svelte"
   import ExerciseStatusIcon from "./ExerciseStatusIcon.svelte"
+
+  type ExerciseBlock = Extract<SidebarBlock, { kind: "exercise" }>
 
   interface Props {
     block: SidebarBlock
@@ -44,16 +51,37 @@
   }
 
   /**
-   * The pinned block at the top of the course screen: the current exercise with its two
-   * buttons and text actions, or the way back to one. Its heading is the view's `h1`.
+   * The pinned block at the top of the course screen: the current exercise with its two rows of
+   * buttons, or the way back to one. Its heading is the view's `h1`.
    */
   let { block, courseId, send, isPending }: Props = $props()
+
+  const noteId = $props.id()
 
   function exerciseAction(
     exerciseId: Extract<SidebarAction, { kind: "exercise" }>["exerciseId"],
     action: SidebarExerciseAction,
   ): SidebarAction {
     return { kind: "exercise", exerciseId, action }
+  }
+
+  /**
+   * The state of a button that runs `action` on the block's exercise: Run Tests is held while the
+   * grading runs, and each is pending while what it started runs.
+   */
+  function buttonState(exerciseBlock: ExerciseBlock, action: SidebarExerciseAction) {
+    const message = exerciseAction(exerciseBlock.exerciseId, action)
+    const isHeld = action === "runTests" && exerciseBlock.isRunTestsHeld
+    const isTesting =
+      action === "runTests" &&
+      runningActions.get(ActionKeys.exercise(exerciseBlock.exerciseId))?.operation === "testing"
+    return {
+      icon: ACTION_ICONS[action],
+      disabled: isHeld,
+      "aria-describedby": isHeld && exerciseBlock.note ? noteId : undefined,
+      pending: isPending(message) || isTesting,
+      onclick: () => send(message),
+    }
   }
 
   /** What the continue block's one button does; null when it has nothing to offer. */
@@ -75,30 +103,12 @@
 
 {#if block.kind === "exercise"}
   {@const id = block.exerciseId}
-  {@const run = exerciseAction(id, "runTests")}
-  {@const isTesting =
-    isPending(run) || runningActions.get(ActionKeys.exercise(id))?.operation === "testing"}
-  {@const right =
-    block.rightButton === "nextExercise"
-      ? block.nextExercise && exerciseAction(block.nextExercise.id, "open")
-      : exerciseAction(id, block.rightButton)}
-  {@const textActions = block.actions.filter((action) => action !== "reset")}
-  {@const visibleActions = textActions.slice(0, VISIBLE_TEXT_ACTIONS)}
-  {@const menuActions = [
-    ...textActions.slice(VISIBLE_TEXT_ACTIONS).map((action) => ({
-      label: ACTION_LABELS[action],
-      onselect: () => send(exerciseAction(id, action)),
-    })),
-    ...(block.actions.includes("reset")
-      ? [
-          {
-            label: ACTION_LABELS.reset,
-            isSeparated: textActions.length > VISIBLE_TEXT_ACTIONS,
-            onselect: () => send(exerciseAction(id, "reset")),
-          },
-        ]
-      : []),
-  ]}
+  {@const page = exerciseAction(id, "exercisePage")}
+  {@const menuActions = block.actions.map((action, index) => ({
+    label: ACTION_LABELS[action],
+    isSeparated: action === "reset" && index > 0,
+    onselect: () => send(exerciseAction(id, action)),
+  }))}
   <section
     class="block"
     aria-label="Current exercise"
@@ -117,44 +127,55 @@
       <span class="state-icon"><ExerciseStatusIcon status={block.status} /></span>
       <span>{block.statusLine}</span>
     </p>
+    {#if block.note}
+      <p class="held" id={noteId}>{block.note}</p>
+    {/if}
     <div class="buttons">
       <Button
-        class="half"
-        icon="beaker"
-        secondary={block.primary !== "runTests"}
-        pending={isTesting}
-        onclick={() => send(run)}>Run Tests</Button
+        class={block.hasExercisePage ? "half" : "whole"}
+        {...buttonState(block, block.primary)}>{ACTION_LABELS[block.primary]}</Button
       >
-      {#if right}
+      {#if block.hasExercisePage}
         <Button
           class="half"
-          icon={block.rightButton === "nextExercise" ? undefined : "cloud-upload"}
-          icon-after={block.rightButton === "nextExercise" ? "arrow-right" : undefined}
-          secondary={block.primary !== "right"}
-          pending={block.rightButton === "submit"
-            ? block.status === "grading" || isPending(right)
-            : isPending(right)}
-          onclick={() => send(right)}>{ACTION_LABELS[block.rightButton]}</Button
+          icon={ACTION_ICONS.exercisePage}
+          secondary
+          pending={isPending(page)}
+          onclick={() => send(page)}>{ACTION_LABELS.exercisePage}</Button
         >
       {/if}
     </div>
-    <div class="text-actions">
-      {#each visibleActions as action (action)}
-        {@const message = exerciseAction(id, action)}
-        <TextButton pending={isPending(message)} onclick={() => send(message)}
-          >{ACTION_LABELS[action]}</TextButton
-        >
+    <div class="secondary-row">
+      {#each block.buttons as { action, isAvailable } (action)}
+        {#if !isAvailable}
+          <!-- Holds the missing button's width, so the buttons after it stay in place. -->
+          <span class="empty-slot" aria-hidden="true" inert>
+            <Button secondary>{ACTION_LABELS[action]}</Button>
+          </span>
+        {:else}
+          <Button secondary {...buttonState(block, action)}>{ACTION_LABELS[action]}</Button>
+        {/if}
       {/each}
       <ActionMenu align="start" actions={menuActions} />
-      {#if block.rightButton !== "nextExercise" && block.nextExercise}
-        {@const next = exerciseAction(block.nextExercise.id, "open")}
-        <TextButton
-          class="next"
-          iconEnd="arrow-right"
-          title="Next: {block.nextExercise.name}"
-          pending={isPending(next)}
-          onclick={() => send(next)}>Next Exercise</TextButton
-        >
+      {#if block.nextSteps.length > 0}
+        <span class="next-steps">
+          {#each block.nextSteps as step (step)}
+            {@const message =
+              step === "nextExercise" && block.nextExercise
+                ? exerciseAction(block.nextExercise.id, "open")
+                : exerciseAction(id, step)}
+            <Button
+              secondary
+              icon={ACTION_ICONS[step]}
+              icon-after={step === "nextExercise" ? "arrow-right" : undefined}
+              title={step === "nextExercise" && block.nextExercise
+                ? `Next: ${block.nextExercise.name}`
+                : undefined}
+              pending={isPending(message)}
+              onclick={() => send(message)}>{ACTION_LABELS[step]}</Button
+            >
+          {/each}
+        </span>
       {/if}
     </div>
   </section>
@@ -256,15 +277,25 @@
   .buttons :global(.whole) {
     flex: 1;
   }
-  .text-actions {
+  .held {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .secondary-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    /* Keeps the 22px "…" clear of its neighbors (WCAG 2.5.8 target spacing). */
-    gap: 2px;
-    margin: var(--tmc-space-1) -6px 0;
+    gap: var(--tmc-space-1);
+    margin: var(--tmc-space-2) 0 var(--tmc-space-1);
   }
-  .text-actions :global(.next) {
+  .empty-slot {
+    visibility: hidden;
+  }
+  .next-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--tmc-space-1);
     margin-left: auto;
   }
   .note {

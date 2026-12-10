@@ -10,6 +10,7 @@ import { CourseIdentifierSchema, ExerciseIdentifierSchema } from "./enum"
  */
 export const ExerciseMenuActionSchema = z.enum([
   "open",
+  "runProgram",
   "runTests",
   "submit",
   "showResults",
@@ -43,6 +44,8 @@ export interface ExerciseMenuFacts {
   isSubmitRefused: boolean
   isOutOfTries: boolean
   isPassed: boolean
+  /** Run Program runs only Python exercises. */
+  isPython: boolean
   hasMaterialUrl: boolean
   hasModelSolution: boolean
 }
@@ -53,6 +56,7 @@ export function exerciseMenuActions(facts: ExerciseMenuFacts): ExerciseMenuActio
   const canUseBackend = isOnDisk && isLoggedIn && !isRemoved
   const applies: Record<ExerciseMenuAction, boolean> = {
     open: !facts.isDownloading && !isRemoved,
+    runProgram: isOnDisk && facts.isPython,
     runTests: isOnDisk,
     submit: canUseBackend && !isSubmitRefused,
     showResults: canUseBackend,

@@ -38,10 +38,7 @@ vsCodeTest(
       await sidebar.openExercise("mixed_task_exercise")
       await expect(code).toBeVisible()
       await code.click()
-      await page
-        .getByRole("toolbar", { name: "Editor actions" })
-        .getByLabel("Submit", { exact: true })
-        .click()
+      await new TmcPage(page, webview).submitExercise()
       await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
     })
 

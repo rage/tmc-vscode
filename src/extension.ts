@@ -71,6 +71,7 @@ import { ActionProgress } from "./ui/actionProgress"
 import { actionRegistry } from "./ui/actionRegistry"
 import {
   trackActiveEditorExercise,
+  trackActiveExerciseIsPython,
   trackActiveExerciseRemoved,
   trackActiveExerciseSubmitRefused,
   trackExerciseFolders,
@@ -82,6 +83,7 @@ import { downloadFailures } from "./ui/downloadFailures"
 import ExerciseDecorationProvider from "./ui/exerciseDecorationProvider"
 import { failedUpdates } from "./ui/failedUpdates"
 import { LanguageExtensionOffer } from "./ui/languageExtensionOffer"
+import { RunProgramCodeLensProvider } from "./ui/runProgramCodeLens"
 import { shownCourseHome } from "./ui/shownCourseHome"
 import { SidebarView } from "./ui/sidebar/sidebarView"
 import { SIDEBAR_VIEW_ID } from "./ui/sidebar/viewId"
@@ -700,6 +702,11 @@ async function activateInner(
         globalState,
       ),
       trackHasCourses(readyContext.startup.userData),
+      trackActiveExerciseIsPython(readyContext.startup.workspaceManager),
+      vscode.languages.registerCodeLensProvider(
+        { language: "python", scheme: "file" },
+        new RunProgramCodeLensProvider(readyContext),
+      ),
       trackActiveExerciseRemoved(
         readyContext.startup.workspaceManager,
         readyContext.startup.userData,

@@ -134,10 +134,7 @@ vsCodeTest("submitting an exercise gone from the server says so", async ({ page,
     })
     expect(armed.status).toBe(204)
     await page.getByText("def hello()").click()
-    await page
-      .getByRole("toolbar", { name: "Editor actions" })
-      .getByLabel("Submit", { exact: true })
-      .click()
+    await new TmcPage(page, webview).submitExercise()
 
     await expect(sidePanel.getByRole("heading", { name: "Submission failed" })).toBeVisible()
     await expect(

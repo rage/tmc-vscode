@@ -128,7 +128,7 @@ export function exerciseRow(
     statusText: null,
     isCurrent: false,
     accessibleStatus: ACCESSIBLE[status],
-    menu: ["open", "runTests", "submit", "revealInExplorer"],
+    menu: ["open", "runProgram", "runTests", "submit", "revealInExplorer"],
     ...overrides,
   }
 }
@@ -255,19 +255,27 @@ export const WORKING_BLOCK: Extract<SidebarBlock, { kind: "exercise" }> = {
   due: DUE_IN_6_DAYS,
   status: "inProgress",
   statusLine: "2 of 4 tests pass on your computer",
-  rightButton: "submit",
-  primary: "runTests",
+  note: null,
+  primary: "runProgram",
+  hasExercisePage: true,
+  isRunTestsHeld: false,
+  buttons: [
+    { action: "runTests", isAvailable: true },
+    { action: "getHelp", isAvailable: true },
+    { action: "modelSolution", isAvailable: true },
+  ],
+  nextSteps: ["nextExercise"],
   nextExercise: { id: exerciseId("Risuneliö"), name: "Risuneliö" },
   menu: ["open", "runTests", "submit", "showResults", "revealInExplorer"],
-  actions: [
-    "showResults",
-    "getHelp",
-    "exercisePage",
-    "submissionHistory",
-    "modelSolution",
-    "reset",
-  ],
+  actions: ["showResults", "submissionHistory", "submissionSize", "submit", "reset"],
 }
+
+/** Row 2 of a settled exercise: nothing left to ask help with. */
+const SETTLED_BUTTONS: Extract<SidebarBlock, { kind: "exercise" }>["buttons"] = [
+  { action: "runTests", isAvailable: true },
+  { action: "getHelp", isAvailable: false },
+  { action: "modelSolution", isAvailable: true },
+]
 
 /** State 3: in the course workspace, two of four tests passing on the student's computer. */
 export function courseState(overrides: Partial<CourseState> = {}, list?: ListOptions): CourseState {
@@ -320,19 +328,15 @@ export function gradingState(): CourseState {
         ...WORKING_BLOCK,
         status: "grading",
         statusLine: "Submitted. Grading takes a moment.",
-        primary: "right",
+        note: "You can run the tests again once the grading is done.",
+        isRunTestsHeld: true,
       },
     },
     { current: { name: "Risulaatikko", status: "grading", statusText: "Grading…" } },
   )
 }
 
-const SETTLED_ACTIONS = [
-  "showResults",
-  "modelSolution",
-  "exercisePage",
-  "submissionHistory",
-] as const
+const SETTLED_ACTIONS = ["showResults", "submissionHistory", "submissionSize"] as const
 
 /** 4b: passed with its one point. */
 export function passedState(): CourseState {
@@ -344,8 +348,7 @@ export function passedState(): CourseState {
         due: null,
         status: "passed",
         statusLine: "Passed, 1 of 1 points",
-        rightButton: "nextExercise",
-        primary: "right",
+        buttons: SETTLED_BUTTONS,
         actions: [...SETTLED_ACTIONS],
       },
     },
@@ -368,8 +371,8 @@ export function outOfTriesState(): CourseState {
         due: DUE_IN_6_HOURS,
         status: "closed",
         statusLine: "Out of tries, 0 of 1 points",
-        rightButton: "nextExercise",
-        primary: "right",
+        note: "You have no tries left on Kolmio, so it can no longer be submitted.",
+        buttons: SETTLED_BUTTONS,
         nextExercise: { id: exerciseId("Kuvio"), name: "Kuvio" },
         actions: [...SETTLED_ACTIONS],
       },
@@ -396,8 +399,8 @@ export function deadlinePassedState(): CourseState {
         due: null,
         status: "closed",
         statusLine: "Deadline passed 2 days ago, 0 of 1 points",
-        rightButton: "nextExercise",
-        primary: "right",
+        note: "The deadline of Kertoma has passed, so it can no longer be submitted.",
+        buttons: SETTLED_BUTTONS,
         nextExercise: { id: exerciseId("Vuorottele"), name: "Vuorottele" },
         actions: [...SETTLED_ACTIONS],
       },
@@ -444,6 +447,46 @@ export function rowStatusesState(): CourseState {
         : candidate,
     ),
   }
+}
+
+/** Passed, with nothing after it in the course. */
+export function lastExerciseState(): CourseState {
+  const state = passedState()
+  const block = state.block as typeof WORKING_BLOCK
+  return { ...state, block: { ...block, nextSteps: ["courseHome"], nextExercise: null } }
+}
+
+/** Logged out, so submitting needs a login first. */
+export function loggedOutExerciseState(): CourseState {
+  return courseState({
+    account: null,
+    notices: [],
+    block: {
+      ...WORKING_BLOCK,
+      buttons: [
+        { action: "runTests", isAvailable: true },
+        { action: "getHelp", isAvailable: false },
+        { action: "modelSolution", isAvailable: true },
+      ],
+      nextSteps: ["logInToSubmit", "nextExercise"],
+      actions: ["showResults", "submissionSize"],
+    },
+  })
+}
+
+/** A Java exercise, which Run Program does not run. */
+export function javaExerciseState(): CourseState {
+  return courseState({
+    notices: [],
+    block: {
+      ...WORKING_BLOCK,
+      primary: "runTests",
+      buttons: [
+        { action: "getHelp", isAvailable: true },
+        { action: "modelSolution", isAvailable: false },
+      ],
+    },
+  })
 }
 
 /** 6: another folder is open, so the block leads back to the course. */

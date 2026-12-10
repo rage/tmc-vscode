@@ -273,6 +273,12 @@
         "category": "TestMyCode"
       },
       {
+        "command": "tmc.runProgram",
+        "title": "Run Program",
+        "icon": "$(play-circle)",
+        "category": "TestMyCode"
+      },
+      {
         "command": "tmc.testExercise",
         "title": "Run Tests",
         "icon": "$(beaker)",
@@ -337,6 +343,10 @@
       {
         "command": "tmc.sidebar.exercise.open",
         "title": "Open Exercise"
+      },
+      {
+        "command": "tmc.sidebar.exercise.runProgram",
+        "title": "Run Program"
       },
       {
         "command": "tmc.sidebar.exercise.runTests",
@@ -571,6 +581,10 @@
           "when": "test-my-code:Initialized && test-my-code:LoggedIn"
         },
         {
+          "command": "tmc.runProgram",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise && test-my-code:ActiveExerciseIsPython"
+        },
+        {
           "command": "tmc.testExercise",
           "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && test-my-code:ActiveEditorIsExercise"
         },
@@ -651,6 +665,10 @@
           "when": "false"
         },
         {
+          "command": "tmc.sidebar.exercise.runProgram",
+          "when": "false"
+        },
+        {
           "command": "tmc.sidebar.exercise.runTests",
           "when": "false"
         },
@@ -721,14 +739,14 @@
       ],
       "editor/title": [
         {
-          "command": "tmc.testExercise",
+          "command": "tmc.runProgram",
           "group": "navigation@0",
-          "when": "test-my-code:Initialized && test-my-code:ActiveEditorIsExercise"
+          "when": "test-my-code:Initialized && test-my-code:ActiveEditorIsExercise && test-my-code:ActiveExerciseIsPython"
         },
         {
-          "command": "tmc.submitExercise",
+          "command": "tmc.testExercise",
           "group": "navigation@1",
-          "when": "test-my-code:Initialized && test-my-code:ActiveEditorIsExercise && test-my-code:LoggedIn && !test-my-code:ActiveExerciseRemoved && !test-my-code:ActiveExerciseSubmitRefused"
+          "when": "test-my-code:Initialized && test-my-code:ActiveEditorIsExercise"
         }
       ],
       "explorer/context": [
@@ -739,6 +757,11 @@
         }
       ],
       "tmc.exercise": [
+        {
+          "command": "tmc.runProgram",
+          "group": "1_check@0",
+          "when": "test-my-code:Initialized && test-my-code:WorkspaceActive && (resourcePath in test-my-code:PythonExerciseFolders || resourceExtname == .py)"
+        },
         {
           "command": "tmc.testExercise",
           "group": "1_check@1",
@@ -834,6 +857,11 @@
           "command": "tmc.sidebar.exercise.open",
           "group": "1_open@1",
           "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanOpen"
+        },
+        {
+          "command": "tmc.sidebar.exercise.runProgram",
+          "group": "2_run@0",
+          "when": "webviewId == tmc.sidebar && test-my-code:Initialized && webviewSection == tmcExercise && tmcCanRunProgram"
         },
         {
           "command": "tmc.sidebar.exercise.runTests",
@@ -998,7 +1026,7 @@
           {
             "id": "submit",
             "title": "Submit",
-            "description": "Select Submit, the cloud next to the beaker, to send the exercise for grading and earn its points.\n[Continue with an Exercise](command:tmc.openNextExercise)",
+            "description": "Once the tests have run, select Submit in their results to send the exercise for grading and earn its points.\n[Continue with an Exercise](command:tmc.openNextExercise)",
             "media": {
               "markdown": "media/walkthrough/submit.md"
             },

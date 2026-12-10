@@ -12,7 +12,7 @@ import { tmcCourseExercise, tmcLocalCourse } from "../fixtures/courses"
 import { exerciseHelloWorld } from "../fixtures/workspaceManager"
 
 function standing(status: SidebarExerciseStatus, sentence = "sentence"): Standing {
-  return { status, word: null, sentence, isTestedLocally: false }
+  return { status, word: null, sentence }
 }
 
 describe("decorationOf", function () {

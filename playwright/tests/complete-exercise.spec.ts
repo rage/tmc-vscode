@@ -242,7 +242,7 @@ vsCodeTest(
       fs.rmSync(join(folder ?? "", "src", "passing_exercise.py"))
       await sidebar.goto()
       await sidebar.expectCurrentExercise(exercise)
-      await sidebar.blockButton("Submit").click()
+      await sidebar.runMoreAction("Submit")
       const question = page
         .locator(".monaco-dialog-box")
         .filter({ hasText: new RegExp(`is missing from \\S*${exercise}\\. Submit anyway\\?`) })

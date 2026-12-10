@@ -31,6 +31,22 @@ suite("the Explorer's TestMyCode menu", function () {
     ])
   })
 
+  test("offers Run Program on a Python exercise's folder and its Python files only", function () {
+    const python = { ...context, "test-my-code:PythonExerciseFolders": ["/tmc/course/ex1"] }
+
+    expect(shownMenu("tmc.exercise", python)[0]).toBe("tmc.runProgram")
+    expect(
+      shownMenu("tmc.exercise", {
+        ...context,
+        resourcePath: "/tmc/course/ex1/src/a.py",
+        resourceExtname: ".py",
+      })[0],
+    ).toBe("tmc.runProgram")
+    expect(shownMenu("tmc.exercise", { ...context, resourceExtname: ".java" })).not.toContain(
+      "tmc.runProgram",
+    )
+  })
+
   test("offers only what works without a login while logged out", function () {
     expect(shownMenu("tmc.exercise", { ...context, "test-my-code:LoggedIn": false })).toEqual([
       "tmc.testExercise",
@@ -105,11 +121,13 @@ suite("the sidebar's context menus", function () {
       tmcCanOpen: true,
       tmcCanReset: true,
       tmcCanRunTests: true,
+      tmcCanRunProgram: true,
       tmcCanRevealInOS: true,
     })
 
     expect(shown).toEqual([
       "tmc.sidebar.exercise.open",
+      "tmc.sidebar.exercise.runProgram",
       "tmc.sidebar.exercise.runTests",
       "tmc.sidebar.exercise.submit",
       "tmc.sidebar.exercise.revealInOS",

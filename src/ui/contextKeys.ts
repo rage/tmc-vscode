@@ -1,6 +1,7 @@
 import * as vscode from "vscode"
 
 import { exerciseMaterialUrl, submitRefusalOf } from "../../shared/lib"
+import { isPythonExercise } from "../api/languageExtensions"
 import type WorkspaceManager from "../api/workspaceManager"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import type { UserData } from "../config/userdata"
@@ -38,6 +39,23 @@ export function trackActiveEditorExercise(
   return trackContextKey(
     "test-my-code:ActiveEditorIsExercise",
     () => workspaceManager.activeExercise !== undefined,
+    [vscode.window.onDidChangeActiveTextEditor, workspaceManager.onDidChangeExercises],
+  )
+}
+
+/**
+ * Keeps `test-my-code:ActiveExerciseIsPython` true exactly while the active editor's exercise is
+ * in Python, which is what gates Run Program.
+ */
+export function trackActiveExerciseIsPython(
+  workspaceManager: Pick<WorkspaceManager, "activeExercise" | "onDidChangeExercises">,
+): vscode.Disposable {
+  return trackContextKey(
+    "test-my-code:ActiveExerciseIsPython",
+    () => {
+      const exercise = workspaceManager.activeExercise
+      return exercise !== undefined && isPythonExercise(exercise.uri.fsPath)
+    },
     [vscode.window.onDidChangeActiveTextEditor, workspaceManager.onDidChangeExercises],
   )
 }
@@ -126,6 +144,7 @@ export function trackActiveExerciseSubmitRefused(
 /** The context keys {@link trackExerciseFolders} sets, each a list of exercise folder paths. */
 export interface ExerciseFolderLists {
   "test-my-code:ExerciseFolders": string[]
+  "test-my-code:PythonExerciseFolders": string[]
   "test-my-code:RemovedExerciseFolders": string[]
   "test-my-code:SubmitRefusedExerciseFolders": string[]
   "test-my-code:NoModelSolutionExerciseFolders": string[]
@@ -140,6 +159,7 @@ export function exerciseFolderLists(
 ): ExerciseFolderLists {
   const lists: ExerciseFolderLists = {
     "test-my-code:ExerciseFolders": [],
+    "test-my-code:PythonExerciseFolders": [],
     "test-my-code:RemovedExerciseFolders": [],
     "test-my-code:SubmitRefusedExerciseFolders": [],
     "test-my-code:NoModelSolutionExerciseFolders": [],
@@ -148,6 +168,9 @@ export function exerciseFolderLists(
   for (const { id, courseId, uri } of exercises) {
     const folder = uri.fsPath
     lists["test-my-code:ExerciseFolders"].push(folder)
+    if (isPythonExercise(folder)) {
+      lists["test-my-code:PythonExerciseFolders"].push(folder)
+    }
     const stored = userData.getExercise(id)
     if (stored.err) {
       if (userData.getCourse(courseId).ok) {

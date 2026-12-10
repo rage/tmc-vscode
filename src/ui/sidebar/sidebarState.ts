@@ -14,6 +14,7 @@ import type {
   SidebarNotice,
   SidebarPart,
   SidebarState,
+  SubmitRefusal,
 } from "../../../shared/lib"
 import {
   CHECKING_LOGIN_MESSAGE,
@@ -26,10 +27,12 @@ import {
   LOGIN_CHECK_RETRYING_MESSAGE,
   NOT_LOGGED_IN_MESSAGE,
   SOFT_DEADLINE_PENALTY,
+  submitRefusalSentence,
   pointsOf,
   triesLeftText,
 } from "../../../shared/lib"
 import type { ActionContext, ReadyActionContext } from "../../actions/types"
+import { isPythonExercise } from "../../api/languageExtensions"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import { MOOC_BACKEND_URL } from "../../config/constants"
 import { countOf, DAY_MS, formatDeadlineBriefly, PROSE_LOCALE } from "../../utilities"
@@ -198,7 +201,16 @@ function exerciseBlock(
     standing.status === "testsPass" ||
     standing.status === "grading"
   const isClosed = standing.status === "closed"
+  const isGrading = standing.status === "grading"
+  const isPython = exercise.onDisk !== undefined && isPythonExercise(exercise.onDisk.uri.fsPath)
   const next = nextExerciseOf(actionContext.startup.userData, courseId, exercise.id, now)
+  const refusal = isClosed ? refusalSentenceOf(exercise, now) : undefined
+  const canSubmit =
+    isLoggedIn &&
+    exercise.onDisk !== undefined &&
+    !isClosed &&
+    standing.status !== "removed" &&
+    standing.status !== "browserOnly"
   return {
     kind: "exercise",
     exerciseId: exercise.id,
@@ -207,17 +219,31 @@ function exerciseBlock(
     due: exerciseDue(exercise, exercise.passed || isClosed, now),
     status: standing.status,
     statusLine: standing.sentence,
-    rightButton: !canEarn ? "nextExercise" : isLoggedIn ? "submit" : "logInToSubmit",
-    primary: !canEarn || standing.isTestedLocally ? "right" : "runTests",
+    note:
+      refusal !== undefined && refusal !== standing.sentence
+        ? refusal
+        : isGrading
+          ? "You can run the tests again once the grading is done."
+          : null,
+    primary: isPython ? "runProgram" : "runTests",
+    hasExercisePage: exercise.materialUrl !== undefined,
+    isRunTestsHeld: isGrading,
+    buttons: [
+      ...(isPython ? [{ action: "runTests" as const, isAvailable: true }] : []),
+      { action: "getHelp", isAvailable: isLoggedIn && !isClosed && !exercise.passed },
+      { action: "modelSolution", isAvailable: exercise.solutionUrl !== undefined },
+    ],
+    nextSteps: [
+      ...(canEarn && !isLoggedIn ? (["logInToSubmit"] as const) : []),
+      ...(next ? (["nextExercise"] as const) : canEarn ? [] : (["courseHome"] as const)),
+    ],
     nextExercise: next ? { id: next.id, name: next.name } : null,
     menu: exerciseMenuActions(menuFactsOf(exercise, isLoggedIn)),
     actions: [
       "showResults",
-      ...(isLoggedIn && !isClosed && !exercise.passed ? (["getHelp"] as const) : []),
-      ...(exercise.materialUrl ? (["exercisePage"] as const) : []),
       ...(isLoggedIn ? (["submissionHistory"] as const) : []),
-      ...(exercise.onDisk ? (["submissionSize"] as const) : []),
-      ...(exercise.solutionUrl ? (["modelSolution"] as const) : []),
+      ...(exercise.onDisk ? (["submissionSize"] as const) : (["download"] as const)),
+      ...(canSubmit ? (["submit"] as const) : []),
       ...(isLoggedIn &&
       exercise.onDisk &&
       !exercise.isOutOfTries &&
@@ -226,6 +252,19 @@ function exerciseBlock(
         : []),
     ],
   }
+}
+
+/** Why a submission of the closed `exercise` would be refused, as the results pane words it. */
+function refusalSentenceOf(exercise: ExerciseView, now: Date): string | undefined {
+  const { hardDeadline } = exercise
+  const refusal: SubmitRefusal | undefined =
+    exercise.submitRefusal ??
+    (exercise.isOutOfTries
+      ? "outOfTries"
+      : exercise.status === "expired" || (hardDeadline !== null && hardDeadline <= now)
+        ? "deadlinePassed"
+        : undefined)
+  return refusal && submitRefusalSentence(refusal, exercise.name, exercise.mooc?.chapter)
 }
 
 function continueBlock(
@@ -443,6 +482,7 @@ function menuFactsOf(exercise: ExerciseView, isLoggedIn: boolean): ExerciseMenuF
     isSubmitRefused: exercise.submitRefusal !== undefined,
     isOutOfTries: exercise.isOutOfTries || exercise.submitRefusal === "outOfTries",
     isPassed: exercise.passed,
+    isPython: exercise.onDisk !== undefined && isPythonExercise(exercise.onDisk.uri.fsPath),
     hasMaterialUrl: exercise.materialUrl !== undefined,
     hasModelSolution: exercise.solutionUrl !== undefined,
   }

@@ -215,6 +215,7 @@ suite("the sidebar's context menus", function () {
     isSubmitRefused: false,
     isOutOfTries: false,
     isPassed: false,
+    isPython: false,
     hasMaterialUrl: true,
     hasModelSolution: false,
   }
@@ -277,6 +278,17 @@ suite("the sidebar's context menus", function () {
       "revealInOS",
       "copyLink",
     ])
+  })
+
+  test("Run Program needs a Python exercise on disk", function () {
+    expect(exerciseMenuActions({ ...BASE, isPython: true }).slice(0, 3)).toEqual([
+      "open",
+      "runProgram",
+      "runTests",
+    ])
+    expect(exerciseMenuActions({ ...BASE, isPython: true, isOnDisk: false })).not.toContain(
+      "runProgram",
+    )
   })
 
   test("Model Solution needs the exercise on disk and a solution to show", function () {

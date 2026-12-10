@@ -2,7 +2,7 @@ import * as fs from "node:fs"
 import { join } from "node:path"
 
 import { expect } from "@playwright/test"
-import type { Locator, Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
 
 import { MOCK_BACKEND_URL } from "../../backend/mockSession"
 import { failingExercise, passingExercise, pythonCourse } from "../../backend/mooc/fixtures"
@@ -51,9 +51,6 @@ async function expectReported(tmc: TmcPage, message: RegExp): Promise<void> {
     .toBeGreaterThan(0)
 }
 
-const submitButton = (page: Page): Locator =>
-  page.getByRole("toolbar", { name: "Editor actions" }).getByLabel("Submit", { exact: true })
-
 /**
  * A course with no AI policy is submitted from its course workspace only; a policy that allows AI
  * lets the exercise submit from wherever it is open.
@@ -89,7 +86,7 @@ vsCodeTest(
     await setOutcome(failingExercise.slide.exercise_id, "compileFailed")
 
     await openExercise(page, sidebar, "MOOC Extra Course", "failing_exercise")
-    await submitButton(page).click()
+    await sidebar.submitExercise()
 
     await expect(sidePanel.getByText("Your code did not compile on the server.")).toBeVisible()
     await expect(sidePanel.getByText("SyntaxError: invalid syntax")).toBeVisible()
@@ -106,7 +103,7 @@ vsCodeTest(
     expect(folder).toBeDefined()
     fs.writeFileSync(join(folder ?? "", "big_data.py"), "#".repeat(1_500_000))
 
-    await submitButton(page).click()
+    await sidebar.submitExercise()
     await expect(
       sidePanel.getByRole("heading", { name: "Not submitted: too large", exact: true }),
     ).toBeVisible()
@@ -137,7 +134,7 @@ vsCodeTest(
     await setOutcome(failingExercise.slide.exercise_id, "genericError")
 
     await openExercise(page, sidebar, "MOOC Extra Course", "failing_exercise")
-    await submitButton(page).click()
+    await sidebar.submitExercise()
 
     await expect(
       sidePanel.getByRole("heading", { name: "Grading failed", exact: true }),
@@ -154,13 +151,13 @@ vsCodeTest(
     await setOutcome(passingExercise.slide.exercise_id, "failing")
 
     await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise")
-    await submitButton(page).click()
+    await sidebar.submitExercise()
     await expect(sidePanel.getByRole("heading", { name: "Not passed", exact: true })).toBeVisible()
 
     await setOutcome(passingExercise.slide.exercise_id, null)
     await page.locator(".monaco-editor").first().click()
     await page.keyboard.type("# fixed\n")
-    await submitButton(page).click()
+    await sidebar.submitExercise()
 
     await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
   },
@@ -180,10 +177,10 @@ for (const [status, message] of [
       await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise")
 
       await failNext("submitClientExercise", status)
-      await submitButton(page).click()
+      await sidebar.submitExercise()
       await expectReported(tmc, message)
 
-      await submitButton(page).click()
+      await sidebar.submitExercise()
       await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
     },
   )
@@ -209,7 +206,7 @@ vsCodeTest(
       exercise_id: passingExercise.slide.exercise_id,
       chapter: { ...chapter, deadline: "2000-01-01T00:00:00.000Z" },
     })
-    await submitButton(page).click()
+    await sidebar.submitExercise()
 
     await expectReported(tmc, /deadline/i)
   },
@@ -224,11 +221,11 @@ vsCodeTest(
     await openExercise(page, sidebar, "MOOC Python Course", "passing_exercise")
 
     await postMock("mooc-mock/set-connections-dropped", { dropped: true })
-    await submitButton(page).click()
+    await sidebar.submitExercise()
     await expectReported(tmc, /connect|reach|network|offline/i)
 
     await postMock("mooc-mock/set-connections-dropped", { dropped: false })
-    await submitButton(page).click()
+    await sidebar.submitExercise()
     await expect(sidePanel.getByRole("heading", { name: "Passed", exact: true })).toBeVisible()
   },
 )
@@ -266,7 +263,7 @@ vsCodeTest(
         },
       },
     })
-    await submitButton(page).click()
+    await sidebar.submitExercise()
 
     await expectReported(
       tmc,

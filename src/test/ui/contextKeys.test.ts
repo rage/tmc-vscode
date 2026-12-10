@@ -8,6 +8,7 @@ import type WorkspaceManager from "../../api/workspaceManager"
 import type { WorkspaceExercise } from "../../api/workspaceManager"
 import {
   trackActiveEditorExercise,
+  trackActiveExerciseIsPython,
   trackActiveExerciseRemoved,
   trackActiveExerciseSubmitRefused,
   exerciseFolderLists,
@@ -19,6 +20,7 @@ import { moocCourseExercise, moocLocalCourse } from "../fixtures/courses"
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import type { WorkspaceManagerMockValues } from "../mocks/workspaceManager"
 import { createWorkspaceMangerMock } from "../mocks/workspaceManager"
+import { makeTmpDirs } from "../utils"
 
 suite("trackActiveEditorExercise", function () {
   let executeCommand: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
@@ -81,6 +83,38 @@ suite("trackActiveEditorExercise", function () {
     exercisesChanged()
 
     expect(keyUpdates()).toEqual([false])
+  })
+})
+
+function exerciseIn(files: Record<string, string>): WorkspaceExercise {
+  return { uri: vscode.Uri.file(makeTmpDirs(files)) } as WorkspaceExercise
+}
+
+suite("trackActiveExerciseIsPython", function () {
+  afterEach(function () {
+    vi.restoreAllMocks()
+  })
+
+  test("is set while the active editor's exercise is in Python", function () {
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    vi.spyOn(vscode.window, "onDidChangeActiveTextEditor").mockImplementation(
+      (() => new vscode.Disposable(() => {})) as never,
+    )
+    const [workspaceManager, workspace] = createWorkspaceMangerMock()
+
+    trackActiveExerciseIsPython(workspaceManager)
+    workspace.activeExercise = exerciseIn({ "src/main.py": "" })
+    workspace.exercisesChanged.fire()
+    workspace.activeExercise = exerciseIn({ "pom.xml": "", "src/Main.java": "" })
+    workspace.exercisesChanged.fire()
+
+    const updates = executeCommand.mock.calls
+      .filter(
+        ([command, key]) =>
+          command === "setContext" && key === "test-my-code:ActiveExerciseIsPython",
+      )
+      .map(([, , value]) => value)
+    expect(updates).toEqual([false, true, false])
   })
 })
 
@@ -238,11 +272,25 @@ suite("exerciseFolderLists", function () {
       "test-my-code:ExerciseFolders": ["/tmc/open", "/tmc/refused", "/tmc/gone"].map(
         (path) => vscode.Uri.file(path).fsPath,
       ),
+      "test-my-code:PythonExerciseFolders": [],
       "test-my-code:RemovedExerciseFolders": [vscode.Uri.file("/tmc/gone").fsPath],
       "test-my-code:SubmitRefusedExerciseFolders": [vscode.Uri.file("/tmc/refused").fsPath],
       "test-my-code:NoModelSolutionExerciseFolders": [vscode.Uri.file("/tmc/refused").fsPath],
       "test-my-code:NoExercisePageExerciseFolders": [vscode.Uri.file("/tmc/refused").fsPath],
     })
+  })
+
+  test("lists the folders of Python exercises", function () {
+    const python = exerciseIn({ "src/main.py": "" })
+    const java = exerciseIn({ "pom.xml": "", "src/Main.java": "" })
+
+    const lists = exerciseFolderLists(
+      [python, java].map((exercise, index) => ({ ...folder(`ex${index}`), uri: exercise.uri })),
+      storedOf({}),
+      new Date(),
+    )
+
+    expect(lists["test-my-code:PythonExerciseFolders"]).toEqual([python.uri.fsPath])
   })
 
   test("trackExerciseFolders sets every list, and again only when one changes", function () {
@@ -258,7 +306,7 @@ suite("exerciseFolderLists", function () {
     const setsAfterStart = executeCommand.mock.calls.length
     changed.fire(undefined)
 
-    expect(setsAfterStart).toBe(5)
+    expect(setsAfterStart).toBe(6)
     expect(executeCommand).toHaveBeenCalledWith("setContext", "test-my-code:ExerciseFolders", [
       vscode.Uri.file("/tmc/a").fsPath,
     ])

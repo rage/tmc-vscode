@@ -46,6 +46,7 @@ function instant(ui: InstantUi): CommandFeedback {
 /** How each context-menu command shows that it runs, as the command it stands for does. */
 const MENU_FEEDBACK: Record<ExerciseMenuAction | PartMenuAction, CommandFeedback> = {
   open: ACTION,
+  runProgram: ACTION,
   runTests: ACTION,
   submit: ACTION,
   showResults: instant("panel"),
@@ -232,6 +233,10 @@ export function registerCommands(
 
   register("tmc.resetExercise", ACTION, async (resource: vscode.Uri | undefined) =>
     commands.resetExercise(readyContext, resource),
+  )
+
+  register("tmc.runProgram", ACTION, async (resource: vscode.Uri | undefined) =>
+    commands.runProgram(readyContext, resource),
   )
 
   register("tmc.showAccountMenu", instant("quickPick"), async () =>

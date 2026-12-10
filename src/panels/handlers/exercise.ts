@@ -14,6 +14,7 @@ import { reportFailureIn, withOperation } from "../../api/withOperation"
 import { actionRegistry } from "../../ui/actionRegistry"
 import { openCourseExercises } from "../../ui/exerciseFolders"
 import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
+import { showCourseHomeAfterLastExercise } from "../../ui/lastExerciseReached"
 import { Logger, PROSE_LOCALE } from "../../utilities"
 import { restoreSubmission } from "../restoreSubmission"
 import type { HandlerMap, PanelHost } from "../router"
@@ -163,10 +164,7 @@ export const exerciseHandlers = {
           reportFailureIn(dialog, shownIn, "This exercise is no longer in its course.")
           return
         }
-        await vscode.commands.executeCommand(
-          "tmc.courseDetails",
-          LocalCourseData.getCourseId(stored.val.course),
-        )
+        await showCourseHomeAfterLastExercise(LocalCourseData.getCourseId(stored.val.course))
         return
       }
       if (message.action === "openExercise") {

@@ -82,12 +82,10 @@ export interface Standing {
   word: string | null
   /** The block's sentence. */
   sentence: string
-  /** Every local test passed in the last run, so submitting is next. */
-  isTestedLocally: boolean
 }
 
 function plain(status: SidebarExerciseStatus, word: string | null, sentence: string): Standing {
-  return { status, word, sentence, isTestedLocally: false }
+  return { status, word, sentence }
 }
 
 /** What the student's last local run or submission of the exercise shows, if anything. */
@@ -156,7 +154,6 @@ export function standingOf(exercise: ExerciseView, now: Date): Standing {
       status: "testsPass",
       word: "Tests pass",
       sentence: "All tests pass on your computer",
-      isTestedLocally: true,
     }
   }
   if (latest?.phase === "failedLocally") {

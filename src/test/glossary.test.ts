@@ -50,6 +50,8 @@ const ALLOWED: string[] = [
   "src/api/aiRestriction.ts: AI assistance",
   // The log banner.
   "src/extension.ts: TestMyCode tools",
+  // Course Home, the block's way on from a finished last exercise.
+  "webview-ui/src/panels/sidebar/ExerciseBlock.svelte: course home",
   // A console message for developers.
   "webview-ui/src/utilities/vscode.ts: Extension Host",
 ]

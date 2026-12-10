@@ -12,11 +12,12 @@ import { reportFailureIn } from "../../api/withOperation"
 import { SHOW_SUBMISSION_SIZE_COMMAND } from "../../errors"
 import { Logger, openWebLink } from "../../utilities"
 import { runExerciseAction } from "../courseActions"
-import { lastExerciseReached } from "../lastExerciseReached"
+import { lastExerciseReached, showCourseHomeAfterLastExercise } from "../lastExerciseReached"
 import { shownCourseHome } from "../shownCourseHome"
 
 /** The command each block action runs on the exercise's folder; it opens the workspace itself. */
 const EXERCISE_COMMANDS = {
+  runProgram: "tmc.runProgram",
   runTests: "tmc.testExercise",
   submit: "tmc.submitExercise",
   nextExercise: "tmc.openNextExercise",
@@ -70,6 +71,9 @@ export async function performSidebarExerciseAction(
     case "logInToSubmit":
       await vscode.commands.executeCommand("tmc.showMoocLogin")
       return
+    case "courseHome":
+      await showCourseHomeAfterLastExercise(courseId)
+      return
     case "exercisePage": {
       const exercise = stored.ok ? stored.val.exercise : undefined
       const url = exercise?.kind === "mooc" ? exerciseMaterialUrl(exercise.data) : undefined
@@ -84,6 +88,7 @@ export async function performSidebarExerciseAction(
       }
       return
     }
+    case "runProgram":
     case "runTests":
     case "submit":
     case "nextExercise":

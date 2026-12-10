@@ -36,6 +36,7 @@ import {
 import { idOfMoocCourse, idOfMoocExercise } from "../fixtures/identifiers"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createSettingsMock } from "../mocks/settings"
+import { makeTmpDirs } from "../utils"
 
 const NOW = new Date("2026-06-01T12:00:00Z")
 const IN_SIX_DAYS = "2026-06-07T12:00:00Z"
@@ -248,7 +249,7 @@ describe("the sidebar's screens", function () {
 })
 
 describe("the exercise block", function () {
-  test("a failing local run says how many tests pass, with Run Tests as the primary button", function () {
+  test("a failing local run says how many tests pass; outside Python, Run Tests leads", function () {
     const of = course([exercise("a", { deadline: IN_SIX_DAYS })])
     const { context, current } = inWorkspace(of, "a")
     showView(
@@ -277,16 +278,23 @@ describe("the exercise block", function () {
     expect(block).toMatchObject({
       status: "inProgress",
       statusLine: "2 of 4 tests pass on your computer",
-      rightButton: "submit",
+      note: null,
       primary: "runTests",
+      hasExercisePage: false,
+      isRunTestsHeld: false,
+      buttons: [
+        { action: "getHelp", isAvailable: true },
+        { action: "modelSolution", isAvailable: false },
+      ],
+      nextSteps: [],
       partName: "Osa 1",
       due: { text: "due in 6 days", tone: "normal" },
     })
     expect(block.actions).toEqual([
       "showResults",
-      "getHelp",
       "submissionHistory",
       "submissionSize",
+      "submit",
       "reset",
     ])
     expect(rowOf(state, "a")).toMatchObject({ isCurrent: true, statusText: "2 of 4 tests" })
@@ -302,23 +310,19 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "inProgress",
       statusLine: "0 of 1 tests passed",
-      rightButton: "submit",
     })
     expect(rowOf(state, "a")?.accessibleStatus).toBe("in progress, 0 of 1 points")
   })
 
-  test("all local tests passing makes Submit the primary button", function () {
+  test("all local tests passing keeps the primary, with Submit still only in the menu", function () {
     const of = course([exercise("a")])
     const { context, current } = inWorkspace(of, "a")
     showView("a", testedLocallyView(1))
 
     const state = build(context, current)
 
-    expect(exerciseBlock(state)).toMatchObject({
-      status: "testsPass",
-      rightButton: "submit",
-      primary: "right",
-    })
+    expect(exerciseBlock(state)).toMatchObject({ status: "testsPass", primary: "runTests" })
+    expect(exerciseBlock(state).actions).toContain("submit")
     expect(rowOf(state, "a")).toMatchObject({
       status: "testsPass",
       accessibleStatus: "tests pass, not submitted, 0 of 1 points",
@@ -336,7 +340,8 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "grading",
       statusLine: "Submitted. Grading takes a moment.",
-      rightButton: "submit",
+      isRunTestsHeld: true,
+      note: "You can run the tests again once the grading is done.",
     })
     expect(rowOf(state, "b")).toMatchObject({ status: "grading", statusText: "Grading…" })
   })
@@ -353,12 +358,12 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "passed",
       statusLine: "Passed, 1 of 1 points",
-      rightButton: "nextExercise",
-      primary: "right",
+      primary: "runTests",
+      nextSteps: ["nextExercise"],
       nextExercise: { name: "b" },
       due: null,
     })
-    expect(exerciseBlock(state).actions).not.toContain("getHelp")
+    expect(exerciseBlock(state).buttons).toContainEqual({ action: "getHelp", isAvailable: false })
     expect(rowOf(state, "a")?.statusText).toBe("Passed 1/1")
     expect(rowOf(state, "b")?.statusText).toBeNull()
   })
@@ -395,16 +400,16 @@ describe("the exercise block", function () {
     expect(block).toMatchObject({
       status: "closed",
       statusLine: "Out of tries, 0 of 1 points",
-      rightButton: "nextExercise",
-      primary: "right",
+      note: "You have no tries left on a, so it can no longer be submitted.",
+      primary: "runTests",
+      hasExercisePage: true,
+      buttons: [
+        { action: "getHelp", isAvailable: false },
+        { action: "modelSolution", isAvailable: true },
+      ],
+      nextSteps: ["courseHome"],
     })
-    expect(block.actions).toEqual([
-      "showResults",
-      "exercisePage",
-      "submissionHistory",
-      "submissionSize",
-      "modelSolution",
-    ])
+    expect(block.actions).toEqual(["showResults", "submissionHistory", "submissionSize"])
     expect(rowOf(state, "a")?.statusText).toBe("Out of tries")
   })
 
@@ -417,7 +422,7 @@ describe("the exercise block", function () {
     expect(exerciseBlock(state)).toMatchObject({
       status: "closed",
       statusLine: "Deadline passed, 0 of 1 points",
-      rightButton: "nextExercise",
+      note: "The deadline of a has passed, so it can no longer be submitted.",
       due: null,
     })
     expect(rowOf(state, "a")?.statusText).toBe("Deadline passed")
@@ -434,14 +439,64 @@ describe("the exercise block", function () {
     expect(exerciseBlock(build(context, current)).due).toMatchObject({ tone: "warning" })
   })
 
-  test("logged out, the right button logs in to submit", function () {
-    const of = course([exercise("a")])
+  test("logged out, row 2 offers to log in to submit, beside the next exercise", function () {
+    const of = course([exercise("a"), exercise("b")])
     const { context, current } = inWorkspace(of, "a", { isLoggedIn: false })
 
     const block = exerciseBlock(build(context, current))
 
-    expect(block.rightButton).toBe("logInToSubmit")
+    expect(block.nextSteps).toEqual(["logInToSubmit", "nextExercise"])
+    expect(block.buttons).toContainEqual({ action: "getHelp", isAvailable: false })
     expect(block.actions).toEqual(["showResults", "submissionSize"])
+  })
+
+  test("a passed exercise with nothing after it offers Course Home", function () {
+    const of = course([exercise("a", { passed: true, awardedPoints: 1 })])
+    const { context, current } = inWorkspace(of, "a")
+
+    expect(exerciseBlock(build(context, current))).toMatchObject({
+      nextExercise: null,
+      nextSteps: ["courseHome"],
+    })
+  })
+
+  test("an exercise that can still earn points but has nothing after it offers no next step", function () {
+    const of = course([exercise("a")])
+    const { context, current } = inWorkspace(of, "a")
+
+    expect(exerciseBlock(build(context, current)).nextSteps).toEqual([])
+  })
+
+  test("a refusal the status line already gives is not repeated under it", function () {
+    const of = course([exercise("a", { exerciseLocked: true })])
+    const { context, current } = inWorkspace(of, "a")
+
+    expect(exerciseBlock(build(context, current))).toMatchObject({
+      status: "closed",
+      statusLine: "The teacher has locked a, so it can no longer be submitted.",
+      note: null,
+    })
+  })
+
+  test("a Python exercise leads with Run Program, with Run Tests first on row 2", function () {
+    const of = course([
+      exercise("a", {
+        hasModelSolution: true,
+        pageUrl: "https://courses.mooc.fi/org/o/courses/c/chapter-1/page",
+      }),
+    ])
+    const root = makeTmpDirs({ "src/main.py": "", "test/test_main.py": "" })
+    const current = { ...onDisk(of, "a"), uri: vscode.Uri.file(root) }
+    const context = contextFor({ courses: [of], openCourse: of, onDisk: [current] })
+
+    expect(exerciseBlock(build(context, current))).toMatchObject({
+      primary: "runProgram",
+      buttons: [
+        { action: "runTests", isAvailable: true },
+        { action: "getHelp", isAvailable: true },
+        { action: "modelSolution", isAvailable: true },
+      ],
+    })
   })
 
   test("outside the workspace, the block offers to continue in the course workspace", function () {

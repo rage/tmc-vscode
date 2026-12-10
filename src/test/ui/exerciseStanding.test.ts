@@ -57,7 +57,6 @@ describe("standingOf", function () {
     expect(standingOf(view(), NOW)).toMatchObject({
       status: "testsPass",
       word: "Tests pass",
-      isTestedLocally: true,
     })
   })
 

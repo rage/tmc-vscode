@@ -54,10 +54,12 @@ const expectedCommands = [
   "tmc.openTroubleshooting",
   "tmc.pasteExercise",
   "tmc.resetExercise",
+  "tmc.runProgram",
   "tmc.showAccountMenu",
   "tmc.showAiUseProblem",
   "tmc.revealExerciseInSidebar",
   "tmc.sidebar.exercise.open",
+  "tmc.sidebar.exercise.runProgram",
   "tmc.sidebar.exercise.runTests",
   "tmc.sidebar.exercise.submit",
   "tmc.sidebar.exercise.showResults",
@@ -179,6 +181,7 @@ interface MenuEntry {
   command?: string
   submenu?: string
   when?: string
+  group?: string
 }
 
 interface Walkthrough {
@@ -456,13 +459,16 @@ suite("registerCommands", function () {
     }
   })
 
-  // The exercise status bar item's quick pick is the editor's route to the other actions.
-  test("the editor title offers only Run Tests and Submit", function () {
+  // Submitting before a test run is not advertised; Submit stays in the palette and the menus.
+  test("the editor title offers only Run Program and Run Tests, Run Program for Python alone", function () {
     const entries = packageJson().contributes.menus["editor/title"] ?? []
     expect(entries.map((entry) => entry.command ?? entry.submenu)).toEqual([
+      "tmc.runProgram",
       "tmc.testExercise",
-      "tmc.submitExercise",
     ])
+    expect(whenTerms(entries[0]?.when)).toContain("test-my-code:ActiveExerciseIsPython")
+    // In the `run` group it would merge into the Python extension's Run dropdown.
+    expect(entries.every((entry) => entry.group?.startsWith("navigation"))).toBe(true)
   })
 
   // A file icon ignores the theme and high contrast; a codicon follows both.

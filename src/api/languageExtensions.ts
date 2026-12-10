@@ -72,6 +72,11 @@ function languagesOf(folder: string): LanguageExtension[] {
   return used
 }
 
+/** Whether the exercise in `folder` is in Python, judged by its files: Run Program runs only these. */
+export function isPythonExercise(folder: string): boolean {
+  return languagesOf(folder).some((extension) => extension.extensionId === PYTHON_EXTENSION_ID)
+}
+
 /**
  * The extensions the exercises in `folders` need and this VS Code lacks, in
  * {@link LANGUAGE_EXTENSIONS} order.
