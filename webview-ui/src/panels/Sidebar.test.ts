@@ -51,6 +51,12 @@ async function openCourseList() {
   return within(screen.getByRole("group", { name: "Course list" }))
 }
 
+function iconNames(element: HTMLElement): string[] {
+  return [...element.querySelectorAll("vscode-icon")].map(
+    (icon) => (icon as HTMLElement & { name: string }).name,
+  )
+}
+
 function courseIdOf(title: string) {
   return courseState().courses.find((entry) => entry.title === title)?.id
 }
@@ -267,9 +273,10 @@ suite("the sidebar", () => {
       const current = screen.getByRole("treeitem", { name: "Risulaatikko, in progress" })
       expect(current).toHaveAttribute("aria-current", "true")
       expect(within(current).getByText("2 of 4 tests")).toBeInTheDocument()
-      expect(
-        screen.getByRole("treeitem", { name: /^Osa 4 due in 6 days 2 of 38 ?points$/ }),
-      ).toHaveAttribute("aria-expanded", "true")
+      expect(screen.getByRole("treeitem", { name: "Osa 4 due in 6 days" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      )
     })
 
     test("is one tab stop, starting on the current exercise", async () => {
@@ -300,7 +307,7 @@ suite("the sidebar", () => {
       expect(part).toHaveAttribute("aria-expanded", "true")
 
       await fireEvent.keyDown(part, { key: "Home" })
-      expect(screen.getByRole("treeitem", { name: /^Osa 1 / })).toHaveFocus()
+      expect(screen.getByRole("treeitem", { name: "Osa 1" })).toHaveFocus()
     })
 
     test("opens a part from its header and remembers it", async () => {
@@ -315,6 +322,40 @@ suite("the sidebar", () => {
       const locked = screen.getByRole("treeitem", { name: "Osa 5, locked" })
       expect(locked).toHaveAccessibleDescription("Opens at 9.75 points in Osa 4. You have 2.")
       expect(locked).not.toHaveAttribute("aria-expanded")
+    })
+
+    test("shows no points on the part headers", async () => {
+      await renderSidebar(courseState())
+      expect(screen.queryByText(/of 38/)).not.toBeInTheDocument()
+    })
+
+    test("shows a spinner on a row from its click until the host answers", async () => {
+      await renderSidebar(courseState())
+      const row = screen.getByRole("treeitem", { name: /^Risuneliö,/ })
+      expect(row).not.toHaveAttribute("aria-busy")
+      await fireEvent.click(row)
+      expect(row).toHaveAttribute("aria-busy", "true")
+      expect(iconNames(row)).toEqual(["loading"])
+    })
+
+    test("keeps a locked part's reason readable", async () => {
+      await renderSidebar(courseState())
+      const reason = screen.getByText("Opens at 9.75 points in Osa 4. You have 2.")
+      expect(reason.closest("[aria-hidden=true]")).toBeNull()
+    })
+
+    test("gives tests passing its own glyph", async () => {
+      const state = courseState()
+      const part = state.parts[3]!
+      state.parts[3] = {
+        ...part,
+        exercises: part.exercises.map((row) =>
+          row.name === "Kolmio" ? { ...row, status: "testsPass" } : row,
+        ),
+      }
+      await renderSidebar(state)
+      const row = screen.getByRole("treeitem", { name: /^Kolmio,/ })
+      expect(iconNames(row)).toEqual(["check"])
     })
 
     test("links the exercises done in the browser to the course page", async () => {
@@ -464,10 +505,7 @@ suite("the sidebar", () => {
       await renderSidebar(courseState())
       const trigger = courseTrigger()
       expect(trigger).toHaveAttribute("aria-haspopup", "listbox")
-      expect(screen.getByRole("meter", { name: "Course points" })).toHaveAttribute(
-        "aria-valuetext",
-        "33 of 229 points",
-      )
+      expect(screen.queryByRole("meter")).not.toBeInTheDocument()
 
       await fireEvent.click(trigger)
       await tick()
@@ -475,7 +513,7 @@ suite("the sidebar", () => {
       expect(trigger).toHaveAttribute("aria-expanded", "true")
       expect(trigger).toHaveAttribute("aria-controls", listbox.id)
       const shown = within(listbox).getByRole("option", {
-        name: "Ohjelmoinnin perusteet 2027, open now, 33 of 229 points",
+        name: "Ohjelmoinnin perusteet 2027, open now",
       })
       expect(shown).toHaveAttribute("aria-selected", "true")
       expect(shown).toHaveFocus()
@@ -484,7 +522,7 @@ suite("the sidebar", () => {
       ).toBeInTheDocument()
 
       await fireEvent.keyDown(shown, { key: "ArrowDown" })
-      const next = within(listbox).getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027,/ })
+      const next = within(listbox).getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027/ })
       expect(next).toHaveFocus()
       await fireEvent.keyDown(next, { key: "Escape" })
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
@@ -498,7 +536,7 @@ suite("the sidebar", () => {
       expect(listbox.getByRole("group", { name: "MOOC.fi" })).toBeInTheDocument()
       expect(
         within(listbox.getByRole("group", { name: "TMC (legacy)" })).getByRole("option", {
-          name: /^Java Programming I,/,
+          name: /^Java Programming I/,
         }),
       ).toBeInTheDocument()
     })
@@ -506,7 +544,7 @@ suite("the sidebar", () => {
     test("switches course, enrolls again, adds a course and logs out", async () => {
       await renderSidebar(courseState())
       await fireEvent.click(
-        (await openCourseList()).getByRole("option", { name: /^Tietokantojen perusteet,/ }),
+        (await openCourseList()).getByRole("option", { name: /^Tietokantojen perusteet/ }),
       )
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
       await fireEvent.click((await openCourseList()).getByRole("button", { name: "Enroll Again" }))

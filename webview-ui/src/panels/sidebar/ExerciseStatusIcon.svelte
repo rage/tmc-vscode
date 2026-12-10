@@ -11,14 +11,15 @@
   const GLYPHS: Record<SidebarExerciseStatus, Glyph> = {
     notStarted: { name: "circle-large-outline" },
     inProgress: { name: "color-mode" },
+    testsPass: { name: "check" },
     grading: { name: "sync", isSpinning: true },
     passed: { name: "pass-filled", tone: "passed" },
-    closed: { name: "circle-slash", tone: "muted" },
+    closed: { name: "circle-slash" },
     inReview: { name: "eye" },
     downloading: { name: "loading", isSpinning: true },
     downloadFailed: { name: "warning", tone: "warning" },
     browserOnly: { name: "globe", tone: "muted" },
-    removed: { name: "trash", tone: "muted" },
+    removed: { name: "trash" },
   }
 </script>
 

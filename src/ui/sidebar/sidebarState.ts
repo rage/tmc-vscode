@@ -9,11 +9,9 @@ import type {
   SidebarDue,
   SidebarExerciseRow,
   SidebarExerciseStatus,
-  SidebarMeterSegment,
   SidebarNotice,
   SidebarPart,
   SidebarState,
-  SubmissionView,
 } from "../../../shared/lib"
 import {
   CHECKING_LOGIN_MESSAGE,
@@ -24,12 +22,8 @@ import {
   LOGGED_OUT_MESSAGE,
   LOGIN_CHECK_RETRYING_MESSAGE,
   NOT_LOGGED_IN_MESSAGE,
-  PENDING_REVIEW_LABELS,
   SOFT_DEADLINE_PENALTY,
-  pendingReviewSentence,
   pointsOf,
-  submitRefusalLabel,
-  submitRefusalSentence,
   triesLeftText,
 } from "../../../shared/lib"
 import type { ActionContext, ReadyActionContext } from "../../actions/types"
@@ -46,16 +40,13 @@ import {
   shownDeadline,
 } from "../courseViewModel"
 import { downloadedNewExercises } from "../downloadedNewExercises"
-import { nextExerciseOf } from "../exerciseStanding"
-import { submissionViews } from "../submissionViews"
+import { nextExerciseOf, standingOf } from "../exerciseStanding"
 import { updateablesRegistry } from "../updateablesRegistry"
 
 const LINKS = {
   createAccount: `${MOOC_BACKEND_URL}/signup`,
   installationGuide: "https://www.mooc.fi/en/installation/vscode",
 }
-
-const REMOVED_PART_KEY = ":removed"
 
 /** What the sidebar shows beyond the host's stored state: the student's picks in it. */
 export interface SidebarSelection {
@@ -104,16 +95,14 @@ export function buildSidebarState(
     return { screen: "degraded" }
   }
   const onDiskOf = onDiskByCourse(readyContext.startup.workspaceManager.getExercises())
-  const partsOf = (of: LocalCourseData): PartView[] =>
-    buildCourseView(of, {
-      onDisk: onDiskOf(of),
-      downloadStatusOf,
-      updateable: updateablesRegistry.get(LocalCourseData.getCourseId(of)),
-      isRemoved: (id) => updateablesRegistry.isRemoved(id),
-      now,
-      showBrowserExercises: readyContext.settings.getShowBrowserExercises(),
-    })
-  const parts = partsOf(course)
+  const parts = buildCourseView(course, {
+    onDisk: onDiskOf(course),
+    downloadStatusOf,
+    updateable: updateablesRegistry.get(courseId),
+    isRemoved: (id) => updateablesRegistry.isRemoved(id),
+    now,
+    showBrowserExercises: readyContext.settings.getShowBrowserExercises(),
+  })
   const current = home.val.isWorkspaceOpen
     ? currentExerciseView(parts, selection.currentExercise, courseId)
     : undefined
@@ -131,9 +120,6 @@ export function buildSidebarState(
       id: courseId,
       title: home.val.title,
       backend: home.val.backend,
-      awardedPoints: home.val.awardedPoints,
-      availablePoints: home.val.availablePoints,
-      segments: segmentsOf(parts),
       materialUrl: home.val.materialUrl,
       softDeadlinePenalty: home.val.hasSoftDeadlines
         ? `${SOFT_DEADLINE_PENALTY} A hard deadline cannot be exceeded.`
@@ -147,9 +133,7 @@ export function buildSidebarState(
     },
     // Picking a course opens its workspace only from another course's workspace.
     switchClosesOpenFolder: readyContext.startup.workspaceManager.activeCourse !== undefined,
-    courses: courseEntries(readyContext, courses, courseId, (of) =>
-      of === course ? parts : partsOf(of),
-    ),
+    courses: courseEntries(readyContext, courses, courseId),
     notices: [
       ...selection.failures
         .filter((failure) => CourseIdentifier.equals(failure.courseId, courseId))
@@ -197,109 +181,6 @@ function currentExerciseView(
   return undefined
 }
 
-/** What the student's last local run or submission of the exercise shows, if anything. */
-function latestViewOf(id: ExerciseIdentifier): SubmissionView | undefined {
-  return submissionViews.latestFor(id)?.view
-}
-
-/** Where an exercise stands, and how its row and block word it. */
-interface Standing {
-  status: SidebarExerciseStatus
-  /** The row's trailing word on the current row. */
-  word: string | null
-  /** The block's sentence. */
-  sentence: string
-  /** Every local test passed in the last run, so submitting is next. */
-  isTestedLocally: boolean
-}
-
-function plain(status: SidebarExerciseStatus, word: string | null, sentence: string): Standing {
-  return { status, word, sentence, isTestedLocally: false }
-}
-
-function standingOf(exercise: ExerciseView, now: Date): Standing {
-  const points = `${exercise.awardedPoints} of ${exercise.availablePoints} points`
-  const shortPoints = `${exercise.awardedPoints}/${exercise.availablePoints}`
-  const latest = latestViewOf(exercise.id)
-  switch (exercise.status) {
-    case "downloading":
-      return plain("downloading", "Downloading…", "Downloading the exercise…")
-    case "downloadFailed":
-      return plain("downloadFailed", "Download failed", "The exercise could not be downloaded.")
-    case "removed":
-      return plain("removed", "Removed", "This exercise was removed from the course.")
-    case "browserOnly":
-      return plain("browserOnly", "On the course page", "Do this exercise on the course page.")
-    default:
-      break
-  }
-  if (latest?.phase === "uploading" || latest?.phase === "grading") {
-    return plain("grading", "Grading…", "Submitted. Grading takes a moment.")
-  }
-  if (exercise.passed) {
-    return plain("passed", `Passed ${shortPoints}`, `Passed, ${points}`)
-  }
-  if (exercise.pendingReview) {
-    const label = PENDING_REVIEW_LABELS[exercise.pendingReview]
-    return plain(
-      "inReview",
-      upperFirst(label),
-      pendingReviewSentence(exercise.pendingReview, exercise.awardedPoints),
-    )
-  }
-  if (exercise.isOutOfTries || exercise.submitRefusal === "outOfTries") {
-    return plain("closed", "Out of tries", `Out of tries, ${points}`)
-  }
-  // A missed soft deadline still takes submissions, for fewer points, until the hard one.
-  const { hardDeadline } = exercise
-  if (
-    exercise.submitRefusal === "deadlinePassed" ||
-    exercise.status === "expired" ||
-    (hardDeadline !== null && hardDeadline <= now)
-  ) {
-    return plain("closed", "Deadline passed", `Deadline passed, ${points}`)
-  }
-  if (exercise.submitRefusal) {
-    const chapter = exercise.mooc?.chapter
-    return plain(
-      "closed",
-      upperFirst(submitRefusalLabel(exercise.submitRefusal, chapter)),
-      submitRefusalSentence(exercise.submitRefusal, exercise.name, chapter),
-    )
-  }
-  if (latest?.phase === "testedLocally") {
-    return {
-      status: "inProgress",
-      word: "Tests pass",
-      sentence: "All tests pass on your computer",
-      isTestedLocally: true,
-    }
-  }
-  if (latest?.phase === "failedLocally") {
-    const total = latest.testCases.length
-    const passed = latest.testCases.filter((test) => test.successful).length
-    return total > 0
-      ? plain(
-          "inProgress",
-          `${passed} of ${total} tests`,
-          `${passed} of ${total} tests pass on your computer`,
-        )
-      : plain("inProgress", "Tests failed", latest.headline)
-  }
-  if (exercise.awardedPoints > 0) {
-    return plain("inProgress", shortPoints, `Submitted, ${points}`)
-  }
-  const isSubmitted =
-    latest?.phase === "finished" ||
-    latest?.phase === "failed" ||
-    latest?.phase === "timedOut" ||
-    latest?.phase === "manualReview"
-  if (isSubmitted) {
-    return plain("inProgress", "Submitted", latest.headline)
-  }
-  return plain("notStarted", null, "Not started yet")
-}
-
 function exerciseBlock(
   actionContext: ReadyActionContext,
   courseId: CourseIdentifier,
@@ -311,6 +192,7 @@ function exerciseBlock(
   const canEarn =
     standing.status === "notStarted" ||
     standing.status === "inProgress" ||
+    standing.status === "testsPass" ||
     standing.status === "grading"
   const isClosed = standing.status === "closed"
   const next = nextExerciseOf(actionContext.startup.userData, courseId, exercise.id, now)
@@ -401,12 +283,6 @@ function isLockedPart(part: PartView): boolean {
   )
 }
 
-function segmentsOf(parts: readonly PartView[]): SidebarMeterSegment[] {
-  return parts
-    .filter((part) => part.key !== REMOVED_PART_KEY && part.points.available > 0)
-    .map((part) => ({ ...part.points, isLocked: isLockedPart(part) }))
-}
-
 function sidebarParts(
   parts: readonly PartView[],
   currentId: ExerciseIdentifier | undefined,
@@ -427,7 +303,6 @@ function sidebarParts(
           ? "Exercises"
           : "Other exercises"
         : partLabel(part.name),
-      points: part.points,
       due: isLocked ? null : partDue(part, now),
       isDefaultOpen: part.isDefaultOpen || hasCurrent,
       locked: isLocked ? { reason } : null,
@@ -494,6 +369,7 @@ const ALWAYS_WORDED = new Set<SidebarExerciseStatus>(["grading", "downloading", 
 const SPOKEN_STATUS: Record<Exclude<SidebarExerciseStatus, "closed">, string> = {
   notStarted: "not started",
   inProgress: "in progress",
+  testsPass: "tests pass, not submitted",
   grading: "grading",
   passed: "passed",
   inReview: "in review",
@@ -523,7 +399,10 @@ function exerciseRow(
   now: Date,
 ): SidebarExerciseRow {
   const standing = standingOf(exercise, now)
-  const canEarn = standing.status === "notStarted" || standing.status === "inProgress"
+  const canEarn =
+    standing.status === "notStarted" ||
+    standing.status === "inProgress" ||
+    standing.status === "testsPass"
   const tries = canEarn ? triesLeftText(exercise.triesLeft) : undefined
   const spoken = [
     standing.status === "closed"
@@ -550,7 +429,6 @@ function courseEntries(
   actionContext: ReadyActionContext,
   courses: readonly LocalCourseData[],
   shownId: CourseIdentifier,
-  partsOf: (course: LocalCourseData) => PartView[],
 ): SidebarCourseEntry[] {
   const open = openCourseId(actionContext)
   const titles = courses.map((course) => LocalCourseData.getCourseTitle(course))
@@ -564,9 +442,6 @@ function courseEntries(
       title,
       backend: course.kind,
       distinction: sharedTitles.has(title) ? (languageCode ?? null) : null,
-      awardedPoints: course.data.awardedPoints,
-      availablePoints: course.data.availablePoints,
-      segments: segmentsOf(partsOf(course)),
       isOpenNow: open !== undefined && CourseIdentifier.equals(open, id),
       isShown: CourseIdentifier.equals(shownId, id),
       problem: courseProblemOf(course),
@@ -704,8 +579,4 @@ function noticesOf(
     })
   }
   return notices
-}
-
-function upperFirst(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
 }

@@ -45,6 +45,7 @@ import {
   outOfTriesState,
   outsideWorkspaceState,
   passedState,
+  rowStatusesState,
 } from "../src/test/sidebarFixtures"
 
 /** One screen in one state, reproduced by answering the panel the way the extension host would. */
@@ -465,6 +466,7 @@ export const SCENARIOS: Scenario[] = [
   sidebarScenario("passed", passedState()),
   sidebarScenario("out-of-tries", outOfTriesState()),
   sidebarScenario("deadline-passed", deadlinePassedState()),
+  sidebarScenario("row-statuses", rowStatusesState()),
   sidebarScenario("outside-workspace", outsideWorkspaceState()),
   sidebarScenario("short-window", courseState({ notices: [] }), { listScrollTop: 400 }),
   sidebarScenario(

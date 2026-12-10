@@ -7,6 +7,7 @@
     SidebarPart,
   } from "../../../../shared/lib"
   import { ExerciseIdentifier } from "../../../../shared/lib"
+  import { reducedMotion } from "../../utilities/a11y.svelte"
   import Due from "./Due.svelte"
   import ExerciseStatusIcon from "./ExerciseStatusIcon.svelte"
 
@@ -18,6 +19,7 @@
     toggledParts: string[]
     ontoggle: (toggledParts: string[]) => void
     send: (action: SidebarAction) => void
+    isPending: (action: SidebarAction) => boolean
     onopenlink: (url: string) => void
   }
 
@@ -26,7 +28,7 @@
    * follows; arrow keys move, Right and Left open and close a part, Enter opens. Part headers
    * stick to the top while their exercises scroll.
    */
-  let { label, parts, toggledParts, ontoggle, send, onopenlink }: Props = $props()
+  let { label, parts, toggledParts, ontoggle, send, isPending, onopenlink }: Props = $props()
 
   const idPrefix = $props.id()
   let tree = $state<HTMLElement | undefined>()
@@ -232,25 +234,19 @@
         ></vscode-icon>
         <span class="label part-name">{part.name}</span>
         {#if part.due}<span class="description"><Due due={part.due} /></span>{/if}
-        <span class="end"
-          >{part.points.awarded} of {part.points.available}<span class="visually-hidden"
-            >{" points"}</span
-          ></span
-        >
       </li>
       {#if open}
         {#each part.exercises as exercise (ExerciseIdentifier.key(exercise.id))}
           {@const rowKey = exerciseKey(exercise.id)}
+          {@const isOpening = isPending({
+            kind: "exercise",
+            exerciseId: exercise.id,
+            action: "open",
+          })}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li
-            class={[
-              "row",
-              "exercise-row",
-              exercise.isCurrent && "is-current",
-              (exercise.status === "closed" || exercise.status === "removed") &&
-                !exercise.isCurrent &&
-                "is-off",
-            ]}
+            class={["row", "exercise-row", exercise.isCurrent && "is-current"]}
+            aria-busy={isOpening ? "true" : undefined}
             role="treeitem"
             aria-level={2}
             aria-current={exercise.isCurrent ? "true" : undefined}
@@ -259,7 +255,16 @@
             tabindex={tabStop === rowKey ? 0 : -1}
             onclick={() => send({ kind: "exercise", exerciseId: exercise.id, action: "open" })}
           >
-            <ExerciseStatusIcon status={exercise.status} />
+            {#if isOpening && exercise.status !== "downloading"}
+              <vscode-icon
+                class="opening"
+                name="loading"
+                spin={!reducedMotion.current}
+                aria-hidden="true"
+              ></vscode-icon>
+            {:else}
+              <ExerciseStatusIcon status={exercise.status} />
+            {/if}
             <!-- Named by its content: an aria-label would hide the visible status word from the name. -->
             <span class="label"
               >{exercise.name}<span class="name-suffix">, {exercise.accessibleStatus}</span></span
@@ -303,7 +308,7 @@
         <span class="label">{part.name}</span>
       </li>
       {#if part.locked.reason}
-        <li class="reason" id={reasonId} aria-hidden="true">{part.locked.reason}</li>
+        <li class="reason" id={reasonId} role="presentation">{part.locked.reason}</li>
       {/if}
     {/if}
   {/each}
@@ -380,23 +385,35 @@
   .description {
     flex: none;
     font-size: 12px;
-    color: var(--tmc-fg-muted);
   }
   .end {
     flex: none;
     margin-left: auto;
     padding-left: var(--tmc-space-2);
     font-size: 12px;
-    color: var(--tmc-fg-muted);
     font-variant-numeric: tabular-nums;
+  }
+  .opening {
+    flex: none;
+    color: var(--tmc-icon-foreground);
   }
   .is-current {
     background: var(--tmc-list-current);
     outline: 1px solid var(--tmc-hc-active-outline);
     outline-offset: -1px;
   }
-  .is-current .end {
-    color: inherit;
+  /* A bar the tint cannot lose to a dark theme's near-identical list backgrounds. */
+  .is-current::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--tmc-focus-border);
+  }
+  .is-current .label {
+    font-weight: 600;
   }
   .is-off .label,
   .is-off vscode-icon {
@@ -413,6 +430,5 @@
       calc(var(--tmc-space-edge) + var(--tmc-list-row-height));
     font-size: 12px;
     line-height: 16px;
-    color: var(--tmc-fg-muted);
   }
 </style>

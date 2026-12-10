@@ -311,9 +311,16 @@ describe("the exercise block", function () {
     const { context, current } = inWorkspace(of, "a")
     showView("a", testedLocallyView(1))
 
-    expect(exerciseBlock(build(context, current))).toMatchObject({
+    const state = build(context, current)
+
+    expect(exerciseBlock(state)).toMatchObject({
+      status: "testsPass",
       rightButton: "submit",
       primary: "right",
+    })
+    expect(rowOf(state, "a")).toMatchObject({
+      status: "testsPass",
+      accessibleStatus: "tests pass, not submitted, 0 of 1 points",
     })
   })
 
@@ -472,7 +479,7 @@ test("rows name their standing in the words screen readers and the end-to-end te
 })
 
 describe("the course list", function () {
-  test("lists every course, the picked one shown, with points and a problem's next step", function () {
+  test("lists every course, the picked one shown, with a problem's next step", function () {
     const python = course([exercise("a", { awardedPoints: 1, passed: true })])
     const java = course([exercise("j")], {
       id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -500,11 +507,6 @@ describe("the course list", function () {
       ["Data Analysis", "mooc", false],
       ["Python Course", "tmc", false],
     ])
-    expect(state.courses[0]).toMatchObject({
-      awardedPoints: 1,
-      availablePoints: 1,
-      segments: [{ awarded: 1, available: 1, isLocked: false }],
-    })
     expect(state.courses[2]?.problem).toMatchObject({ kind: "notEnrolled", action: "enrollAgain" })
   })
 
@@ -591,33 +593,8 @@ describe("the parts", function () {
       name: "Osa 2",
       exercises: [],
       locked: { reason: "Opens at 9.75 points in Osa 1. You have 2." },
-      points: { awarded: 0, available: 4 },
     })
     expect(third).toMatchObject({ exercises: [], locked: { reason: null } })
-    expect(state.course.segments.map((segment) => segment.isLocked)).toEqual([false, true, true])
-  })
-
-  test("part points sum to the course total", function () {
-    const of = course([
-      exercise("a", { awardedPoints: 1, availablePoints: 2 }),
-      exercise("b", { awardedPoints: 3, availablePoints: 3, passed: true }),
-      exercise("c", { chapter: { name: "Osa 2", number: 2 }, availablePoints: 5 }),
-      exercise("d", {
-        chapter: { name: "Osa 2", number: 2 },
-        browserOnly: true,
-        availablePoints: 2,
-      }),
-    ])
-
-    const state = courseScreen(build(contextFor({ courses: [of] })))
-    const sum = (key: "awarded" | "available") =>
-      state.parts.reduce((total, part) => total + part.points[key], 0)
-
-    expect([sum("awarded"), sum("available")]).toEqual([
-      state.course.awardedPoints,
-      state.course.availablePoints,
-    ])
-    expect(state.course.availablePoints).toBe(12)
   })
 })
 

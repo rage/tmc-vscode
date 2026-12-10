@@ -191,39 +191,14 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
       points.available += ex.data.availablePoints
       continue
     }
-    const softDeadlineText = LocalCourseExercise.getSoftDeadline(ex)
-    const softDeadline = softDeadlineText ? parseDate(softDeadlineText) : null
-    const hardDeadline = ex.data.deadline ? parseDate(ex.data.deadline) : null
-    const view: ExerciseView = {
-      id,
-      name,
-      slug,
-      status: isRemoved
-        ? "removed"
-        : resolveStatus(
-            onDisk?.status,
-            state.downloadStatusOf(id),
-            hardDeadline !== null && state.now >= hardDeadline,
-            newKeys.has(key),
-            ex.kind === "mooc" && ex.data.browserOnly === true,
-          ),
-      passed: ex.data.passed,
-      isOutOfTries: ex.kind === "mooc" && ex.data.outOfTries === true,
-      maxTries: ex.kind === "mooc" ? ex.data.maxTries : undefined,
-      triesLeft: ex.kind === "mooc" ? ex.data.triesLeft : undefined,
-      submitRefusal: isRemoved ? undefined : submitRefusalOf(ex, state.now, course),
-      awardedPoints: ex.data.awardedPoints,
-      availablePoints: ex.data.availablePoints,
-      pendingReview: ex.kind === "mooc" ? ex.data.pendingReview : undefined,
-      softDeadline,
-      hardDeadline,
-      isHard: !isSoftDeadlineBinding(ex.data),
-      isUpdateable: !isRemoved && updateableKeys.has(key),
+    const view = exerciseViewOf(ex, course, name, {
       onDisk,
-      materialUrl: ex.kind === "mooc" ? exerciseMaterialUrl(ex.data) : undefined,
-      solutionUrl: isRemoved ? undefined : modelSolutionUrl({ exercise: ex, course }),
-      mooc: ex.kind === "mooc" ? ex.data : undefined,
-    }
+      isRemoved,
+      isNew: newKeys.has(key),
+      isUpdateable: updateableKeys.has(key),
+      downloadStatus: state.downloadStatusOf(id),
+      now: state.now,
+    })
     if (isRemoved) {
       removed.push(view)
       continue
@@ -282,6 +257,58 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
   }))
 }
 
+/** What {@link exerciseViewOf} needs to know about one exercise beyond its stored data. */
+export interface ExerciseViewContext {
+  onDisk: WorkspaceExercise | undefined
+  isRemoved: boolean
+  isNew: boolean
+  isUpdateable: boolean
+  downloadStatus: "downloading" | "downloadFailed" | undefined
+  now: Date
+}
+
+/** One stored exercise of `course` as the sidebar and the Explorer judge it. */
+export function exerciseViewOf(
+  ex: LocalCourseExercise,
+  course: LocalCourseData,
+  name: string,
+  { onDisk, isRemoved, isNew, isUpdateable, downloadStatus, now }: ExerciseViewContext,
+): ExerciseView {
+  const softDeadlineText = LocalCourseExercise.getSoftDeadline(ex)
+  const softDeadline = softDeadlineText ? parseDate(softDeadlineText) : null
+  const hardDeadline = ex.data.deadline ? parseDate(ex.data.deadline) : null
+  return {
+    id: LocalCourseExercise.getId(ex),
+    name,
+    slug: LocalCourseExercise.getSlug(ex),
+    status: isRemoved
+      ? "removed"
+      : resolveStatus(
+          onDisk?.status,
+          downloadStatus,
+          hardDeadline !== null && now >= hardDeadline,
+          isNew,
+          ex.kind === "mooc" && ex.data.browserOnly === true,
+        ),
+    passed: ex.data.passed,
+    isOutOfTries: ex.kind === "mooc" && ex.data.outOfTries === true,
+    maxTries: ex.kind === "mooc" ? ex.data.maxTries : undefined,
+    triesLeft: ex.kind === "mooc" ? ex.data.triesLeft : undefined,
+    submitRefusal: isRemoved ? undefined : submitRefusalOf(ex, now, course),
+    awardedPoints: ex.data.awardedPoints,
+    availablePoints: ex.data.availablePoints,
+    pendingReview: ex.kind === "mooc" ? ex.data.pendingReview : undefined,
+    softDeadline,
+    hardDeadline,
+    isHard: !isSoftDeadlineBinding(ex.data),
+    isUpdateable: !isRemoved && isUpdateable,
+    onDisk,
+    materialUrl: ex.kind === "mooc" ? exerciseMaterialUrl(ex.data) : undefined,
+    solutionUrl: isRemoved ? undefined : modelSolutionUrl({ exercise: ex, course }),
+    mooc: ex.kind === "mooc" ? ex.data : undefined,
+  }
+}
+
 /** The part of a chapter that has not opened yet, named by number if it was never seen open. */
 function closedChapterPlace(chapter: MoocClosedChapter): PartPlace {
   return {
@@ -295,7 +322,7 @@ function closedChapterPlace(chapter: MoocClosedChapter): PartPlace {
 }
 
 /** A row for an exercise on disk that its course no longer lists. */
-function removedFromCourse(onDisk: WorkspaceExercise): ExerciseView {
+export function removedFromCourse(onDisk: WorkspaceExercise): ExerciseView {
   return {
     id: onDisk.id,
     name: onDisk.exerciseSlug,

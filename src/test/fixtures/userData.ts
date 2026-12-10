@@ -1,14 +1,4 @@
-import type { TmcLocalCourseExercise, v0, v1, v2, v3 } from "../../storage/data"
-
-export const userDataExerciseHelloWorld: TmcLocalCourseExercise = {
-  id: 1,
-  availablePoints: 1,
-  awardedPoints: 0,
-  deadline: null,
-  name: "hello_world",
-  passed: false,
-  softDeadline: null,
-}
+import type { v0, v1, v2, v3 } from "../../storage/data"
 
 // -------------------------------------------------------------------------------------------------
 // Previous version snapshots

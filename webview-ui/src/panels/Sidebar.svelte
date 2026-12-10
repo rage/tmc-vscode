@@ -141,6 +141,7 @@
             toggledParts.current = { ...toggledParts.current, [courseKey]: next }
           }}
           {send}
+          {isPending}
           onopenlink={openLink}
         />
         {#if course.softDeadlinePenalty}

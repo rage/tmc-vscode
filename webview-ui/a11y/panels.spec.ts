@@ -6,6 +6,8 @@ import type { BrowserContext, CDPSession, Page } from "@playwright/test"
 import { expect, test } from "@playwright/test"
 import type AxeCore from "axe-core"
 
+import { INTERACTIONS } from "../dev/interactions"
+
 // `pnpm run test:a11y` builds this with `vite build --config dev/vite.config.ts` first.
 const HARNESS_DIST = join(import.meta.dirname, "..", "dev", "dist")
 const SCENARIO_IDS = JSON.parse(
@@ -113,6 +115,7 @@ for (const scenarioId of SCENARIO_IDS) {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
       // Pushed messages and the elements' own first render land within a few tasks.
       await page.waitForTimeout(300)
+      await INTERACTIONS[scenarioId]?.(page)
       expect(errors, "the panel logged errors").toEqual([])
       cdp = await context.newCDPSession(page)
       nodes = ((await cdp.send("Accessibility.getFullAXTree")) as { nodes: AxNode[] }).nodes
@@ -257,7 +260,7 @@ test("the sidebar's course dropdown opens over the list and closes back to its t
   await expect(listbox.getByRole("option", { name: /^Ohjelmoinnin perusteet 2027,/ })).toBeFocused()
   await page.keyboard.press("ArrowDown")
   await expect(
-    listbox.getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027,/ }),
+    listbox.getByRole("option", { name: /^Ohjelmoinnin jatkokurssi 2027/ }),
   ).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(listbox).toBeHidden()

@@ -20,11 +20,12 @@ export type SidebarDue = z.infer<typeof SidebarDueSchema>
 
 /**
  * Where an exercise stands, which picks its icon. `closed` is out of tries, deadline passed or
- * locked.
+ * locked; `testsPass` is every local test passing with the answer not yet submitted.
  */
 export const SidebarExerciseStatusSchema = z.enum([
   "notStarted",
   "inProgress",
+  "testsPass",
   "grading",
   "passed",
   "closed",
@@ -60,8 +61,6 @@ export const SidebarPartSchema = z.object({
   /** Unique among the course's parts. */
   key: z.string(),
   name: z.string(),
-  /** Every exercise of the part, browser and locked ones included; parts sum to the course total. */
-  points: z.object({ awarded: z.number(), available: z.number() }),
   /** The soonest deadline still ahead or just missed; null when none matters. */
   due: SidebarDueSchema.nullable(),
   isDefaultOpen: z.boolean(),
@@ -77,15 +76,6 @@ export const SidebarPartSchema = z.object({
 })
 
 export type SidebarPart = z.infer<typeof SidebarPartSchema>
-
-/** One segment of a segmented course meter: a part, as wide as its share of the points. */
-export const SidebarMeterSegmentSchema = z.object({
-  awarded: z.number(),
-  available: z.number(),
-  isLocked: z.boolean(),
-})
-
-export type SidebarMeterSegment = z.infer<typeof SidebarMeterSegmentSchema>
 
 /** What stops a course from working normally, with the one next step for it. */
 export const SidebarCourseProblemSchema = z.object({
@@ -106,9 +96,6 @@ export const SidebarCourseEntrySchema = z.object({
   backend: BackendKindSchema,
   /** Set only when another added course has the same title, e.g. "fi-FI", to tell them apart. */
   distinction: z.string().nullable(),
-  awardedPoints: z.number(),
-  availablePoints: z.number(),
-  segments: z.array(SidebarMeterSegmentSchema),
   /** This window is the course's workspace ("Open now"). */
   isOpenNow: z.boolean(),
   isShown: z.boolean(),
@@ -296,9 +283,6 @@ export const SidebarStateSchema = z.discriminatedUnion("screen", [
       id: CourseIdentifierSchema,
       title: z.string(),
       backend: BackendKindSchema,
-      awardedPoints: z.number(),
-      availablePoints: z.number(),
-      segments: z.array(SidebarMeterSegmentSchema),
       /** The course material on the web, for Open Course Material. */
       materialUrl: z.string().nullable(),
       /**

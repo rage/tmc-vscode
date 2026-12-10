@@ -124,6 +124,24 @@ const PAIRINGS: Pairing[] = [
   },
   { name: "focus ring", foreground: "var(--tmc-focus-border)", minimum: NON_TEXT },
   {
+    name: "popover edge",
+    foreground: "var(--tmc-focus-border)",
+    background: "var(--tmc-menu-background)",
+    minimum: NON_TEXT,
+  },
+  {
+    name: "link text in a popover",
+    foreground: "var(--tmc-link)",
+    background: "var(--tmc-menu-background)",
+    minimum: TEXT,
+  },
+  {
+    name: "current row marker",
+    foreground: "var(--tmc-focus-border)",
+    background: "var(--tmc-sidebar-background)",
+    minimum: NON_TEXT,
+  },
+  {
     name: "sidebar text",
     foreground: BODY_TEXT,
     background: "var(--tmc-sidebar-background)",
@@ -183,6 +201,7 @@ const UNPAIRED_COLOUR_TOKENS: Record<string, string> = {
   "--tmc-menu-border": "decorative",
   "--tmc-menu-selection-border": "transparent outside High Contrast, where the theme picks it",
   "--tmc-menu-shadow": "decorative",
+  "--tmc-scrim": "decorative: dims the page behind a popover, which names no content of its own",
   "--tmc-input-border": "as in VS Code's own inputs; the placeholder and icon mark the field",
   "--tmc-dropdown-border": "as in VS Code's own dropdowns; the chevron marks the control",
   "--tmc-indent-guide": "decorative",

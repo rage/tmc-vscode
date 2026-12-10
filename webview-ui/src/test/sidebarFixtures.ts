@@ -105,6 +105,7 @@ export const OSA4 = [
 const ACCESSIBLE: Record<SidebarExerciseStatus, string> = {
   notStarted: "not started",
   inProgress: "in progress",
+  testsPass: "tests pass, not submitted",
   grading: "grading",
   passed: "passed",
   closed: "closed",
@@ -151,15 +152,12 @@ interface ListOptions {
 
 function part(
   key: string,
-  awarded: number,
-  available: number,
   exercises: SidebarExerciseRow[],
   overrides: Partial<SidebarPart> = {},
 ): SidebarPart {
   return {
     key,
     name: key.replace("osa", "Osa "),
-    points: { awarded, available },
     due: null,
     isDefaultOpen: false,
     locked: null,
@@ -193,20 +191,14 @@ export function courseParts({
   return [
     part(
       "osa1",
-      14,
-      34,
       OSA1.map((name) => exerciseRow(name, "passed")),
     ),
     part(
       "osa2",
-      9,
-      33,
       OSA2.map((name) => exerciseRow(name, "passed")),
     ),
     part(
       "osa3",
-      8,
-      33,
       withCurrent(
         OSA3.map((name) => exerciseRow(name, OSA3_CLOSED.has(name) ? "closed" : "passed")),
         current,
@@ -215,34 +207,22 @@ export function courseParts({
     ),
     part(
       "osa4",
-      osa4Points,
-      38,
       withCurrent(
         OSA4.map((name, index) => exerciseRow(name, index < osa4Passed ? "passed" : "notStarted")),
         current,
       ),
       { isDefaultOpen: true, due: osa4Due },
     ),
-    part("osa5", 0, 34, [], {
+    part("osa5", [], {
       locked: { reason: `Opens at 9.75 points in Osa 4. You have ${osa4Points}.` },
     }),
-    part("osa6", 0, 30, [], { locked: { reason: null } }),
-    part("osa7", 0, 27, [], { locked: { reason: null } }),
+    part("osa6", [], { locked: { reason: null } }),
+    part("osa7", [], { locked: { reason: null } }),
   ]
-}
-
-function segmentsOf(parts: SidebarPart[]) {
-  return parts.map(({ points, locked }) => ({
-    awarded: points.awarded,
-    available: points.available,
-    isLocked: locked !== null,
-  }))
 }
 
 function courseEntry(
   title: string,
-  awarded: number,
-  partSizes: [number, number][],
   overrides: Partial<SidebarCourseEntry> = {},
 ): SidebarCourseEntry {
   return {
@@ -250,13 +230,6 @@ function courseEntry(
     title,
     backend: "mooc",
     distinction: null,
-    awardedPoints: awarded,
-    availablePoints: partSizes.reduce((sum, [, available]) => sum + available, 0),
-    segments: partSizes.map(([partAwarded, available]) => ({
-      awarded: partAwarded,
-      available,
-      isLocked: false,
-    })),
     isOpenNow: false,
     isShown: false,
     problem: null,
@@ -298,11 +271,8 @@ export function courseState(overrides: Partial<CourseState> = {}, list?: ListOpt
   const parts = courseParts(
     list ?? { current: { name: "Risulaatikko", status: "inProgress", statusText: "2 of 4 tests" } },
   )
-  const awarded = parts.reduce((sum, { points }) => sum + points.awarded, 0)
-  const shownEntry = courseEntry("Ohjelmoinnin perusteet 2027", awarded, [], {
+  const shownEntry = courseEntry("Ohjelmoinnin perusteet 2027", {
     id: COURSE_ID,
-    availablePoints: 229,
-    segments: segmentsOf(parts),
     isOpenNow: true,
     isShown: true,
   })
@@ -314,9 +284,6 @@ export function courseState(overrides: Partial<CourseState> = {}, list?: ListOpt
       id: COURSE_ID,
       title: "Ohjelmoinnin perusteet 2027",
       backend: "mooc",
-      awardedPoints: awarded,
-      availablePoints: 229,
-      segments: segmentsOf(parts),
       materialUrl: "https://ohjelmointi-27.mooc.fi",
       softDeadlinePenalty: null,
       actions: ["downloadAllExercises", "closeCompletedExercises", "removeCourse"],
@@ -324,41 +291,16 @@ export function courseState(overrides: Partial<CourseState> = {}, list?: ListOpt
     switchClosesOpenFolder: true,
     courses: [
       shownEntry,
-      courseEntry("Ohjelmoinnin jatkokurssi 2027", 0, [
-        [0, 30],
-        [0, 28],
-        [0, 26],
-        [0, 28],
-        [0, 26],
-        [0, 24],
-      ]),
-      courseEntry("Tietokantojen perusteet", 14, [
-        [10, 14],
-        [4, 16],
-        [0, 16],
-        [0, 14],
-      ]),
-      courseEntry("Data Analysis with Python 2026", 0, [], {
+      courseEntry("Ohjelmoinnin jatkokurssi 2027"),
+      courseEntry("Tietokantojen perusteet"),
+      courseEntry("Data Analysis with Python 2026", {
         problem: {
           kind: "notEnrolled",
           text: "You are no longer enrolled",
           action: "enrollAgain",
         },
       }),
-      courseEntry(
-        "Java Programming I",
-        96,
-        [
-          [36, 36],
-          [34, 34],
-          [26, 34],
-          [0, 34],
-          [0, 34],
-          [0, 34],
-          [0, 34],
-        ],
-        { id: makeTmcKind({ courseId: 600 }), backend: "tmc" },
-      ),
+      courseEntry("Java Programming I", { id: makeTmcKind({ courseId: 600 }), backend: "tmc" }),
     ],
     notices: [NEW_EXERCISES_NOTICE],
     parts,
@@ -462,6 +404,43 @@ export function deadlinePassedState(): CourseState {
       isOsa3Open: true,
     },
   )
+}
+
+/** Osa 4 with a row for each standing, the third one current. */
+export function rowStatusesState(): CourseState {
+  const state = courseState({ notices: [] })
+  const statuses: [SidebarExerciseStatus, string | null][] = [
+    ["notStarted", null],
+    ["inProgress", "1/2"],
+    ["testsPass", "Tests pass"],
+    ["grading", "Grading…"],
+    ["passed", "Passed 1/1"],
+    ["closed", "Deadline passed"],
+    ["inReview", "Awaiting review"],
+    ["downloading", "Downloading…"],
+    ["downloadFailed", "Download failed"],
+    ["removed", "Removed"],
+  ]
+  return {
+    ...state,
+    parts: state.parts.map((candidate) =>
+      candidate.key === "osa4"
+        ? {
+            ...candidate,
+            exercises: candidate.exercises.map((row, index) => {
+              const [status, statusText] = statuses[index] ?? ["notStarted", null]
+              return {
+                ...row,
+                status,
+                statusText,
+                isCurrent: index === 2,
+                accessibleStatus: ACCESSIBLE[status],
+              }
+            }),
+          }
+        : candidate,
+    ),
+  }
 }
 
 /** 6: another folder is open, so the block leads back to the course. */
