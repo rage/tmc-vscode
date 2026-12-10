@@ -12,7 +12,7 @@
 
 ### Changed
 
-- The sidebar's exercise block leads with Run Program (Run Tests for exercises not in Python) and Exercise Page. Run Tests, Get Help and Model Solution are buttons on the second row, with Log In to Submit or Next Exercise after them, and the rest is in the "…" menu.
+- The sidebar's exercise block leads with Run Program (Run Tests for exercises not in Python) and the "…" menu. Run Tests, Exercise Page, Get Help and Model Solution sit below it in two even columns, and Log In to Submit, Next Exercise or Course Home comes last.
 - Submit is offered on the results screen after every test run, as the main button when all tests pass. Before a run, it is in the sidebar's "…" menu and the command palette. The editor title bar no longer shows it.
 - The pass prompt on the results screen no longer has Not Now.
 - Running the tests again clears the old results at once and shows the run in progress, wherever you started it, and the new result is highlighted when it arrives.
