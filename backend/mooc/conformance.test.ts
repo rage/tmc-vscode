@@ -1412,6 +1412,58 @@ describe("mooc mock enrollment, answerability and ownership", () => {
     await assertRefused(await postUpload(passingId), "deadline_passed", "Exercise deadline passed.")
   })
 
+  test("numbers exercises by the course's mode, with gaps and the unserved count", async () => {
+    const exerciseId = passingExercise.slide.exercise_id
+    const listed = async (): Promise<
+      { exercise_number?: number; chapter?: { unserved_exercise_count?: number } }[]
+    > =>
+      (await (await authFetch(api(`/courses/${pythonCourse.id}/exercises`))).json()) as {
+        exercise_number?: number
+        chapter?: { unserved_exercise_count?: number }
+      }[]
+    const progressNumber = async (): Promise<number | undefined> =>
+      (
+        (await (await authFetch(api(`/courses/${pythonCourse.id}/progress`))).json()) as {
+          exercises: { exercise_number?: number }[]
+        }
+      ).exercises[0]?.exercise_number
+
+    assert.equal((await listed())[0]!.exercise_number, undefined)
+
+    mock.setExerciseChapter(exerciseId, { ...chapter, unserved_exercise_count: 2 })
+    mock.setCourseFields(pythonCourse.id, { exercise_numbering: "per_chapter" })
+    assert.equal((await listed())[0]!.exercise_number, 1)
+    assert.equal((await listed())[0]!.chapter?.unserved_exercise_count, 2)
+    assert.equal(await progressNumber(), 1)
+
+    mock.setExerciseNumber(exerciseId, 17)
+    mock.setCourseFields(pythonCourse.id, { exercise_numbering: "course_wide" })
+    assert.equal((await listed())[0]!.exercise_number, 17)
+    assert.equal(await progressNumber(), 17)
+    const single = (await (await authFetch(api(`/exercises/${exerciseId}`))).json()) as {
+      exercise_number?: number
+      chapter: { unserved_exercise_count?: number }
+    }
+    assert.equal(single.exercise_number, 17)
+    assert.equal(single.chapter.unserved_exercise_count, undefined)
+
+    mock.setExerciseNumber(exerciseId, null)
+    assert.equal((await listed())[0]!.exercise_number, undefined)
+  })
+
+  const revealedOfListed = async (): Promise<boolean | undefined> =>
+    (
+      (await (await authFetch(api(`/courses/${pythonCourse.id}/exercises`))).json()) as {
+        model_solution_revealed?: boolean
+      }[]
+    )[0]?.model_solution_revealed
+
+  test("a slide says whether its model solution is revealed", async () => {
+    assert.equal(await revealedOfListed(), false)
+    mock.setModelSolutionRevealed(pythonCourse.id, true)
+    assert.equal(await revealedOfListed(), true)
+  })
+
   test("a chapter that opens later hides its exercises without removing them", async () => {
     const exerciseId = passingExercise.slide.exercise_id
     mock.setExerciseChapter(exerciseId, { ...chapter, opens_at: "2100-01-01T00:00:00.000Z" })

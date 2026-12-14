@@ -134,6 +134,8 @@ interface MoocMockState {
   courseAccessById: Map<string, Exclude<MockCourseAccess, "open">>
   /** The chapter a teacher has put an exercise in; fixtures are in none. */
   chapterByExerciseId: Map<string, MockChapter>
+  /** Numbers a test set over the ones counted from the material; `null` is an exercise with none. */
+  exerciseNumberOverrides: Map<string, number | null>
   /** Where chapter locking's teacher review has an exercise; fixtures have none. */
   reviewByExerciseId: Map<string, MockReview>
   /** What a course's review process reports for an exercise; fixtures have none. */
@@ -228,6 +230,7 @@ const createMoocMockState = (baseUrl: string): MoocMockState => ({
   areConnectionsDropped: false,
   modelSolutionRevealedCourseIds: new Set(),
   chapterByExerciseId: new Map(),
+  exerciseNumberOverrides: new Map(),
   uploadsById: new Map(),
   uploadBytesByStoredName: new Map(),
   expireNextUpload: false,
@@ -283,7 +286,7 @@ export type ReviewingStage =
 export type MockCourseFields = Pick<
   Course,
   "language_code" | "moved_to_course_id" | "closed_at" | "successor_course_id"
-> & { is_staff?: boolean }
+> & { is_staff?: boolean; exercise_numbering?: NonNullable<Course["exercise_numbering"]> }
 
 /** Whether students may reach a course, see {@link MoocMockControls.setCourseAccess}. */
 export type MockCourseAccess = "open" | "forbidden" | "deleted"
@@ -359,6 +362,11 @@ export interface MoocMockControls {
   setExerciseRemoved: (exerciseId: string, removed: boolean) => boolean
   /** Puts a fixture exercise in a chapter, or in none with `undefined`; false for an unknown one. */
   setExerciseChapter: (exerciseId: string, chapter: MockChapter | undefined) => boolean
+  /**
+   * Gives an exercise `number` instead of its position in the material, which makes a gap; `null`
+   * gives it none, `undefined` restores the counted one. False for an unknown exercise.
+   */
+  setExerciseNumber: (exerciseId: string, number: number | null | undefined) => boolean
   /** Puts a fixture exercise in chapter locking's teacher review, or out with `undefined`. */
   setExerciseReview: (exerciseId: string, review: MockReview | undefined) => boolean
   /** Sets what the review process reports for an exercise, or clears it; false for an unknown one. */
@@ -539,6 +547,7 @@ const createMoocMockControls = (
     state.removedExerciseIds.clear()
     state.courseAccessById.clear()
     state.chapterByExerciseId.clear()
+    state.exerciseNumberOverrides.clear()
     state.reviewByExerciseId.clear()
     state.reviewProgressByExerciseId.clear()
     state.endedExamIds.clear()
@@ -687,6 +696,17 @@ const createMoocMockControls = (
       state.removedExerciseIds.add(exerciseId)
     } else {
       state.removedExerciseIds.delete(exerciseId)
+    }
+    return true
+  },
+  setExerciseNumber: (exerciseId, number) => {
+    if (!state.fixtures.exerciseById.has(exerciseId)) {
+      return false
+    }
+    if (number === undefined) {
+      state.exerciseNumberOverrides.delete(exerciseId)
+    } else {
+      state.exerciseNumberOverrides.set(exerciseId, number)
     }
     return true
   },
@@ -992,6 +1012,48 @@ export interface MockChapter {
   locking_status: "unlocked" | "completed_and_locked" | "not_unlocked_yet" | null
   /** Why a locked chapter takes no submissions; the host sends one with every locked status. */
   lock?: ChapterLock | null
+  /** What `courses/{id}/exercises` reports of the chapter's exercises it leaves out. */
+  unserved_exercise_count?: number | null
+}
+
+/**
+ * The exercise's number as the course's `exercise_numbering` reads, or `undefined` for none:
+ * its position among the course's remaining exercises, in the chapter or the whole course,
+ * unless a test set one. Exam exercises have none.
+ */
+const exerciseNumberOf = (state: MoocMockState, exerciseId: string): number | undefined => {
+  const course = state.courseByExerciseId.get(exerciseId)
+  const mode = course?.course.exercise_numbering ?? "off"
+  if (!course || mode === "off" || examOfExercise(state, exerciseId)) {
+    return undefined
+  }
+  const override = state.exerciseNumberOverrides.get(exerciseId)
+  if (override !== undefined) {
+    return override ?? undefined
+  }
+  const chapterId = state.chapterByExerciseId.get(exerciseId)?.id
+  const counted = remainingExercises(state, course).filter(
+    (e) =>
+      mode === "course_wide" ||
+      state.chapterByExerciseId.get(e.slide.exercise_id)?.id === chapterId,
+  )
+  const position = counted.findIndex((e) => e.slide.exercise_id === exerciseId)
+  return position < 0 || (mode === "per_chapter" && chapterId === undefined)
+    ? undefined
+    : position + 1
+}
+
+const numberFieldOf = (state: MoocMockState, exerciseId: string): { exercise_number?: number } => {
+  const number = exerciseNumberOf(state, exerciseId)
+  return number === undefined ? {} : { exercise_number: number }
+}
+
+/** The slide with its chapter's count of exercises the list leaves out, as that list reports it. */
+const withUnservedCount = (state: MoocMockState, slide: ExerciseSlide): ExerciseSlide => {
+  const count = state.chapterByExerciseId.get(slide.exercise_id)?.unserved_exercise_count
+  return slide.chapter && count !== undefined && count !== null
+    ? { ...slide, chapter: { ...slide.chapter, unserved_exercise_count: count } }
+    : slide
 }
 
 /** Whether the exercise's chapter opens later, which hides the exercise from the student. */
@@ -1009,13 +1071,14 @@ const slideInChapter = (state: MoocMockState, slide: ExerciseSlide): ExerciseSli
   if (exam) {
     return { ...slide, deadline: exam.answerableUntil }
   }
+  const numbered = { ...slide, ...numberFieldOf(state, slide.exercise_id) }
   const chapter = state.chapterByExerciseId.get(slide.exercise_id)
   if (!chapter) {
-    return slide
+    return numbered
   }
   const { id, name, chapter_number, locking_status, lock } = chapter
   return {
-    ...slide,
+    ...numbered,
     deadline: slide.deadline ?? chapter.deadline,
     chapter: { id, name, chapter_number, locking_status, ...(lock ? { lock } : {}) },
   }
@@ -1298,6 +1361,7 @@ const exerciseProgress = (state: MoocMockState, exerciseId: string): unknown => 
     tries_left: limit === undefined ? null : Math.max(limit - records.length, 0),
     pending_teacher_review: pendingReview,
     exercise_locked: isExerciseLocked(state, exerciseId),
+    ...numberFieldOf(state, exerciseId),
     ...state.reviewProgressByExerciseId.get(exerciseId),
   }
 }
@@ -1566,7 +1630,11 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       return ok(
         remainingExercises(state, found)
           .filter((e) => !isInClosedChapter(state, e.slide.exercise_id))
-          .map((e) => clientServableSlide(slideInChapter(state, e.slide)))
+          .map((e) => ({
+            ...clientServableSlide(slideInChapter(state, e.slide)),
+            model_solution_revealed: modelSolutionRevealed(state, e),
+          }))
+          .map((slide) => withUnservedCount(state, slide))
           .filter((slide) => slide.tasks.length > 0),
       )
     },
@@ -1667,12 +1735,13 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
         return closed
       }
       // Exams reveal no model solutions.
-      const slide = clientServableSlide(
-        slideInChapter(
-          state,
-          examOfExercise(state, id) ? exercise.slide : revealModelSolutions(state, exercise),
+      const isExam = examOfExercise(state, id) !== undefined
+      const slide = {
+        ...clientServableSlide(
+          slideInChapter(state, isExam ? exercise.slide : revealModelSolutions(state, exercise)),
         ),
-      )
+        model_solution_revealed: !isExam && modelSolutionRevealed(state, exercise),
+      }
       if (slide.tasks.length === 0) {
         // The exercise exists and the student is on its course, but nothing in it can be
         // rendered here: the host reports 404, not 422.
@@ -2400,6 +2469,25 @@ export const registerMoocRoutes = (
     res.status(204).end()
   })
 
+  app.post("/mooc-mock/set-exercise-number", json, (req, res) => {
+    const { exercise_id: exerciseId, number } = (req.body ?? {}) as {
+      exercise_id?: unknown
+      number?: unknown
+    }
+    if (
+      typeof exerciseId !== "string" ||
+      (number !== undefined && number !== null && typeof number !== "number")
+    ) {
+      res.status(400).json({ error: "exercise_id must be a string and number a number or null" })
+      return
+    }
+    if (!controls.setExerciseNumber(exerciseId, number)) {
+      res.status(404).json({ error: `no such exercise: ${exerciseId}` })
+      return
+    }
+    res.status(204).end()
+  })
+
   app.post("/mooc-mock/set-exercise-chapter", json, (req, res) => {
     const { exercise_id: exerciseId, chapter } = (req.body ?? {}) as {
       exercise_id?: unknown
@@ -2419,6 +2507,7 @@ export const registerMoocRoutes = (
     }
     const set = chapter
       ? {
+          unserved_exercise_count: chapter.unserved_exercise_count ?? null,
           id: chapter.id,
           name: chapter.name,
           chapter_number: chapter.chapter_number,
