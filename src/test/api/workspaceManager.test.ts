@@ -157,6 +157,12 @@ function openDocument(fileName: string, languageId: string): WorkspaceManager {
   return manager
 }
 
+const foldersShown = (): { path: string; name?: string }[] =>
+  updateWorkspaceFolders.mock.lastCall!.slice(3).map((folder) => {
+    const { uri, name } = folder as { uri: vscode.Uri; name?: string }
+    return { path: path.basename(uri.fsPath), ...(name === undefined ? {} : { name }) }
+  })
+
 suite("WorkspaceManager class", function () {
   beforeEach(function () {
     resources = new Resources(WORKSPACE_FILE_FOLDER, PROJECTS_DIRECTORY)
@@ -275,6 +281,187 @@ suite("WorkspaceManager class", function () {
       await manager.setExercises([{ ...open, uri: vscode.Uri.file(open.uri.fsPath) }])
 
       expect(changed).not.toHaveBeenCalled()
+    })
+  })
+
+  suite("Explorer order and labels", function () {
+    const courseSlug = "course"
+    const labeled = (
+      slug: string,
+      displayName: string | undefined,
+      order: number | undefined,
+    ): WorkspaceExercise => ({
+      ...exercise("mooc", courseSlug, slug, ExerciseStatus.Open),
+      displayName,
+      order,
+    })
+    const first = labeled("zeta", "1.1 Zeta", 0)
+    const second = labeled("alpha", "1.2 Alpha", 1)
+
+    function openCourseWorkspace(shown: WorkspaceExercise[] = []): WorkspaceManager {
+      openWorkspaceFile(workspaceFileName(courseSlug, "mooc"))
+      stubWorkspace("workspaceFolders", [
+        rootFolder,
+        ...shown.map((x) => folderOf(x.uri, x.exerciseSlug)),
+      ])
+      // VS Code shows what it was last given.
+      updateWorkspaceFolders.mockImplementation((_start, _deleteCount, ...folders) => {
+        stubWorkspace(
+          "workspaceFolders",
+          folders.map((folder, index) => ({
+            index,
+            uri: folder.uri,
+            name: (folder as { name?: string }).name ?? path.basename(folder.uri.fsPath),
+          })),
+        )
+        notifyFolderChange({ added: [], removed: [] })
+        return true
+      })
+      return new WorkspaceManager(resources, persistForCourse)
+    }
+
+    test("lists the roots in material order under their display names, the root first", async function () {
+      const manager = openCourseWorkspace()
+
+      await manager.setExercises([second, first], true, true)
+
+      expect(foldersShown()).toEqual([
+        { path: "zeta", name: "1.1 Zeta" },
+        { path: "alpha", name: "1.2 Alpha" },
+      ])
+      expect(updateWorkspaceFolders.mock.lastCall![2]!.uri.fsPath).toBe(
+        resources.workspaceRootFolder.fsPath,
+      )
+    })
+
+    test("puts roots outside the stored list last, by folder name, under their folder names", async function () {
+      const manager = openCourseWorkspace()
+      const removedB = labeled("b_removed", undefined, undefined)
+      const removedA = labeled("a_removed", undefined, undefined)
+
+      await manager.setExercises([removedB, second, removedA, first], true, true)
+
+      expect(foldersShown().map((x) => x.name)).toEqual([
+        "1.1 Zeta",
+        "1.2 Alpha",
+        "a_removed",
+        "b_removed",
+      ])
+    })
+
+    test("leaves a tmc course's folders alphabetical and unlabeled", async function () {
+      openWorkspaceFile(workspaceFileName(courseSlug, "tmc"))
+      stubWorkspace("workspaceFolders", [rootFolder])
+      const manager = new WorkspaceManager(resources, persistForCourse)
+
+      await manager.setExercises(
+        ["b", "a"].map((slug) => exercise("tmc", courseSlug, slug, ExerciseStatus.Open)),
+        true,
+        true,
+      )
+
+      expect(foldersShown()).toEqual([{ path: "a" }, { path: "b" }])
+    })
+
+    test("moves no folder when only the fetched numbers changed, until a refresh asks", async function () {
+      const manager = openCourseWorkspace([first, second])
+      await manager.setExercises([first, second], true, true)
+      updateWorkspaceFolders.mockClear()
+      const renumbered = [
+        { ...first, displayName: "1.2 Zeta", order: 1 },
+        { ...second, displayName: "1.1 Alpha", order: 0 },
+      ]
+
+      await manager.setExercises(renumbered)
+      expect(updateWorkspaceFolders).not.toHaveBeenCalled()
+
+      await manager.setExercises(renumbered, true, true)
+      expect(foldersShown()).toEqual([
+        { path: "alpha", name: "1.1 Alpha" },
+        { path: "zeta", name: "1.2 Zeta" },
+      ])
+    })
+
+    test("keeps the applied labels when a folder is rewritten for another reason", async function () {
+      const manager = openCourseWorkspace([first, second])
+      await manager.setExercises([first, second], true, true)
+      updateWorkspaceFolders.mockClear()
+      stubWorkspace("workspaceFolders", [rootFolder, folderOf(first.uri, "1.1 Zeta")])
+
+      await manager.setExercises([
+        { ...first, displayName: "9.9 Zeta" },
+        { ...second, displayName: "9.9 Alpha", order: 5 },
+      ])
+
+      expect(foldersShown()).toEqual([
+        { path: "zeta", name: "1.1 Zeta" },
+        { path: "alpha", name: "1.2 Alpha" },
+      ])
+    })
+
+    test("gives an exercise first seen between refreshes its current label at its material place", async function () {
+      const manager = openCourseWorkspace([first])
+      await manager.setExercises([first], true, true)
+      updateWorkspaceFolders.mockClear()
+
+      await manager.setExercises([{ ...second, order: 0 }, first])
+
+      expect(foldersShown()).toEqual([
+        { path: "alpha", name: "1.2 Alpha" },
+        { path: "zeta", name: "1.1 Zeta" },
+      ])
+    })
+
+    test("rewrites nothing when the labels and order are already shown", async function () {
+      const manager = openCourseWorkspace([first, second])
+      stubWorkspace("workspaceFolders", [
+        rootFolder,
+        folderOf(first.uri, "1.1 Zeta"),
+        folderOf(second.uri, "1.2 Alpha"),
+      ])
+
+      await manager.setExercises([first, second], true, true)
+
+      expect(updateWorkspaceFolders).not.toHaveBeenCalled()
+    })
+
+    test("rewrites for a label change alone, and waits for the change event", async function () {
+      const manager = openCourseWorkspace([first, second])
+      stubWorkspace("workspaceFolders", [
+        rootFolder,
+        folderOf(first.uri, "zeta"),
+        folderOf(second.uri, "1.2 Alpha"),
+      ])
+
+      const result = await manager.setExercises([first, second], true, true)
+
+      expect(result.ok).toBe(true)
+      expect(updateWorkspaceFolders).toHaveBeenCalledOnce()
+    })
+
+    test("waits for no folder change event when VS Code refuses the rewrite", async function () {
+      const manager = openCourseWorkspace()
+      stubWorkspace("updateWorkspaceFolders", () => false)
+
+      const result = await manager.setExercises([first, second], true, true)
+
+      expect(result.err).toBe(true)
+      expect(folderChangeListeners.size).toBe(1)
+    })
+
+    test("writes the labels and order into the workspace file it prepares to open", async function () {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), "explorer-layout-"))
+      onTestFinished(() => fs.rmSync(directory, { recursive: true, force: true }))
+      const tempResources = new Resources(directory, PROJECTS_DIRECTORY)
+      const manager = new WorkspaceManager(tempResources, persistForCourse)
+      await manager.setExercises([second, first])
+
+      await manager.prepareWorkspaceFileToOpen(courseSlug, "mooc", false)
+
+      const written = jsonc.parse(
+        fs.readFileSync(tempResources.getWorkspaceFilePath(courseSlug, "mooc"), "utf-8"),
+      ) as { folders: { path: string; name?: string }[] }
+      expect(written.folders.map((x) => x.name)).toEqual([undefined, "1.1 Zeta", "1.2 Alpha"])
     })
   })
 

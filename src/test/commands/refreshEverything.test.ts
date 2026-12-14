@@ -3,6 +3,7 @@ import { onTestFinished, vi } from "vitest"
 
 import { CourseIdentifier, LocalCourseData } from "../../../shared/lib"
 import { downloadNewExercisesForCourse } from "../../actions/downloadNewExercisesForCourse"
+import { refreshLocalExercises } from "../../actions/refreshLocalExercises"
 import type { ReadyActionContext, ReadyStartup } from "../../actions/types"
 import { updateCourse } from "../../actions/updateCourse"
 import type Dialog from "../../api/dialog"
@@ -523,6 +524,20 @@ suite("refreshEverything's new-exercises prompt", function () {
 })
 
 suite("refreshCourses command", function () {
+  test("moves Explorer's exercise folders to the fetched names, which no background refresh does", async function () {
+    const [actionContext] = contextWithCourses([tmcCourse(1, 0, [])])
+    vi.mocked(refreshLocalExercises).mockClear()
+
+    await refreshEverything(actionContext, { silent: true })
+    await refreshCourses(actionContext)
+
+    expect(
+      vi
+        .mocked(refreshLocalExercises)
+        .mock.calls.map(([, , isExplorerRefresh]) => isExplorerRefresh),
+    ).toEqual([undefined, true])
+  })
+
   test("waits for a background refresh instead of refusing", async function () {
     let release!: () => void
     const blocked = new Promise<void>((resolve) => {

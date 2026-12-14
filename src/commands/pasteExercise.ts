@@ -2,6 +2,7 @@ import { Ok } from "ts-results"
 import type * as vscode from "vscode"
 
 import type { ReadyActionContext } from "../actions/types"
+import { displayNameOf } from "../api/workspaceManager"
 import { runForExercise } from "./runForExercise"
 import { showExerciseResults } from "./showExerciseResults"
 
@@ -28,9 +29,9 @@ export async function pasteExercise(
       trustedCommand: "tmc.pasteExercise",
       needsCourseWorkspace: true,
       retryOffer: (exercise) => ({
-        message: `Send ${exercise.exerciseSlug} to get help? You get a link your teacher or classmates can open.`,
+        message: `Send ${displayNameOf(exercise)} to get help? You get a link your teacher or classmates can open.`,
         action: "Get Help",
-        expiredMessage: `Nothing was sent. Use Get Help on ${exercise.exerciseSlug} again to send your current code.`,
+        expiredMessage: `Nothing was sent. Use Get Help on ${displayNameOf(exercise)} again to send your current code.`,
       }),
     },
   )

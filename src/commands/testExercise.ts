@@ -3,6 +3,7 @@ import type * as vscode from "vscode"
 
 import { ActionKeys } from "../../shared/lib"
 import type { ReadyActionContext } from "../actions/types"
+import { displayNameOf } from "../api/workspaceManager"
 import type { ExerciseTestController } from "../testing/exerciseTestController"
 import { runForExercise } from "./runForExercise"
 
@@ -29,7 +30,7 @@ export async function testExercise(
       // The AI check before the test run exists can write settings; the run holds the exercise.
       action: (exercise) => ({
         key: ActionKeys.testRequest(exercise.id),
-        label: `Testing ${exercise.exerciseSlug}`,
+        label: `Testing ${displayNameOf(exercise)}`,
         feedback: { kind: "statusBar" },
         screen: { kind: "testResults" },
         whenRunning: "join",

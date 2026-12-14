@@ -3,6 +3,7 @@ import type * as vscode from "vscode"
 import { cleanExercise as cleanExerciseAction } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { failure } from "../api/withOperation"
+import { displayNameOf } from "../api/workspaceManager"
 import { exerciseOperation } from "../ui/actionRegistry"
 import { runForExercise } from "./runForExercise"
 
@@ -23,7 +24,7 @@ export async function cleanExercise(
       if (result.err) {
         return failure("Could not clean the exercise.", result.val)
       }
-      actionContext.dialog.statusMessage(`Cleaned ${exercise.exerciseSlug}.`)
+      actionContext.dialog.statusMessage(`Cleaned ${displayNameOf(exercise)}.`)
       return result
     },
     {
@@ -32,7 +33,7 @@ export async function cleanExercise(
         exerciseOperation(
           exercise.id,
           "cleaning",
-          `Deleting the generated files of ${exercise.exerciseSlug}`,
+          `Deleting the generated files of ${displayNameOf(exercise)}`,
           { kind: "notification" },
         ),
     },

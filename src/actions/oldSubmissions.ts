@@ -9,6 +9,7 @@ import type { ExerciseIdentifier, SubmissionHistoryEntry } from "../../shared/li
 import { assertUnreachable, makeMoocKind, makeTmcKind, match, unwrap } from "../../shared/lib"
 import type { RestoreTarget } from "../api/langs"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import type { ActionRun } from "../ui/actionRegistry"
 import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { formatTimestamp, parseDate } from "../utilities/dateDeadline"
@@ -198,7 +199,7 @@ export async function restoreOldSubmission(
   const spec = exerciseOperation(
     exercise.id,
     "restoring",
-    `Restoring a submission of ${exercise.exerciseSlug}`,
+    `Restoring a submission of ${displayNameOf(exercise)}`,
     { kind: "screen", screen: resultsScreenOf(exercise) },
   )
   return actionRegistry.start(spec, restore)

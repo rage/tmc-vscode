@@ -54,7 +54,7 @@
 
   const partKey = (part: SidebarPart) => `part:${part.key}`
   const exerciseKey = (id: ExerciseId) => `exercise:${ExerciseIdentifier.key(id)}`
-  const browserKey = (part: SidebarPart) => `browser:${part.key}`
+  const unlistedKey = (part: SidebarPart) => `unlisted:${part.key}`
 
   // The rows the keyboard walks, in screen order, with what each one's keys do.
   interface Row {
@@ -77,7 +77,7 @@
       if (!isOpen(part)) {
         return [header]
       }
-      const browserUrl = part.browserExercises?.url
+      const browserUrl = part.unlistedExercises?.url
       return [
         header,
         ...part.exercises.map((exercise) => ({
@@ -85,10 +85,10 @@
           part,
           activate: () => send({ kind: "exercise", exerciseId: exercise.id, action: "open" }),
         })),
-        ...(part.browserExercises && part.browserExercises.count > 0
+        ...(part.unlistedExercises && part.unlistedExercises.count > 0
           ? [
               {
-                key: browserKey(part),
+                key: unlistedKey(part),
                 part,
                 activate: () => {
                   if (browserUrl) {
@@ -238,8 +238,8 @@
     await reveal(part?.key ?? null, [exerciseId])
   }
 
-  function browserText(count: number): string {
-    return count === 1 ? "1 exercise, on the course page" : `${count} exercises, on the course page`
+  function unlistedText(count: number): string {
+    return `${count} more not in VS Code`
   }
 </script>
 
@@ -321,9 +321,9 @@
               >{/if}
           </li>
         {/each}
-        {#if part.browserExercises && part.browserExercises.count > 0}
-          {@const url = part.browserExercises.url}
-          {@const rowKey = browserKey(part)}
+        {#if part.unlistedExercises && part.unlistedExercises.count > 0}
+          {@const url = part.unlistedExercises.url}
+          {@const rowKey = unlistedKey(part)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li
             class="row exercise-row is-off"
@@ -335,7 +335,7 @@
             onclick={() => url && onopenlink(url)}
           >
             <vscode-icon name="link-external" aria-hidden="true"></vscode-icon>
-            <span class="label">{browserText(part.browserExercises.count)}</span>
+            <span class="label">{unlistedText(part.unlistedExercises.count)}</span>
           </li>
         {/if}
       {/if}

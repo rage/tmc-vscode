@@ -7,6 +7,7 @@ import type { ReadyActionContext } from "../actions/types"
 import type { Warned } from "../api/withOperation"
 import { failure, reportFailureIn } from "../api/withOperation"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import { isSubmitRefusal } from "../errors"
 import type { ExerciseTestController } from "../testing/exerciseTestController"
 import type { ActionRun } from "../ui/actionRegistry"
@@ -32,7 +33,7 @@ async function confirmLastTry(
     return "unasked"
   }
   const isConfirmed = await run.ask(
-    actionContext.dialog.confirm(`This is your last try on ${exercise.exerciseSlug}. Submit?`, {
+    actionContext.dialog.confirm(`This is your last try on ${displayNameOf(exercise)}. Submit?`, {
       confirmLabel: "Submit",
       detail:
         "Its score is final after this submission. Run Tests checks your code without using a try.",
@@ -59,7 +60,7 @@ async function confirmMissingFiles(
   const what = missing.length === 1 ? `${missing[0]} is` : `${missing.length} files are`
   const choice = await run.ask(
     actionContext.dialog.choose(
-      `${what} missing from ${exercise.exerciseSlug}. Submit anyway?`,
+      `${what} missing from ${displayNameOf(exercise)}. Submit anyway?`,
       {
         detail:
           (missing.length === 1 ? "" : `Missing: ${missing.join(", ")}. `) +
@@ -147,13 +148,13 @@ export async function submitExercise(
         exerciseOperation(
           exercise.id,
           "submitting",
-          `Checking ${exercise.exerciseSlug} before submitting`,
+          `Checking ${displayNameOf(exercise)} before submitting`,
           { kind: "screen", screen: resultsScreenOf(exercise) },
         ),
       retryOffer: (exercise) => ({
-        message: `Submit ${exercise.exerciseSlug} now?`,
+        message: `Submit ${displayNameOf(exercise)} now?`,
         action: "Submit",
-        expiredMessage: `Nothing was sent. Submit ${exercise.exerciseSlug} again to send your current code.`,
+        expiredMessage: `Nothing was sent. Submit ${displayNameOf(exercise)} again to send your current code.`,
       }),
     },
   )

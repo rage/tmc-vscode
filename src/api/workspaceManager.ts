@@ -52,8 +52,37 @@ export interface WorkspaceExercise {
    * kebab-cases for its folder, so this need not equal any stored name.
    */
   exerciseSlug: string
+  /**
+   * The name the course material gives it, numbered as the course numbers; absent when no stored
+   * exercise names it, as for one removed from the course. See {@link displayNameOf}.
+   */
+  displayName?: string | undefined
+  /**
+   * Its place in the course's material order, from 0; absent sorts after every listed exercise.
+   * Orders its folder in Explorer; see {@link WorkspaceManager.setExercises}.
+   */
+  order?: number | undefined
   status: ExerciseStatus
   uri: vscode.Uri
+}
+
+/** The name to show the student for `exercise`: its material name, else its folder name. */
+export function displayNameOf(
+  exercise: Pick<WorkspaceExercise, "exerciseSlug" | "displayName">,
+): string {
+  return exercise.displayName ?? exercise.exerciseSlug
+}
+
+/** How a mooc exercise's root is listed in Explorer: the label and place it was last given. */
+interface ExplorerLayout {
+  label: string | undefined
+  order: number | undefined
+}
+
+/** A workspace folder entry for an exercise root; `name` labels it in Explorer. */
+interface ExerciseRoot {
+  uri: vscode.Uri
+  name?: string
 }
 
 /**
@@ -185,6 +214,9 @@ export default class WorkspaceManager implements vscode.Disposable {
   // `ExerciseIdentifier.key`. Replace all three together.
   private _exercisesByPath: Map<string, WorkspaceExercise>
   private _exercisesById: Map<string, WorkspaceExercise>
+  // What Explorer shows, by `ExerciseIdentifier.key`. `_exercises` carries the latest course data;
+  // the two meet only when a refresh is asked for, so a poll never moves a folder under the student.
+  private _appliedLayout = new Map<string, ExplorerLayout>()
   private readonly _resources: Resources
   private readonly _disposables: vscode.Disposable[]
   private readonly _persistClosedExercises: PersistClosedCourseExercises
@@ -309,10 +341,14 @@ export default class WorkspaceManager implements vscode.Disposable {
    * until a call with it `true`.
    *
    * Fires {@link onDidChangeExercises} only when an exercise differs from the one known before.
+   *
+   * @param isExplorerRefresh Re-reads the Explorer labels and order from `exercises`. Otherwise
+   * the ones already applied stay, and an exercise without any gets its current ones.
    */
   public async setExercises(
     exercises: WorkspaceExercise[],
     isClosedStateKnown = true,
+    isExplorerRefresh = false,
   ): Promise<Result<void, Error>> {
     const isChanged = !WorkspaceManager._isSameExercises(this._exercises, exercises)
     const known = new Set(this._exercises.map((x) => ExerciseIdentifier.key(x.id)))
@@ -325,6 +361,7 @@ export default class WorkspaceManager implements vscode.Disposable {
     this._exercises = exercises
     this._exercisesByPath = WorkspaceManager._indexByPath(exercises)
     this._exercisesById = WorkspaceManager._indexById(exercises)
+    this._updateAppliedLayout(isExplorerRefresh)
     this._recordedClosedExercises = WorkspaceManager._closedByCourse(exercises)
     this._isClosedStateKnown = isClosedStateKnown
     if (isChanged) {
@@ -360,6 +397,8 @@ export default class WorkspaceManager implements vscode.Disposable {
           a.backend === b.backend &&
           a.courseSlug === b.courseSlug &&
           a.exerciseSlug === b.exerciseSlug &&
+          a.displayName === b.displayName &&
+          a.order === b.order &&
           a.status === b.status &&
           a.uri.fsPath === b.uri.fsPath
         )
@@ -501,9 +540,10 @@ export default class WorkspaceManager implements vscode.Disposable {
     backend: BackendKind,
     isAiOff: boolean,
   ): Promise<string[]> {
-    return this._workspaceFileWrites.run(() =>
-      this._prepareWorkspaceFile(courseSlug, backend, isAiOff),
-    )
+    return this._workspaceFileWrites.run(() => {
+      this._updateAppliedLayout(true)
+      return this._prepareWorkspaceFile(courseSlug, backend, isAiOff)
+    })
   }
 
   private async _prepareWorkspaceFile(
@@ -516,7 +556,10 @@ export default class WorkspaceManager implements vscode.Disposable {
     const text = await readRepairedWorkspaceFile(workspaceFile)
     const folders = [
       { path: WORKSPACE_ROOT_FOLDER_NAME },
-      ...this._openExerciseFolders(courseSlug, backend).map((uri) => ({ path: uri.fsPath })),
+      ...this._openExerciseRoots(courseSlug, backend).map(({ uri, name }) => ({
+        path: uri.fsPath,
+        ...(name === undefined ? {} : { name }),
+      })),
     ]
     const formattingOptions = { insertSpaces: true, tabSize: 2 }
     let prepared = jsonc.applyEdits(
@@ -822,7 +865,8 @@ export default class WorkspaceManager implements vscode.Disposable {
   }
 
   /**
-   * Puts `.tmc` first in the open course workspace, then its open exercises alphanumerically.
+   * Puts `.tmc` first in the open course workspace, then its open exercises in the applied
+   * Explorer order, with the applied labels.
    *
    * Settles once VS Code accepts or refuses the new folders, not when it has saved them;
    * later workspace file writes still wait for the save.
@@ -843,15 +887,51 @@ export default class WorkspaceManager implements vscode.Disposable {
     })
   }
 
-  /** The folders of the course's open exercises, in the order its workspace lists them. */
-  private _openExerciseFolders(courseSlug: string, backend: BackendKind): vscode.Uri[] {
+  /**
+   * The course's open exercises as workspace roots, in the order its workspace lists them: the
+   * applied order, then the folder name for those without one. Only a mooc root gets a label.
+   */
+  private _openExerciseRoots(courseSlug: string, backend: BackendKind): ExerciseRoot[] {
     return this._exercises
       .filter(
         (x) =>
           x.courseSlug === courseSlug && x.backend === backend && x.status === ExerciseStatus.Open,
       )
-      .toSorted((a, b) => a.exerciseSlug.localeCompare(b.exerciseSlug))
-      .map((x) => x.uri)
+      .map((exercise) => ({ exercise, layout: this._layoutOf(exercise) }))
+      .toSorted(
+        (a, b) =>
+          (a.layout.order ?? Infinity) - (b.layout.order ?? Infinity) ||
+          a.exercise.exerciseSlug.localeCompare(b.exercise.exerciseSlug),
+      )
+      .map(({ exercise, layout }) => ({
+        uri: exercise.uri,
+        ...(layout.label === undefined ? {} : { name: layout.label }),
+      }))
+  }
+
+  private _layoutOf(exercise: WorkspaceExercise): ExplorerLayout {
+    return (
+      this._appliedLayout.get(ExerciseIdentifier.key(exercise.id)) ??
+      WorkspaceManager._latestLayout(exercise)
+    )
+  }
+
+  private static _latestLayout(exercise: WorkspaceExercise): ExplorerLayout {
+    return {
+      label: exercise.backend === "mooc" ? displayNameOf(exercise) : undefined,
+      order: exercise.order,
+    }
+  }
+
+  /** Keeps the applied layout of the known exercises, or takes the latest for all of them. */
+  private _updateAppliedLayout(isTakingLatest: boolean): void {
+    this._appliedLayout = new Map(
+      this._exercises.map((exercise) => {
+        const key = ExerciseIdentifier.key(exercise.id)
+        const applied = isTakingLatest ? undefined : this._appliedLayout.get(key)
+        return [key, applied ?? WorkspaceManager._latestLayout(exercise)]
+      }),
+    )
   }
 
   /** @returns Once VS Code accepted the new folders, the wait for it to save them. */
@@ -864,14 +944,18 @@ export default class WorkspaceManager implements vscode.Disposable {
     }
 
     const rootFolder = this._resources.workspaceRootFolder
-    const openExercises = this._openExerciseFolders(
+    const openExercises = this._openExerciseRoots(
       activeCourseWorkspace.slug,
       activeCourseWorkspace.backend,
-    ).map((uri) => ({ uri }))
-    const correctStructure = [{ uri: rootFolder }, ...openExercises]
+    )
+    const correctStructure: ExerciseRoot[] = [{ uri: rootFolder }, ...openExercises]
     if (
       _.zip(correctStructure, workspaceFolders).every(
-        ([a, b]) => a !== undefined && b !== undefined && isSamePath(a.uri.fsPath, b.uri.fsPath),
+        ([a, b]) =>
+          a !== undefined &&
+          b !== undefined &&
+          isSamePath(a.uri.fsPath, b.uri.fsPath) &&
+          (a.name === undefined || a.name === b.name),
       )
     ) {
       Logger.debug("Workspace refresh was a no-op.")

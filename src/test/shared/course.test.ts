@@ -1,10 +1,12 @@
-import type { LocalCourseExercise, SharedMoocCourseExercise } from "../../../shared/lib"
+import type { MoocClosedChapter, SharedMoocCourseExercise } from "../../../shared/lib"
 import {
   chapterLockText,
+  formatExerciseName,
   submitRefusalIcon,
   submitRefusalLabel,
   isSoftDeadlineBinding,
   LocalCourseData,
+  LocalCourseExercise,
   makeMoocKind,
   makeTmcKind,
   moocCourseUrlOf,
@@ -15,6 +17,81 @@ import {
   submitRefusalSentence,
   triesLeftText,
 } from "../../../shared/lib"
+import { moocLocalCourse } from "../fixtures/courses"
+
+suite("formatExerciseName", () => {
+  test.each([
+    ["per_chapter", 4, 3, "3.4 Loops"],
+    ["course_wide", 17, 3, "17 Loops"],
+    ["off", 4, 3, "Loops"],
+    ["unrecognized", 4, 3, "Loops"],
+    ["per_chapter", undefined, 3, "Loops"],
+    ["course_wide", undefined, 3, "Loops"],
+    ["per_chapter", 4, undefined, "Loops"],
+    ["course_wide", 17, undefined, "17 Loops"],
+  ] as const)("%s, number %s in chapter %s reads %j", (mode, number, chapter, expected) => {
+    expect(formatExerciseName("Loops", mode, number, chapter)).toBe(expected)
+  })
+})
+
+suite("LocalCourseExercise.getDisplayName", () => {
+  const numbered = {
+    id: "e1",
+    name: "Loops",
+    availablePoints: 1,
+    awardedPoints: 0,
+    deadline: null,
+    passed: false,
+    exerciseNumber: 4,
+    chapter: { name: "Basics", number: 3 },
+  } satisfies SharedMoocCourseExercise
+  const courseOf = (
+    exerciseNumbering: "per_chapter" | "course_wide" | "off" | undefined,
+    closedChapters: MoocClosedChapter[] = [],
+  ): LocalCourseData =>
+    moocLocalCourse({
+      ...(exerciseNumbering ? { exerciseNumbering } : {}),
+      exercises: [numbered],
+      closedChapters,
+    })
+
+  const display = (mode: Parameters<typeof courseOf>[0]): string =>
+    LocalCourseExercise.getDisplayName(courseOf(mode), makeMoocKind(numbered))
+
+  test("follows the course's numbering mode, and none stored reads as off", () => {
+    expect(display("per_chapter")).toBe("3.4 Loops")
+    expect(display("course_wide")).toBe("4 Loops")
+    expect(display("off")).toBe("Loops")
+    expect(display(undefined)).toBe("Loops")
+  })
+
+  test("takes the chapter number of a chapter not open yet over the stored one", () => {
+    const closed = {
+      name: "Basics",
+      number: 5,
+      opensAt: "2100-01-01T00:00:00Z",
+      exercises: [numbered],
+    }
+    expect(
+      LocalCourseExercise.getDisplayName(courseOf("per_chapter", [closed]), makeMoocKind(numbered)),
+    ).toBe("5.4 Loops")
+  })
+
+  test("names a tmc exercise by its stored name", () => {
+    const tmcExercise = makeTmcKind({
+      id: 1,
+      name: "part01-hello",
+      availablePoints: 1,
+      awardedPoints: 0,
+      deadline: null,
+      softDeadline: null,
+      passed: false,
+    })
+    expect(LocalCourseExercise.getDisplayName(courseOf("per_chapter"), tmcExercise)).toBe(
+      "part01-hello",
+    )
+  })
+})
 
 suite("isSoftDeadlineBinding", () => {
   const early = "2026-10-01T00:00:00Z"

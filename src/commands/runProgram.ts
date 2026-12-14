@@ -12,6 +12,7 @@ import {
 import type { ReadyActionContext } from "../actions/types"
 import { isPythonExercise } from "../api/languageExtensions"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import { runPythonProgram } from "../window/programTerminal"
 import { runForExercise } from "./runForExercise"
 
@@ -36,7 +37,7 @@ export async function runProgram(
       }
       const file = await programFileOf(actionContext, exercise, resource)
       if (!file) {
-        return Err(new Error(`${exercise.exerciseSlug} has no Python file to run.`))
+        return Err(new Error(`${displayNameOf(exercise)} has no Python file to run.`))
       }
       await runPythonProgram(exercise.uri, vscode.Uri.file(file), exercise.exerciseSlug)
       return Ok.EMPTY
@@ -46,7 +47,7 @@ export async function runProgram(
       needsCourseWorkspace: true,
       action: (exercise) => ({
         key: ActionKeys.runProgram(exercise.id),
-        label: `Running ${exercise.exerciseSlug}`,
+        label: `Running ${displayNameOf(exercise)}`,
         feedback: { kind: "statusBar" },
         whenRunning: "join",
       }),

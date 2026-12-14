@@ -261,6 +261,7 @@ const moocCourse = {
   description: "An example course.",
   organization_name: "University of Helsinki",
   ai_policy: "not_set",
+  exercise_numbering: "off",
   closed_at: null,
   is_enrolled: null,
   is_staff: false,
@@ -277,9 +278,16 @@ const moocExerciseSlide = {
   course_id: UUID_A,
   exercise_name: "Best exercise",
   exercise_order_number: 1,
+  exercise_number: null,
+  model_solution_revealed: false,
   deadline: "2026-08-19T23:59:59.999999Z",
   page_url: "https://courses.mooc.fi/org/uh-cs/courses/python/chapter-1/best-exercise",
-  chapter: { id: UUID_C, name: "Getting started", chapter_number: 1 },
+  chapter: {
+    id: UUID_C,
+    name: "Getting started",
+    chapter_number: 1,
+    unserved_exercise_count: null,
+  },
   tasks: [
     {
       task_id: UUID_C,

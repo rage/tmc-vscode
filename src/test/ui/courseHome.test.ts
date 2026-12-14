@@ -587,7 +587,7 @@ suite("buildCourseHomeView", function () {
       materialUrl: null,
     })
     expect(view.parts.map((part) => [part.name, part.exercises.map((ex) => ex.name)])).toEqual([
-      ["Basics", ["Hello world"]],
+      ["1. Basics", ["Hello world"]],
       ["Other exercises", ["Bonus round"]],
     ])
   })
@@ -673,13 +673,13 @@ suite("buildCourseHomeView", function () {
         .unwrap()
         .parts.map((part) => ({
           names: part.exercises.map((ex) => ex.name),
-          browserExercises: part.browserExercises,
+          unlistedExercises: part.unlistedExercises,
         }))
 
     expect(partsWith(false)).toEqual([
-      { names: ["todo"], browserExercises: { count: 1, url: "https://courses.mooc.fi/loops#b" } },
+      { names: ["todo"], unlistedExercises: { count: 1, url: "https://courses.mooc.fi/loops#b" } },
     ])
-    expect(partsWith(true)).toEqual([{ names: ["todo", "quiz"], browserExercises: undefined }])
+    expect(partsWith(true)).toEqual([{ names: ["todo", "quiz"], unlistedExercises: undefined }])
   })
 
   test("goes on with an exercise on disk before an earlier one not downloaded", function () {

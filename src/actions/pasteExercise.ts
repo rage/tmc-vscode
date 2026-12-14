@@ -3,6 +3,7 @@ import { Err, Ok } from "ts-results"
 
 import type { ExerciseIdentifier } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
+import { displayNameOf } from "../api/workspaceManager"
 import { CourseAccessLostError } from "../errors"
 import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
@@ -39,7 +40,7 @@ export async function pasteExercise(
   }
   // Claimed before the checks, which can wait on the network, so the screen shows it at once.
   return actionRegistry.start(
-    exerciseOperation(exerciseId, "pasting", `Getting a link to ${exercise.exerciseSlug}`, {
+    exerciseOperation(exerciseId, "pasting", `Getting a link to ${displayNameOf(exercise)}`, {
       kind: "screen",
       screen: resultsScreenOf(exercise),
     }),
@@ -49,13 +50,13 @@ export async function pasteExercise(
         case "forbidden":
           return Err(
             new CourseAccessLostError(
-              `You no longer have access to this course, so ${exercise.exerciseSlug} cannot be sent for help.`,
+              `You no longer have access to this course, so ${displayNameOf(exercise)} cannot be sent for help.`,
             ),
           )
         case "notFound":
           return Err(
             new CourseAccessLostError(
-              `This course no longer exists, so ${exercise.exerciseSlug} cannot be sent for help.`,
+              `This course no longer exists, so ${displayNameOf(exercise)} cannot be sent for help.`,
             ),
           )
       }

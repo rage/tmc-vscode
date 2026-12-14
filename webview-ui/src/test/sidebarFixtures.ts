@@ -163,7 +163,7 @@ function part(
     isDefaultOpen: false,
     locked: null,
     exercises,
-    browserExercises: null,
+    unlistedExercises: null,
     menu: ["collapseAll", "expandAll"],
     ...overrides,
   }

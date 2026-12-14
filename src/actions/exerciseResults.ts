@@ -4,6 +4,7 @@ import { Err, Ok } from "ts-results"
 import type { ExerciseSubmissionPanel, SubmissionView } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import { exerciseSubmissionPanel } from "../panels/routes"
 import { exerciseStandingView } from "../ui/exerciseStanding"
 import { submissionViews } from "../ui/submissionViews"
@@ -31,7 +32,7 @@ export function exerciseResultsPanel(
   }
   const view = exerciseStandingView(actionContext.startup.userData, exercise.id)
   if (view === undefined) {
-    return Err(new Error(`${exercise.exerciseSlug} is not in its course.`))
+    return Err(new Error(`${displayNameOf(exercise)} is not in its course.`))
   }
   const panel = exerciseSubmissionPanel(exercise, stored.val)
   const { course, exercise: courseExercise } = stored.val

@@ -44,8 +44,9 @@ import {
   downloadStatusOf,
   isLeftToDo,
   onDiskByCourse,
-  partLabel,
+  partHeading,
   shownDeadline,
+  unlistedExercisesOf,
 } from "./courseViewModel"
 import { failedUpdates } from "./failedUpdates"
 import { lastExerciseReached } from "./lastExerciseReached"
@@ -210,14 +211,9 @@ export function buildCourseHomeView(
         ? parts.length === 1
           ? "Exercises"
           : "Other exercises"
-        : partLabel(part.name),
+        : partHeading(part),
       isDefaultOpen: part.isDefaultOpen,
-      ...(part.hiddenBrowserExercises && {
-        browserExercises: {
-          count: part.hiddenBrowserExercises.count,
-          url: part.hiddenBrowserExercises.pageUrl,
-        },
-      }),
+      ...unlistedOf(part),
       ...partLock(part, locale),
       exercises: part.exercises.map((ex) => {
         const deadline = deadlineText(shownDeadline(ex))
@@ -265,6 +261,18 @@ export function buildCourseHomeView(
       }),
     })),
   })
+}
+
+function unlistedOf(part: PartView): Pick<CourseHomePart, "unlistedExercises"> {
+  const unlisted = unlistedExercisesOf(part)
+  return unlisted
+    ? {
+        unlistedExercises: {
+          count: unlisted.count,
+          ...(unlisted.url === undefined ? {} : { url: unlisted.url }),
+        },
+      }
+    : {}
 }
 
 /** Why a part takes no submissions: its chapter opens later, or chapter locking holds it. */

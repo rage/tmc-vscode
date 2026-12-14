@@ -443,10 +443,10 @@ suite("the sidebar", () => {
       state.parts[0] = {
         ...first!,
         isDefaultOpen: true,
-        browserExercises: { count: 3, url: "https://ohjelmointi-27.mooc.fi/osa-1" },
+        unlistedExercises: { count: 3, url: "https://ohjelmointi-27.mooc.fi/osa-1" },
       }
       await renderSidebar(state)
-      await fireEvent.click(screen.getByText("3 exercises, on the course page"))
+      await fireEvent.click(screen.getByText("3 more not in VS Code"))
       expect(postedMessages).toHaveBeenCalledWith({
         type: "openLinkInBrowser",
         url: "https://ohjelmointi-27.mooc.fi/osa-1",

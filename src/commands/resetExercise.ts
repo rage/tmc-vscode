@@ -4,6 +4,7 @@ import type * as vscode from "vscode"
 import { checkAiUse, resetExercise as resetExerciseAction, storedExerciseOf } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { failure } from "../api/withOperation"
+import { displayNameOf } from "../api/workspaceManager"
 import { exerciseOperation } from "../ui/actionRegistry"
 import {
   confirmSubmitBeforeDestructiveAction,
@@ -33,7 +34,7 @@ export async function resetExercise(
       }
       const stored = storedExerciseOf(actionContext, exercise)
       if (stored.err) {
-        return failure(`Missing exercise data for ${exercise.exerciseSlug}.`, stored.val)
+        return failure(`Missing exercise data for ${displayNameOf(exercise)}.`, stored.val)
       }
 
       const { id } = exercise
@@ -41,7 +42,7 @@ export async function resetExercise(
         actionContext,
         exercise,
         {
-          message: `Reset ${exercise.exerciseSlug}?`,
+          message: `Reset ${displayNameOf(exercise)}?`,
           replacement: "the exercise template",
           verb: "Reset",
           backend: id.kind,
@@ -59,8 +60,8 @@ export async function resetExercise(
       }
       run.relabel(
         submitFirst
-          ? `${keepingVerb(id.kind)} and resetting ${exercise.exerciseSlug}`
-          : `Resetting ${exercise.exerciseSlug}`,
+          ? `${keepingVerb(id.kind)} and resetting ${displayNameOf(exercise)}`
+          : `Resetting ${displayNameOf(exercise)}`,
       )
       if (submitFirst) {
         const allowed = await checkAiUse(actionContext, exercise)
@@ -73,13 +74,13 @@ export async function resetExercise(
         return failure("Could not reset the exercise.", reset.val)
       }
       await revertExerciseDocuments(exercise)
-      dialog.statusMessage(`Reset ${exercise.exerciseSlug}.`)
+      dialog.statusMessage(`Reset ${displayNameOf(exercise)}.`)
       return Ok.EMPTY
     },
     {
       // Before the files are checked for a kept copy, which runs the CLI before the modal.
       action: (exercise) =>
-        exerciseOperation(exercise.id, "resetting", `Checking ${exercise.exerciseSlug}`, {
+        exerciseOperation(exercise.id, "resetting", `Checking ${displayNameOf(exercise)}`, {
           kind: "notification",
         }),
     },

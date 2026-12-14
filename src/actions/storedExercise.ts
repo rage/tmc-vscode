@@ -4,6 +4,7 @@ import { Err, Ok } from "ts-results"
 import type { LocalCourseExercise } from "../../shared/lib"
 import { LocalCourseData } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import type { StoredExercise } from "../config/userdata"
 import { BrowserOnlyExerciseError, ChapterNotOpenError, ExerciseRemovedError } from "../errors"
 import { Logger, proseDateTime } from "../utilities"
@@ -17,7 +18,7 @@ import type { ReadyActionContext } from "./types"
  */
 export function storedExerciseOf(
   actionContext: ReadyActionContext,
-  exercise: Pick<WorkspaceExercise, "id" | "courseId" | "exerciseSlug">,
+  exercise: Pick<WorkspaceExercise, "id" | "courseId" | "exerciseSlug" | "displayName">,
 ): Result<StoredExercise, Error> {
   const { userData } = actionContext.startup
   const stored = userData.getExercise(exercise.id)
@@ -29,7 +30,7 @@ export function storedExerciseOf(
     const when = proseDateTime(closedChapter.opensAt) ?? "later"
     return Err(
       new ChapterNotOpenError(
-        `${exercise.exerciseSlug} is in the chapter "${closedChapter.name}", which opens ${when}.` +
+        `${displayNameOf(exercise)} is in the chapter "${closedChapter.name}", which opens ${when}.` +
           " Until then it can't be submitted. Its files stay on this computer, and Run Tests" +
           " still works.",
       ),
@@ -38,7 +39,7 @@ export function storedExerciseOf(
   if (stored.err && course.ok) {
     return Err(
       new ExerciseRemovedError(
-        `${exercise.exerciseSlug} was removed from the course, so it can no longer be ` +
+        `${displayNameOf(exercise)} was removed from the course, so it can no longer be ` +
           "submitted or restored. Its files stay on this computer, and Run Tests still works.",
       ),
     )
@@ -55,7 +56,7 @@ export function storedExerciseOf(
  */
 export async function storedExerciseInEditor(
   actionContext: ReadyActionContext,
-  exercise: Pick<WorkspaceExercise, "id" | "courseId" | "exerciseSlug">,
+  exercise: Pick<WorkspaceExercise, "id" | "courseId" | "exerciseSlug" | "displayName">,
   stored: StoredExercise,
   refused: string,
 ): Promise<Result<StoredExercise, Error>> {

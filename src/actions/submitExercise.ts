@@ -26,6 +26,7 @@ import type { AuthState } from "../api/authState"
 import type Langs from "../api/langs"
 import type { OperationWarning, Warned } from "../api/withOperation"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import type { StoredExercise, UserData } from "../config/userdata"
 import {
   BrowserOnlyExerciseError,
@@ -314,7 +315,7 @@ export function resumePendingGrading(
 }
 
 function gradingJobLabel(exercise: WorkspaceExercise): string {
-  return `Waiting for grading of ${exercise.exerciseSlug}`
+  return `Waiting for grading of ${displayNameOf(exercise)}`
 }
 
 async function waitForMoocGrading(
@@ -458,7 +459,7 @@ export async function checkCanSubmit(
   if (!submit) {
     return Err(
       new Error(
-        `${exercise.exerciseSlug} does not match its course. Refresh the courses and try again.`,
+        `${displayNameOf(exercise)} does not match its course. Refresh the courses and try again.`,
       ),
     )
   }
@@ -565,7 +566,7 @@ export async function submitExercise(
         exerciseOperation(
           exercise.id,
           "submitting",
-          `Checking ${exercise.exerciseSlug} before submitting`,
+          `Checking ${displayNameOf(exercise)} before submitting`,
           { kind: "screen", screen: resultsScreenOf(exercise) },
         ),
         submitIn,
@@ -585,7 +586,7 @@ async function submitChecked(
   const { submit, course, courseExercise } = ready.val
   const exerciseId = exercise.id
   const courseId = LocalCourseData.getCourseId(course)
-  run.relabel(`Submitting ${exercise.exerciseSlug}`)
+  run.relabel(`Submitting ${displayNameOf(exercise)}`)
   const saved = await saveExerciseDocuments(exercise)
   if (saved.err) {
     return saved

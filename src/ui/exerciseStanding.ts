@@ -51,7 +51,7 @@ export function nextExerciseOf(
   const nextId = course.ok ? nextExerciseAfter(course.val, exerciseId, now) : undefined
   const next = nextId && userData.getExercise(nextId)
   return next?.ok && nextId
-    ? { id: nextId, name: LocalCourseExercise.getSlug(next.val.exercise) }
+    ? { id: nextId, name: LocalCourseExercise.getDisplayName(next.val.course, next.val.exercise) }
     : undefined
 }
 

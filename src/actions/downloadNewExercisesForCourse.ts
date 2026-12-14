@@ -40,7 +40,7 @@ export async function downloadNewExercisesForCourse(
   }
   const refreshResult = Result.all(
     await userData.clearFromNewExercises(courseId, downloaded.val.successful),
-    await refreshLocalExercises(actionContext),
+    await refreshLocalExercises(actionContext, undefined, true),
   )
   if (refreshResult.err) {
     logWarnings(downloaded.val.warnings)

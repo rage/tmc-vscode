@@ -216,7 +216,13 @@ suite("combineMoocApiExerciseData", function () {
     }
     const chaptered = {
       ...slide,
-      chapter: { id: "chapter-1", name: "Basics", chapter_number: 1, locking_status: null },
+      chapter: {
+        id: "chapter-1",
+        name: "Basics",
+        chapter_number: 1,
+        locking_status: null,
+        unserved_exercise_count: null,
+      },
     }
 
     const [stored, unchaptered] = combineMoocApiExerciseData([chaptered, slide], NO_PROGRESS)
@@ -258,6 +264,7 @@ suite("combineMoocApiExerciseData", function () {
           tries_left: null,
           pending_teacher_review: null,
           exercise_locked: false,
+          exercise_number: null,
           reviewing_stage: null,
           teacher_review: null,
         },
@@ -305,6 +312,7 @@ function progressEntry(
     tries_left: null,
     pending_teacher_review: null,
     exercise_locked: false,
+    exercise_number: null,
     reviewing_stage: null,
     teacher_review: null,
     ...overrides,
@@ -363,6 +371,39 @@ suite("mooc tries, chapter locking and closed chapters", function () {
     expect(cleared).not.toHaveProperty("exerciseLocked")
   })
 
+  test("stores the course's numbering mode, each exercise's number and its chapter's gap count", function () {
+    const stored = toStoredMoocCourse({
+      course: { ...moocCourse, exercise_numbering: "course_wide" },
+      slides: [
+        {
+          ...slide!,
+          exercise_number: 17,
+          chapter: {
+            id: "chapter-2",
+            name: "Loops",
+            chapter_number: 2,
+            locking_status: null,
+            unserved_exercise_count: 3,
+          },
+        },
+      ],
+      progress: NO_PROGRESS,
+    })
+
+    expect(stored.exerciseNumbering).toBe("course_wide")
+    expect(stored.exercises[0]).toMatchObject({
+      exerciseNumber: 17,
+      chapter: { name: "Loops", number: 2, unservedExerciseCount: 3 },
+    })
+  })
+
+  test("stores no number, and no gap count, for a slide without them", function () {
+    const [stored] = combineMoocApiExerciseData([slide!], NO_PROGRESS)
+
+    expect(stored).not.toHaveProperty("exerciseNumber")
+    expect(stored?.chapter?.unservedExerciseCount).toBeUndefined()
+  })
+
   test("keeps a chapter's locking status, and none without locking", function () {
     const locked = combineMoocApiExerciseData(
       [
@@ -373,6 +414,7 @@ suite("mooc tries, chapter locking and closed chapters", function () {
             name: "Loops",
             chapter_number: 2,
             locking_status: "NotUnlockedYet",
+            unserved_exercise_count: null,
           },
         },
       ],
@@ -410,6 +452,58 @@ suite("mooc tries, chapter locking and closed chapters", function () {
       },
     ])
     expect(stored).toMatchObject({ awardedPoints: 2, availablePoints: 2 })
+  })
+
+  test("a closed chapter's exercise takes the number the backend reports now, not the stored one", function () {
+    const open = toStoredMoocCourse({
+      course: { ...moocCourse, exercise_numbering: "per_chapter" },
+      slides: [{ ...slide!, exercise_number: 2 }],
+      progress: moocCourseProgress,
+    })
+    expect(open.exercises[0]).toMatchObject({ exerciseNumber: 2 })
+
+    const renumbered = toStoredMoocCourse(
+      {
+        course: { ...moocCourse, exercise_numbering: "per_chapter" },
+        slides: [],
+        progress: {
+          ...NO_PROGRESS,
+          closed_chapters: [
+            {
+              id: "chapter-3",
+              name: "Recursion",
+              chapter_number: 3,
+              opens_at: "2100-01-01T00:00:00Z",
+              exercises: [progressEntry(slide!.exercise_id, { exercise_number: 5 })],
+            },
+          ],
+        },
+      },
+      open,
+    )
+    expect(renumbered.closedChapters?.[0]?.exercises[0]).toMatchObject({ exerciseNumber: 5 })
+
+    const unnumbered = toStoredMoocCourse(
+      { course: moocCourse, slides: [], progress: closedProgress(slide!.exercise_id) },
+      renumbered,
+    )
+    expect(unnumbered.closedChapters?.[0]?.exercises[0]).not.toHaveProperty("exerciseNumber")
+  })
+
+  test("a closed chapter's exercise does not keep a model solution it showed while open", function () {
+    const open = toStoredMoocCourse({
+      course: moocCourse,
+      slides: [{ ...slide!, model_solution_revealed: true }],
+      progress: moocCourseProgress,
+    })
+    expect(open.exercises[0]).toMatchObject({ hasModelSolution: true })
+
+    const closed = toStoredMoocCourse(
+      { course: moocCourse, slides: [], progress: closedProgress(slide!.exercise_id) },
+      open,
+    )
+
+    expect(closed.closedChapters?.[0]?.exercises[0]).not.toHaveProperty("hasModelSolution")
   })
 
   test("an exercise whose chapter reopens comes back with what it had", function () {
@@ -505,13 +599,22 @@ suite("what a mooc slide and its progress add to the stored exercise", function 
   })
 
   test("a revealed model solution is noted", function () {
+    const [stored] = combineMoocApiExerciseData(
+      [{ ...slide!, model_solution_revealed: true }],
+      NO_PROGRESS,
+    )
+
+    expect(stored).toMatchObject({ hasModelSolution: true })
+  })
+
+  test("a model solution the slide carries but the student has not earned is not noted", function () {
     const solution = { type: "editor" as const, solution_download_url: "https://example.com/s" }
     const [stored] = combineMoocApiExerciseData(
       [{ ...slide!, tasks: [{ ...task, model_solution_spec: solution }] }],
       NO_PROGRESS,
     )
 
-    expect(stored).toMatchObject({ hasModelSolution: true })
+    expect(stored).not.toHaveProperty("hasModelSolution")
   })
 })
 

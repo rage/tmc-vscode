@@ -2,6 +2,7 @@ import type { Result } from "ts-results"
 
 import type { ExerciseIdentifier } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import type { ActionRun } from "../ui/actionRegistry"
 import { actionRegistry, exerciseOperation } from "../ui/actionRegistry"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
@@ -46,7 +47,7 @@ export async function resetExercise(
   return run
     ? reset()
     : actionRegistry.start(
-        exerciseOperation(id, "resetting", `Resetting ${exercise.exerciseSlug}`, {
+        exerciseOperation(id, "resetting", `Resetting ${displayNameOf(exercise)}`, {
           kind: "notification",
         }),
         reset,

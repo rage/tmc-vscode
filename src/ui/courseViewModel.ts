@@ -78,10 +78,31 @@ export interface PartView {
   lock?: ChapterLock | undefined
   /** When a not-yet-open chapter opens; it lists only exercises already on disk. */
   opensAt?: Date | undefined
+  /** How many of a mooc chapter's exercises VS Code does not list; absent when unknown. */
+  unservedExerciseCount?: number | undefined
   /** The part's browser exercises left out of `exercises`; see `showBrowserExercises`. */
   hiddenBrowserExercises?: HiddenBrowserExercises | undefined
   /** Of every exercise in the part, those left out of `exercises` included. */
   points: { awarded: number; available: number }
+}
+
+/**
+ * The part's exercises VS Code does not list, and the course page they are on: the chapter's
+ * unserved ones and the browser exercises left out. `undefined` when there are none.
+ */
+export function unlistedExercisesOf(
+  part: Pick<PartView, "exercises" | "hiddenBrowserExercises" | "unservedExerciseCount">,
+): { count: number; url: string | undefined } | undefined {
+  const count = (part.hiddenBrowserExercises?.count ?? 0) + (part.unservedExerciseCount ?? 0)
+  if (count === 0) {
+    return undefined
+  }
+  return {
+    count,
+    url:
+      part.hiddenBrowserExercises?.pageUrl ??
+      part.exercises.find((exercise) => exercise.materialUrl)?.materialUrl,
+  }
 }
 
 /** Browser exercises a part leaves out, which the student does on the course page. */
@@ -177,9 +198,11 @@ export function buildCourseView(course: LocalCourseData, state: CourseViewState)
   ]
   for (const { ex, closed } of entries) {
     const slug = LocalCourseExercise.getSlug(ex)
-    const { part, name } = closed
+    const placed = closed
       ? { part: closedChapterPlace(closed), name: slug }
       : placeExercise(ex, slug, courseTitle)
+    const { part } = placed
+    const name = ex.kind === "mooc" ? LocalCourseExercise.getDisplayName(course, ex) : placed.name
     const id = LocalCourseExercise.getId(ex)
     const key = ExerciseIdentifier.key(id)
     const onDisk = onDiskById.get(key)
@@ -353,6 +376,7 @@ interface PartPlace {
   name: string
   /** A mooc chapter's number, which orders the chapters. */
   number?: number
+  unservedExerciseCount?: number
   isUngrouped: boolean
   lockingStatus: ChapterLockingStatus | undefined
   lock?: ChapterLock | undefined
@@ -461,6 +485,9 @@ function placeExercise(
               key: `chapter:${chapter.number}`,
               name: chapter.name,
               number: chapter.number,
+              ...(chapter.unservedExerciseCount === undefined
+                ? {}
+                : { unservedExerciseCount: chapter.unservedExerciseCount }),
               isUngrouped: false,
               lockingStatus: chapter.lockingStatus,
               ...(chapter.lock ? { lock: chapter.lock } : {}),
@@ -554,6 +581,14 @@ export function downloadStatusOf(
     return "downloading"
   }
   return downloadFailures.has(id) ? "downloadFailed" : undefined
+}
+
+/** A part's heading: a mooc chapter leads with its number, as in `3. Loops`. */
+export function partHeading(part: Pick<PartView, "name" | "number" | "isUngrouped">): string {
+  const label = partLabel(part.name)
+  const isNumbered =
+    part.number !== undefined && !part.isUngrouped && part.name !== `Chapter ${part.number}`
+  return isNumbered ? `${part.number}. ${label}` : label
 }
 
 /** A tmc part's slug prefix as a student reads it: `part01` is "Part 1". */

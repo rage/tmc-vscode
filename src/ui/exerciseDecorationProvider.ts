@@ -109,7 +109,7 @@ export default class ExerciseDecorationProvider
     const view = exerciseViewOf(
       storedExercise,
       course,
-      LocalCourseExercise.getSlug(storedExercise),
+      LocalCourseExercise.getDisplayName(course, storedExercise),
       {
         onDisk: exercise,
         isRemoved: updateablesRegistry.isRemoved(exercise.id),

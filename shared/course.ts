@@ -7,6 +7,7 @@ import {
   ChapterLock,
   ChapterLockingStatus,
   CourseAiPolicy,
+  ExerciseNumbering,
   ReviewingStage,
   TeacherDecision,
 } from "./generated/langs"
@@ -69,6 +70,8 @@ const MoocExerciseChapterSchema = z.object({
   name: z.string(),
   /** The chapter's position in the course, from 1. */
   number: z.number(),
+  /** How many of the chapter's exercises VS Code does not list; absent when the backend did not say. */
+  unservedExerciseCount: z.number().optional(),
   /** The student's place in the course's chapter locking; absent when the course has none. */
   lockingStatus: ChapterLockingStatus.optional(),
   /**
@@ -121,8 +124,10 @@ export const SharedMoocCourseExerciseSchema = z.object({
   isBrowserTask: z.boolean().optional(),
   /** The exercise's instructions as plain text paragraphs; absent when it has none. */
   instructions: z.array(z.string()).optional(),
-  /** courses.mooc.fi reveals the model solution to the student; absent means no. */
+  /** courses.mooc.fi reveals the model solution to the student now; absent means no. */
   hasModelSolution: z.boolean().optional(),
+  /** The number the course material gives the exercise; absent when the course numbers none. */
+  exerciseNumber: z.number().optional(),
   /**
    * Where the student's answer is in a peer, self or teacher review; absent outside one. An
    * unknown stored stage is dropped rather than failing the exercise's whole record.
@@ -172,6 +177,8 @@ export const SharedMoocCourseDataSchema = z.object({
   organization: z.string(),
   /** The teacher's AI-use policy as courses.mooc.fi sends it; see `isAiAllowed`. */
   aiPolicy: CourseAiPolicy.default("not_set"),
+  /** How the course material numbers exercises; absent, like an unknown mode, means `off`. */
+  exerciseNumbering: ExerciseNumbering.optional(),
   exercises: z.array(SharedMoocCourseExerciseSchema),
   availablePoints: z.number(),
   awardedPoints: z.number(),
@@ -576,9 +583,57 @@ export function triesLeftText(triesLeft: number | undefined): string | undefined
   return `${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left`
 }
 
+/**
+ * An exercise's name as the course material shows it: `3.4 Name` per chapter, `17 Name` course
+ * wide, the bare name when the course numbers nothing or the exercise has no number. `off` and
+ * any mode this version does not know show no number.
+ *
+ * @param chapterNumber Needed for `per_chapter` only.
+ */
+export function formatExerciseName(
+  name: string,
+  numbering: ExerciseNumbering,
+  exerciseNumber: number | undefined,
+  chapterNumber: number | undefined,
+): string {
+  if (exerciseNumber === undefined) {
+    return name
+  }
+  switch (numbering) {
+    case "per_chapter":
+      return chapterNumber === undefined ? name : `${chapterNumber}.${exerciseNumber} ${name}`
+    case "course_wide":
+      return `${exerciseNumber} ${name}`
+    case "off":
+    case "unrecognized":
+      return name
+  }
+}
+
 export namespace LocalCourseExercise {
   export function getSlug(lce: LocalCourseExercise): string {
     return unwrap(lce).name
+  }
+
+  /**
+   * The name every label and message shows for `lce` of `course`: {@link formatExerciseName} for a
+   * mooc exercise, its name for a tmc one. A not yet opened chapter's number wins over the one
+   * stored with the exercise.
+   */
+  export function getDisplayName(course: LocalCourseData, lce: LocalCourseExercise): string {
+    if (lce.kind !== "mooc" || course.kind !== "mooc") {
+      return getSlug(lce)
+    }
+    const closedChapter = LocalCourseData.getClosedChapterOf(
+      course,
+      makeMoocKind({ moocExerciseId: lce.data.id }),
+    )
+    return formatExerciseName(
+      lce.data.name,
+      course.data.exerciseNumbering ?? "off",
+      lce.data.exerciseNumber,
+      closedChapter?.number ?? lce.data.chapter?.number,
+    )
   }
 
   export function getId(lce: LocalCourseExercise): ExerciseIdentifier {
