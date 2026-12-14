@@ -144,6 +144,16 @@ export const zCourseDetails = z.object({
 });
 
 /**
+ * How a course numbers its exercises, which the course material shows too.
+ */
+export const zExerciseNumbering = z.union([
+    z.literal('per_chapter'),
+    z.literal('course_wide'),
+    z.literal('off'),
+    z.literal('unrecognized')
+]);
+
+/**
  * Represents configuration based on which submission may be packaged.
  */
 export const zExercisePackagingConfiguration = z.object({
@@ -390,6 +400,7 @@ export const zMoocCourse = z.object({
     ai_policy: zCourseAiPolicy.default('not_set'),
     closed_at: z.string().nullable().default(null),
     description: z.string().nullable(),
+    exercise_numbering: zExerciseNumbering.default('off'),
     id: z.uuid(),
     is_enrolled: z.boolean().nullable().default(null),
     is_staff: z.boolean().default(false),
@@ -594,7 +605,8 @@ export const zExerciseChapter = z.object({
     id: z.uuid(),
     lock: zChapterLock.nullish(),
     locking_status: zChapterLockingStatus.nullable().default(null),
-    name: z.string()
+    name: z.string(),
+    unserved_exercise_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable().default(null)
 });
 
 export const zPublicSpec = z.object({
@@ -923,6 +935,7 @@ export const zExerciseProgress = z.object({
     completed: z.boolean(),
     exercise_id: z.uuid(),
     exercise_locked: z.boolean().default(false),
+    exercise_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable().default(null),
     max_tries: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable().default(null),
     pending_teacher_review: zPendingTeacherReview.nullable().default(null),
     reviewing_stage: zReviewingStage.nullable().default(null),
@@ -1087,7 +1100,9 @@ export const zTmcExerciseSlide = z.object({
     exam_id: z.uuid().nullable().default(null),
     exercise_id: z.uuid(),
     exercise_name: z.string(),
+    exercise_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable().default(null),
     exercise_order_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    model_solution_revealed: z.boolean().default(false),
     page_url: z.string().nullable(),
     slide_id: z.uuid(),
     tasks: z.array(zTmcExerciseTask),

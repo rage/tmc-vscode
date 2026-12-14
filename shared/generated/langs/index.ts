@@ -26,6 +26,7 @@ import {
     zExerciseChapter,
     zExerciseDesc,
     zExerciseDetails,
+    zExerciseNumbering,
     zExercisePackagingConfiguration,
     zExercisePoint,
     zExerciseProgress,
@@ -236,6 +237,12 @@ export type ExerciseDesc = z.infer<typeof ExerciseDesc>;
  */
 export const ExerciseDetails = zExerciseDetails;
 export type ExerciseDetails = z.infer<typeof ExerciseDetails>;
+
+/**
+ * How a course numbers its exercises, which the course material shows too.
+ */
+export const ExerciseNumbering = zExerciseNumbering;
+export type ExerciseNumbering = z.infer<typeof ExerciseNumbering>;
 
 /**
  * Represents configuration based on which submission may be packaged.

@@ -1945,13 +1945,23 @@
         },
         "name": {
           "type": "string"
+        },
+        "unserved_exercise_count": {
+          "description": "How many of the chapter's exercises on pages the user can see the course's exercise list\nleaves out because this client cannot answer them. Set by the course's exercise list only.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32",
+          "default": null
         }
       },
       "required": [
         "id",
         "name",
         "chapter_number",
-        "locking_status"
+        "locking_status",
+        "unserved_exercise_count"
       ]
     },
     "ExerciseDesc": {
@@ -2030,6 +2040,31 @@
         "unlocked_at",
         "deadline",
         "submissions"
+      ]
+    },
+    "ExerciseNumbering": {
+      "description": "How a course numbers its exercises, which the course material shows too.",
+      "oneOf": [
+        {
+          "description": "The chapter number, then the position in the chapter: `3.2`.",
+          "type": "string",
+          "const": "per_chapter"
+        },
+        {
+          "description": "The position among all the course's chaptered exercises: `17`.",
+          "type": "string",
+          "const": "course_wide"
+        },
+        {
+          "description": "No numbers.",
+          "type": "string",
+          "const": "off"
+        },
+        {
+          "description": "A value newer than this client; read it as `off`.",
+          "type": "string",
+          "const": "unrecognized"
+        }
       ]
     },
     "ExercisePackagingConfiguration": {
@@ -2122,6 +2157,15 @@
           "type": "boolean",
           "default": false
         },
+        "exercise_number": {
+          "description": "The exercise's current number as `TmcExerciseSlide::exercise_number`, also for exercises of\nchapters that are no longer open.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32",
+          "default": null
+        },
         "max_tries": {
           "description": "How many graded submissions the exercise accepts per slide; `None` when unlimited.",
           "type": [
@@ -2210,7 +2254,8 @@
         "pending_teacher_review",
         "exercise_locked",
         "reviewing_stage",
-        "teacher_review"
+        "teacher_review",
+        "exercise_number"
       ]
     },
     "ExerciseSlideSubmissionListItem": {
@@ -3093,6 +3138,11 @@
             "null"
           ]
         },
+        "exercise_numbering": {
+          "description": "How the course numbers its exercises; `off` from a host that predates the field.",
+          "$ref": "#/$defs/ExerciseNumbering",
+          "default": "off"
+        },
         "id": {
           "type": "string",
           "format": "uuid"
@@ -3177,7 +3227,8 @@
         "closed_at",
         "successor_course_id",
         "is_enrolled",
-        "is_staff"
+        "is_staff",
+        "exercise_numbering"
       ]
     },
     "MoocCurrentUser": {
@@ -4994,9 +5045,23 @@
         "exercise_name": {
           "type": "string"
         },
+        "exercise_number": {
+          "description": "Formatted as the course's `exercise_numbering` says. Counts exercises this API does not\nserve, so it can have gaps. `None` when the course does not number exercises, and from a\nhost that predates the field.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32",
+          "default": null
+        },
         "exercise_order_number": {
           "type": "integer",
           "format": "int32"
+        },
+        "model_solution_revealed": {
+          "description": "`true` when the user may see the exercise's model solution now. Course lists strip the\nsolution itself; `exercise` serves it once this is `true`.",
+          "type": "boolean",
+          "default": false
         },
         "page_url": {
           "description": "The course material page the exercise is on, which also shows the student's latest\nsubmission. `None` from a host that does not report it.",
@@ -5037,7 +5102,9 @@
         "deadline",
         "tasks",
         "page_url",
-        "chapter"
+        "chapter",
+        "model_solution_revealed",
+        "exercise_number"
       ]
     },
     "TmcExerciseTask": {
