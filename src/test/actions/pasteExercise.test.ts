@@ -119,7 +119,7 @@ suite("paste action", () => {
 
     const result = await pasteExercise(actionContext, TMC_ID)
 
-    expect(submit).toHaveBeenCalledWith(TMC_ID, EXERCISE_PATH)
+    expect(submit).toHaveBeenCalledWith(TMC_ID, EXERCISE_PATH, expect.any(Function))
     expect(result.val).toEqual({ link: "https://tmc.mooc.fi/paste/abc123", isReused: false })
   })
 
@@ -128,7 +128,7 @@ suite("paste action", () => {
 
     const result = await pasteExercise(actionContext, MOOC_ID)
 
-    expect(submit).toHaveBeenCalledWith(MOOC_ID, EXERCISE_PATH)
+    expect(submit).toHaveBeenCalledWith(MOOC_ID, EXERCISE_PATH, expect.any(Function))
     expect(result.ok).toBe(true)
     expect(result.val).toEqual({ link: "https://paste.example/abc123", isReused: false })
   })

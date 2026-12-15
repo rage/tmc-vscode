@@ -27,6 +27,7 @@ import {
   UnsupportedExerciseError,
   ChapterLockedError,
   ExerciseLockedError,
+  AnswerSlowedDownError,
   ChapterNotOpenError,
   ConnectionError,
   DeadlinePassedError,
@@ -713,6 +714,45 @@ suite("Langs class arg building", function () {
     expect(downloaded[0]?.id).toEqual(idOfMoocExercise("ex-uuid"))
   })
 
+  test("submitMoocExercise and paste forward the proof of work the CLI starts", async function () {
+    const proof = {
+      "client-update-data-kind": "answer-proof",
+      exercise_id: "ex-uuid",
+      slowdown: "strong",
+      reason: "user",
+      expected_work: 4000,
+      expected_seconds: 42.5,
+    }
+    for (const [kind, data] of [
+      ["mooc-submission-finished", moocSubmitted],
+      ["mooc-paste", { paste_url: "https://courses.mooc.fi/paste" }],
+    ] as const) {
+      const langs = newLangs()
+      // oxlint-disable-next-line typescript/no-explicit-any
+      vi.spyOn(langs as any, "_spawnLangsProcess").mockImplementation((commandArgs: unknown) => {
+        const { onStdout } = commandArgs as { onStdout?: (data: unknown) => void }
+        onStdout?.({
+          "update-data-kind": "mooc-client-update-data",
+          "percent-done": 0,
+          message: "Preparing the answer",
+          data: proof,
+        })
+        return Ok({
+          interrupt: (): void => {},
+          getStderr: (): string => "",
+          result: Promise.resolve(Ok(dataOutput(kind, data)) as Result<OutputData, BaseError>),
+        })
+      })
+      const started: unknown[] = []
+      const sent =
+        kind === "mooc-paste"
+          ? await langs.paste(idOfMoocExercise("ex-uuid"), "/path", (p) => started.push(p))
+          : await langs.submitMoocExercise("ex-uuid", "/path", undefined, (p) => started.push(p))
+      expect(sent.ok).toBe(true)
+      expect(started).toEqual([proof])
+    }
+  })
+
   test("moveProjectsDirectory forwards the CLI's completion fraction unscaled", async function () {
     const langs = newLangs()
     // oxlint-disable-next-line typescript/no-explicit-any
@@ -1147,6 +1187,11 @@ suite("Langs error-kind mapping", function () {
     ["chapter-not-unlocked-yet", ChapterLockedError],
     ["chapter-completed-and-locked", ChapterLockedError],
     ["exercise-locked", ExerciseLockedError],
+    ["answer-proof-out-of-time", AnswerSlowedDownError],
+    ["answer-proof-stale", AnswerSlowedDownError],
+    ["answer-proof-missing", InvalidRequestError],
+    ["answer-proof-invalid", InvalidRequestError],
+    ["upload-awaits-answer-proof", InvalidRequestError],
     ["device-login-denied", DeviceLoginDeniedError],
     ["device-login-expired", DeviceLoginExpiredError],
     ["not-found", NotFoundError],
@@ -1411,7 +1456,7 @@ suite("Langs error-kind mapping", function () {
     expect(courses.val).toBeInstanceOf(RateLimitedError)
     expect((courses.val as Error).message).toBe("boom")
     expect(presentationFor(courses.val as Error).message).toBe(
-      "Too many requests from your network. Try again in 90 seconds.",
+      "Too many requests or answers were sent in a short time. Try again in 90 seconds.",
     )
     expect((courses.val as RateLimitedError).details).toContain("request id: req-1")
 

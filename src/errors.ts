@@ -235,6 +235,14 @@ export class UploadExpiredError extends BaseError {
   public override readonly name = "Upload Expired Error"
 }
 
+/**
+ * courses.mooc.fi has slowed sending answers down too far for this one to be sent now. Waiting
+ * helps: the slowdown eases as fewer answers are sent.
+ */
+export class AnswerSlowedDownError extends BaseError {
+  public override readonly name = "Answer Slowed Down Error"
+}
+
 /** A submission named a file the backend has no upload record of: a client bug. */
 export class UnknownUploadError extends BaseError {
   public override readonly name = "Unknown Upload Error"
@@ -556,7 +564,12 @@ const LANGS_KIND_SENTENCES: Partial<Record<Kind, (error: BaseError) => string>> 
   "exercise-locked": () =>
     "The teacher has locked this exercise, so it can no longer be submitted.",
   "rate-limited": (error) =>
-    `Too many requests from your network. Try again ${retryWaitOf(error)}.`,
+    `Too many requests or answers were sent in a short time. Try again ${retryWaitOf(error)}.`,
+  "answer-proof-out-of-time": () =>
+    "Sending answers is slowed down right now, and this one would take too long. Wait a few " +
+    "minutes and try again.",
+  "answer-proof-stale": () =>
+    "Sending answers slowed down while this one was being prepared. Try again in a moment.",
   "paste-rate-limited": (error) =>
     `You have used Get Help on this exercise too often. Try again ${retryWaitOf(error)}.`,
   "paste-limit-reached": () =>

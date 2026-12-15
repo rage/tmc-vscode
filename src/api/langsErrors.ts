@@ -1,6 +1,7 @@
 import type { Kind } from "../../shared/langsSchema"
 import type { BackendKind, BaseError } from "../../shared/lib"
 import {
+  AnswerSlowedDownError,
   ArchiveTooLargeError,
   AuthorizationError,
   CertificateError,
@@ -76,6 +77,12 @@ const ERROR_CLASS_OF_KIND: Record<Kind, LangsErrorClass> = {
   "chapter-not-unlocked-yet": ChapterLockedError,
   "chapter-completed-and-locked": ChapterLockedError,
   "exercise-locked": ExerciseLockedError,
+  "answer-proof-out-of-time": AnswerSlowedDownError,
+  "answer-proof-stale": AnswerSlowedDownError,
+  // The CLI sends proofs itself, so these mean it or the server is wrong.
+  "answer-proof-missing": InvalidRequestError,
+  "answer-proof-invalid": InvalidRequestError,
+  "upload-awaits-answer-proof": InvalidRequestError,
   "invalid-request": InvalidRequestError,
   "unexpected-response": UnexpectedResponseError,
   "login-client-rejected": LoginClientRejectedError,

@@ -7,6 +7,7 @@ import { displayNameOf } from "../api/workspaceManager"
 import { CourseAccessLostError } from "../errors"
 import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
+import { answerProofNote } from "./answerProof"
 import { checkAiUse } from "./checkAiUse"
 import { checkWorkspaceTrust } from "./checkWorkspaceTrust"
 import { fingerprintStudentFiles } from "./keptCopies"
@@ -38,13 +39,14 @@ export async function pasteExercise(
   if (!exercise) {
     return Err(new Error("The exercise is not downloaded."))
   }
+  const label = `Getting a link to ${displayNameOf(exercise)}`
   // Claimed before the checks, which can wait on the network, so the screen shows it at once.
   return actionRegistry.start(
-    exerciseOperation(exerciseId, "pasting", `Getting a link to ${displayNameOf(exercise)}`, {
+    exerciseOperation(exerciseId, "pasting", label, {
       kind: "screen",
       screen: resultsScreenOf(exercise),
     }),
-    async (): Promise<Result<PasteLink, Error>> => {
+    async (run): Promise<Result<PasteLink, Error>> => {
       const course = userData.getCourse(exercise.courseId)
       switch (course.ok ? LocalCourseData.getAccessLoss(course.val) : undefined) {
         case "forbidden":
@@ -93,7 +95,12 @@ export async function pasteExercise(
       if (earlierLink !== undefined) {
         return Ok({ link: earlierLink, isReused: true })
       }
-      const pasteResult = await langs.paste(exerciseId, exercise.uri.fsPath)
+      const pasteResult = await langs.paste(exerciseId, exercise.uri.fsPath, (proof) => {
+        const note = answerProofNote(proof)
+        if (note) {
+          run.relabel(`${label}. ${note}`)
+        }
+      })
       if (pasteResult.err) {
         return pasteResult
       }

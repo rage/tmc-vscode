@@ -64,6 +64,7 @@ import { Logger, parseFeedbackQuestion } from "../utilities"
 import type { MoocStoredStanding } from "../utilities/apiData"
 import { moocStoredStanding } from "../utilities/apiData"
 import { saveExerciseDocuments } from "../window/exerciseDocuments"
+import { answerProofNote } from "./answerProof"
 import { checkAiUse } from "./checkAiUse"
 import { checkWorkspaceTrust } from "./checkWorkspaceTrust"
 import { recordMoocEnrollment } from "./courseAccess"
@@ -237,6 +238,12 @@ function moocSubmitter(langs: Langs, exerciseId: string): ExerciseSubmitter {
       exerciseId,
       submission.exercise.uri.fsPath,
       job.signal,
+      (proof) => {
+        const note = answerProofNote(proof)
+        if (note) {
+          reporter.report(undefined, note)
+        }
+      },
     )
     job.setCancellable(false)
     if (submitted.err) {
