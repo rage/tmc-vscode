@@ -7,6 +7,7 @@ import * as vscode from "vscode"
 import type { ReadyActionContext } from "../../actions/types"
 import type Langs from "../../api/langs"
 import { showExerciseSourceFile } from "../../ui/exerciseSourceFile"
+import * as sidebarView from "../../ui/sidebar/sidebarView"
 import { createMockActionContext } from "../mocks/actionContext"
 import { createSettingsMock } from "../mocks/settings"
 import { makeTmpDirs } from "../utils"
@@ -167,6 +168,23 @@ suite("showExerciseSourceFile", function () {
     expect(vi.mocked(vscode.window.showTextDocument).mock.invocationCallOrder[0]).toBeLessThan(
       executeCommand.mock.invocationCallOrder[0] ?? 0,
     )
+  })
+
+  test("keeps the TestMyCode sidebar in view when the student works from it", async function () {
+    const root = makeTmpDirs({ "src/main.py": "" })
+    const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined)
+    vi.spyOn(sidebarView, "registeredSidebar").mockReturnValue({
+      isVisible: true,
+    } as sidebarView.SidebarView)
+    const context = contextWith(async () => Ok(["src"]), true)
+
+    const shown = await showExerciseSourceFile(context, {
+      uri: vscode.Uri.file(root),
+      exerciseSlug: "main",
+    })
+
+    expect(shown).toBe(true)
+    expect(executeCommand).not.toHaveBeenCalled()
   })
 
   test("retries the reveal while the Explorer has yet to list a folder just added", async function () {

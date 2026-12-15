@@ -27,11 +27,12 @@
   }
 </script>
 
-<!-- `icon-spin` is an attribute, not a property: present at all, even as "false", it spins. -->
+<!-- `icon-spin` is an attribute, not a property: present at all, even as "false", it spins.
+  `icon` must be "", not undefined, to drop the icon: anything else keeps an empty icon slot. -->
 <vscode-button
   {...rest}
   class={[rest.class, pending && "is-pending"]}
-  icon={pending ? "loading" : rest.icon}
+  icon={pending ? "loading" : (rest.icon ?? "")}
   icon-spin={pending ? (reducedMotion.current ? undefined : true) : rest["icon-spin"]}
   aria-disabled={pending ? "true" : rest["aria-disabled"]}
   aria-busy={pending ? "true" : rest["aria-busy"]}

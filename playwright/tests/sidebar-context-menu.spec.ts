@@ -9,7 +9,7 @@ vsCodeTest.use({ userSettings: { "testMyCode.revealOpenedExerciseInExplorer": tr
 
 // Right-clicking a row or heading of the sidebar raises VS Code's own context menu, which the
 // extension fills (package.json, `webview/context`). Opening an exercise shows its file in the
-// Explorer unless `testMyCode.revealOpenedExerciseInExplorer` is off.
+// Explorer unless the sidebar is showing or `testMyCode.revealOpenedExerciseInExplorer` is off.
 
 function menuItem(page: Page, name: string): Locator {
   return page.locator(".monaco-menu").getByRole("menuitem", { name, exact: true })
@@ -24,11 +24,10 @@ async function chooseMenuItem(page: Page, name: string): Promise<void> {
 }
 
 vsCodeTest(
-  "opening an exercise shows its file in the Explorer; a row's context menu offers its actions",
+  "opening an exercise keeps the sidebar showing; a row's context menu offers its actions",
   async ({ page, webview }) => {
     const sidebar = new SidebarPage(page, webview)
     const sidePanel = new TmcPage(page, webview).getSidePanel()
-    const files = page.getByRole("tree", { name: "Files Explorer" })
 
     await vsCodeTest.step("opening the course workspace leaves the sidebar showing", async () => {
       await sidebar.goto()
@@ -39,16 +38,14 @@ vsCodeTest(
       await expect(page.locator(".explorer-folders-view")).toBeHidden()
     })
 
-    await vsCodeTest.step("opening an exercise switches to the Explorer, on its file", async () => {
+    await vsCodeTest.step("opening an exercise from the sidebar keeps it showing", async () => {
       await sidebar.expandPart("Part 1")
       await sidebar.row("02_failing_exercise").click()
 
-      await expect(files.getByRole("treeitem", { name: "failing_exercise.py" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-        { timeout: 30_000 },
-      )
-      await expect(page.locator(".explorer-folders-view")).toBeVisible()
+      await expect(page.getByRole("tab", { name: /^failing_exercise\.py/ })).toBeVisible({
+        timeout: 30_000,
+      })
+      await expect(page.locator(".explorer-folders-view")).toBeHidden()
     })
 
     await vsCodeTest.step("right-clicking the row offers the actions that apply", async () => {
@@ -94,13 +91,17 @@ vsCodeTest(
   async ({ page, webview }) => {
     const sidebar = new SidebarPage(page, webview)
 
-    await vsCodeTest.step("open an exercise, which leaves the Explorer showing", async () => {
+    await vsCodeTest.step("open an exercise, then switch to the Explorer", async () => {
       await sidebar.goto()
       await sidebar.addNewCourse("Python Course")
       await sidebar.openCourseWorkspace()
       await sidebar.expandPart("Part 1")
       await sidebar.row("02_failing_exercise").click()
-      await expect(page.locator(".explorer-folders-view")).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByRole("tab", { name: /^failing_exercise\.py/ })).toBeVisible({
+        timeout: 30_000,
+      })
+      await page.keyboard.press("Control+Shift+E")
+      await expect(page.locator(".explorer-folders-view")).toBeVisible()
     })
 
     await vsCodeTest.step(

@@ -4,10 +4,12 @@ import { findExerciseSourceFile } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { Logger, sleep } from "../utilities"
+import { registeredSidebar } from "./sidebar/sidebarView"
 
 /**
  * Opens the exercise's main source file in an editor, and shows it in the Explorer unless
- * `testMyCode.revealOpenedExerciseInExplorer` is off. Never rejects: opening the exercise does
+ * `testMyCode.revealOpenedExerciseInExplorer` is off or the TestMyCode sidebar is showing, which
+ * the student is working from. Never rejects: opening the exercise does
  * not depend on it, so a file that cannot be shown is only logged.
  *
  * @param mayRevealInExplorer False in a window that has just opened the course workspace, which
@@ -27,7 +29,11 @@ export async function showExerciseSourceFile(
     }
     const uri = vscode.Uri.file(file)
     await vscode.window.showTextDocument(uri, { preview: false, viewColumn: columnOf(uri) })
-    if (mayRevealInExplorer && actionContext.settings.getRevealOpenedExerciseInExplorer()) {
+    if (
+      mayRevealInExplorer &&
+      !registeredSidebar()?.isVisible &&
+      actionContext.settings.getRevealOpenedExerciseInExplorer()
+    ) {
       if (vscode.workspace.getWorkspaceFolder(uri)) {
         await revealInExplorer(uri)
       } else {
