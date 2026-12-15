@@ -42,7 +42,9 @@ import {
   buildCourseView,
   downloadStatusOf,
   onDiskByCourse,
+  partHeading,
   partLabel,
+  unlistedExercisesOf,
   shownDeadline,
 } from "../courseViewModel"
 import { downloadedNewExercises } from "../downloadedNewExercises"
@@ -331,6 +333,7 @@ function sidebarParts(
   let isFirstLock = true
   return parts.map((part) => {
     const isLocked = isLockedPart(part)
+    const unlisted = unlistedExercisesOf(part)
     const reason = isLocked && isFirstLock ? lockReasonOf(part) : null
     isFirstLock &&= !isLocked
     const hasCurrent = part.exercises.some((ex) => ExerciseIdentifier.key(ex.id) === currentKey)
@@ -340,7 +343,7 @@ function sidebarParts(
         ? parts.length === 1
           ? "Exercises"
           : "Other exercises"
-        : partLabel(part.name),
+        : partHeading(part),
       due: isLocked ? null : partDue(part, now),
       isDefaultOpen: part.isDefaultOpen || hasCurrent,
       locked: isLocked ? { reason } : null,
@@ -355,12 +358,7 @@ function sidebarParts(
               now,
             ),
           ),
-      browserExercises: part.hiddenBrowserExercises
-        ? {
-            count: part.hiddenBrowserExercises.count,
-            url: part.hiddenBrowserExercises.pageUrl ?? null,
-          }
-        : null,
+      unlistedExercises: unlisted ? { count: unlisted.count, url: unlisted.url ?? null } : null,
       menu: isLocked ? [] : partMenuActions(part, isLoggedIn),
     }
   })

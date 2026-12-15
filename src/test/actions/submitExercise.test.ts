@@ -512,6 +512,27 @@ suite("submitExercise action, mooc", () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
+  test("says why sending is slow only when courses.mooc.fi slows it down strongly", async () => {
+    const { actionContext, submit } = moocContextWith(grading({ score_given: 3 }))
+    const submitted = submit.getMockImplementation() as (...args: unknown[]) => unknown
+    submit.mockImplementationOnce(
+      (...args: [string, string, AbortSignal, (progress: unknown) => void]) => {
+        const onAnswerProof = args[3]
+        const proof = { "client-update-data-kind": "answer-proof", exercise_id: MOOC_EXERCISE_ID }
+        onAnswerProof({ ...proof, slowdown: "none", reason: null, expected_seconds: 0.1 })
+        onAnswerProof({ ...proof, slowdown: "strong", reason: "surge", expected_seconds: 30 })
+        return submitted(...args)
+      },
+    )
+
+    await submitExercise(actionContext, moocExercise)
+
+    const uploading = shownViews().filter((view) => view.phase === "uploading")
+    expect(uploading.at(-1)?.progressSteps).toEqual([
+      "Many students are sending answers right now, so sending this one takes about 30 seconds.",
+    ])
+  })
+
   test("submits without blocking, then waits for that submission's grading", async () => {
     const graded = grading({
       score_given: 3,
@@ -527,6 +548,7 @@ suite("submitExercise action, mooc", () => {
       MOOC_EXERCISE_ID,
       "/path/to/exercise",
       expect.any(AbortSignal),
+      expect.any(Function),
     )
     expect(wait).toHaveBeenCalledWith(TASK_SUBMISSION_ID, expect.any(Function))
     expect(shownViews().map((view) => view.phase)).toEqual(["uploading", "grading", "finished"])

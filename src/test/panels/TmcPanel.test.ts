@@ -1676,7 +1676,8 @@ async function mountFailedSubmission(error: SubmissionView["error"]): Promise<{
         onDidChangeExercises: changed.event,
       } as unknown as WorkspaceManager,
       userData: {
-        getExercise: () => Ok({ exercise: makeMoocKind(exercise.current) }),
+        getExercise: () =>
+          Ok({ course: moocLocalCourse(), exercise: makeMoocKind(exercise.current) }),
         onDidChangeCourses: changed.event,
       } as unknown as UserData,
     },
@@ -2042,7 +2043,7 @@ suite("TmcPanel side panel placement", () => {
           onDidChangeExercises: changed.event,
         } as unknown as WorkspaceManager,
         userData: {
-          getExercise: () => Ok({ exercise: makeMoocKind(exercise) }),
+          getExercise: () => Ok({ course: moocLocalCourse(), exercise: makeMoocKind(exercise) }),
           onDidChangeCourses: changed.event,
         } as unknown as UserData,
       },

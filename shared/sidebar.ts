@@ -74,8 +74,8 @@ export const SidebarPartSchema = z.object({
    */
   locked: z.object({ reason: z.string().nullable() }).nullable(),
   exercises: z.array(SidebarExerciseRowSchema),
-  /** Browser exercises left out of `exercises`, and the course page they are done on. */
-  browserExercises: z.object({ count: z.number(), url: z.string().nullable() }).nullable(),
+  /** Exercises of the part that VS Code does not list, and the course page they are on. */
+  unlistedExercises: z.object({ count: z.number(), url: z.string().nullable() }).nullable(),
   /** What the heading's context menu offers; empty for a locked part. */
   menu: z.array(PartMenuActionSchema),
 })

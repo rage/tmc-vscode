@@ -58,7 +58,10 @@ const listen = (): Promise<{ server: Server; base: string; mock: MoocMockControl
 // shape the mock emits. A change to either TryFrom must be made here too. Exported so the
 // coupling is greppable from the Rust side.
 export const toCliStdoutSlide = (wire: ExerciseSlide): unknown => ({
+  exercise_number: null,
+  model_solution_revealed: false,
   ...wire,
+  chapter: wire.chapter && { unserved_exercise_count: null, ...wire.chapter },
   tasks: wire.tasks.map((task) => ({
     ...task,
     checksum: task.public_spec?.checksum ?? null,
@@ -285,6 +288,37 @@ suite("mooc mock <-> langsSchema reconciliation", function () {
     for (const slide of slides) {
       expectValid(TmcExerciseSlide, toCliStdoutSlide(slide), "course exercise slide")
     }
+  })
+
+  test("numbers, the gap count and the model solution flag survive the CLI's slide and course types", async function () {
+    const exerciseId = passingExercise.slide.exercise_id
+    mock.setCourseFields(pythonCourse.id, { exercise_numbering: "per_chapter" })
+    mock.setExerciseChapter(exerciseId, {
+      id: "c0c0c0c0-0000-4000-8000-000000000001",
+      name: "Loops",
+      chapter_number: 2,
+      deadline: null,
+      opens_at: null,
+      locking_status: null,
+      unserved_exercise_count: 3,
+    })
+    mock.setExerciseNumber(exerciseId, 4)
+    mock.setModelSolutionRevealed(pythonCourse.id, true)
+
+    const [slide] = (await (
+      await fetch(api(`/courses/${pythonCourse.id}/exercises`))
+    ).json()) as ExerciseSlide[]
+    expect(TmcExerciseSlide.parse(toCliStdoutSlide(slide!))).toMatchObject({
+      exercise_number: 4,
+      model_solution_revealed: true,
+      chapter: { chapter_number: 2, unserved_exercise_count: 3 },
+    })
+    const course = MoocCourse.parse(await (await fetch(api(`/courses/${pythonCourse.id}`))).json())
+    expect(course.exercise_numbering).toBe("per_chapter")
+    const progress = CourseProgress.parse(
+      await (await fetch(api(`/courses/${pythonCourse.id}/progress`))).json(),
+    )
+    expect(progress.exercises[0]?.exercise_number).toBe(4)
   })
 
   test("GET /exercises/{id} slide validates as TmcExerciseSlide", async function () {

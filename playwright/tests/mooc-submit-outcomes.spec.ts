@@ -271,7 +271,7 @@ vsCodeTest(
     )
 
     await sidebar.refresh()
-    await expect(sidebar.partRow("Loops")).toHaveAccessibleName("Loops, locked", {
+    await expect(sidebar.partRow("Loops")).toHaveAccessibleName(/^(\d+\. )?Loops, locked$/, {
       timeout: 30_000,
     })
     await expect(

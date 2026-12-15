@@ -101,7 +101,7 @@ vsCodeTest(
         sidePanel.getByText("You have no tries left on limited_tries_exercise", { exact: false }),
       ).toBeVisible()
       await expect(sidePanel.getByRole("button", { name: "Submit Again" })).toHaveCount(0)
-      await expect(sidePanel.getByRole("button", { name: "Show Model Solution" })).toHaveCount(0)
+      await expect(sidePanel.getByRole("button", { name: "Show Model Solution" })).toBeVisible()
       await sidebar.goto()
       await sidebar.expandPart("Exercises")
       await sidebar.expectRowStatus("limited_tries_exercise", "out of tries")

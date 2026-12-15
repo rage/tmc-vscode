@@ -20,6 +20,7 @@ import {
   submitRefusalOf,
   submitRefusalSentence,
   pendingReviewSentence,
+  LocalCourseExercise,
   unwrap,
   exerciseMaterialUrl,
   WebviewStateSchema,
@@ -780,7 +781,9 @@ function submissionViewMessage(
       exercise && refusal
         ? submitRefusalSentence(
             refusal,
-            exercise.data.name,
+            stored.ok
+              ? LocalCourseExercise.getDisplayName(stored.val.course, stored.val.exercise)
+              : exercise.data.name,
             exercise.kind === "mooc" ? exercise.data.chapter : undefined,
           )
         : undefined,

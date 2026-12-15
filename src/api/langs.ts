@@ -19,6 +19,7 @@ import type {
   TmcDownloadFailure,
   MoocExam,
   TmcExerciseSlide,
+  MoocClientUpdateData,
   MoocOldSubmissionRestore,
   ExerciseSlideSubmissionListItem,
   Notification,
@@ -250,6 +251,29 @@ type OutputDataOf<K extends DataKind["output-data-kind"]> = Extract<
 
 /** How far a download has got, reported as each exercise finishes. */
 export type ExerciseDownloadProgress = FractionProgress & { id: ExerciseIdentifier }
+
+/** courses.mooc.fi's proof of work, which the CLI solves before it sends an answer. */
+export type AnswerProofProgress = Extract<
+  MoocClientUpdateData,
+  { "client-update-data-kind": "answer-proof" }
+>
+
+/** Calls `onAnswerProof` with each proof of work the CLI starts solving. */
+function answerProofUpdates(
+  onAnswerProof: ((progress: AnswerProofProgress) => void) | undefined,
+): ((update: StatusUpdateData) => void) | undefined {
+  return (
+    onAnswerProof &&
+    ((update) => {
+      if (
+        update["update-data-kind"] === "mooc-client-update-data" &&
+        update.data?.["client-update-data-kind"] === "answer-proof"
+      ) {
+        onAnswerProof(update.data)
+      }
+    })
+  )
+}
 
 /** One exercise a download wrote, or meant to write, to `path`. */
 export interface ExerciseDownload {
@@ -1252,11 +1276,13 @@ export default class Langs {
    * @param exerciseId Mooc exercise id (a UUID string).
    * @param exercisePath Path to the local exercise directory.
    * @param signal Stops the upload, as for {@link submitTmcExerciseAndWaitForResults}.
+   * @param onAnswerProof Called when the proof of work courses.mooc.fi asks for starts.
    */
   public async submitMoocExercise(
     exerciseId: string,
     exercisePath: string,
     signal?: AbortSignal,
+    onAnswerProof?: (progress: AnswerProofProgress) => void,
   ): Promise<Result<ExerciseTaskSubmissionResult, Error>> {
     return this._submitting("mooc", signal, () =>
       this._fetch(
@@ -1270,6 +1296,7 @@ export default class Langs {
             "--submission-path",
             exercisePath,
           ),
+          onStdout: answerProofUpdates(onAnswerProof),
           onNotification: (notification) => this._showNotification(notification),
           onInterruptHandle: interruptOn(signal),
           processTimeout: SUBMIT_PROCESS_TIMEOUT,
@@ -1319,10 +1346,13 @@ export default class Langs {
    * turn. Errs with an `ExerciseNotFoundError` when the exercise is gone from its backend, and
    * on courses.mooc.fi with a `PasteRateLimitedError`, `ShareRateLimitedError` or
    * `PasteLimitReachedError` when the backend's limits are hit.
+   *
+   * @param onAnswerProof Called when the proof of work courses.mooc.fi asks for starts.
    */
   public async paste(
     exerciseId: ExerciseIdentifier,
     exercisePath: string,
+    onAnswerProof?: (progress: AnswerProofProgress) => void,
   ): Promise<Result<string, Error>> {
     const command = {
       backend: exerciseId.kind,
@@ -1334,6 +1364,7 @@ export default class Langs {
         "--submission-path",
         exercisePath,
       ),
+      onStdout: answerProofUpdates(onAnswerProof),
       processTimeout: SUBMIT_PROCESS_TIMEOUT,
       interruptOnDeactivate: true,
     }

@@ -607,7 +607,7 @@ async function activateInner(
   const readyContext = isReady(actionContext) ? actionContext : undefined
 
   if (readyContext) {
-    const refreshResult = await refreshLocalExercises(readyContext, startupScan)
+    const refreshResult = await refreshLocalExercises(readyContext, startupScan, true)
     if (refreshResult.err) {
       Logger.warn("Failed to set initial exercises.", refreshResult.val)
     }

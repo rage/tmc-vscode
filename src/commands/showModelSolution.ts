@@ -1,7 +1,7 @@
 import type * as vscode from "vscode"
 
 import type { ReadyActionContext } from "../actions/types"
-import { exerciseFor } from "../api/workspaceManager"
+import { displayNameOf, exerciseFor } from "../api/workspaceManager"
 import { modelSolutionUrl } from "../ui/modelSolution"
 import { openWebLink } from "../utilities"
 
@@ -27,9 +27,9 @@ export async function showModelSolution(
   if (!url) {
     void dialog.notification(
       exercise.backend === "mooc"
-        ? `The model solution of ${exercise.exerciseSlug} is on the course page once you ` +
+        ? `The model solution of ${displayNameOf(exercise)} is on the course page once you ` +
             "are allowed to see it."
-        : `The model solution of ${exercise.exerciseSlug} is shown once you pass it.`,
+        : `The model solution of ${displayNameOf(exercise)} is shown once you pass it.`,
     )
     return
   }

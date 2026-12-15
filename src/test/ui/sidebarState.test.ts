@@ -649,11 +649,73 @@ describe("the parts", function () {
     const [, second, third] = state.parts
 
     expect(second).toMatchObject({
-      name: "Osa 2",
+      name: "2. Osa 2",
       exercises: [],
       locked: { reason: "Opens at 9.75 points in Osa 1. You have 2." },
     })
     expect(third).toMatchObject({ exercises: [], locked: { reason: null } })
+  })
+
+  test("a numbered course numbers its chapter headers and exercise rows as its material does", function () {
+    const of = moocLocalCourse({
+      exerciseNumbering: "per_chapter",
+      exercises: [
+        exercise("a", { name: "Hello", exerciseNumber: 3 }),
+        exercise("b", { name: "Loops", chapter: { name: "Osa 2", number: 2 }, exerciseNumber: 1 }),
+      ],
+    })
+
+    const state = courseScreen(build(contextFor({ courses: [of] })))
+
+    expect(state.parts.map((part) => [part.name, part.exercises.map((row) => row.name)])).toEqual([
+      ["1. Osa 1", ["1.3 Hello"]],
+      ["2. Osa 2", ["2.1 Loops"]],
+    ])
+  })
+
+  test("a course that numbers nothing shows bare names under numbered chapter headers", function () {
+    const of = moocLocalCourse({
+      exerciseNumbering: "off",
+      exercises: [exercise("a", { name: "Hello", exerciseNumber: 3 })],
+    })
+
+    const [part] = courseScreen(build(contextFor({ courses: [of] }))).parts
+
+    expect(part).toMatchObject({ name: "1. Osa 1", exercises: [{ name: "Hello" }] })
+  })
+
+  test("a chapter that leaves exercises out says how many, with the page they are on", function () {
+    const unserved = { ...BASICS, unservedExerciseCount: 2 }
+    const of = moocLocalCourse({
+      exercises: [
+        exercise("a", {
+          chapter: unserved,
+          pageUrl: "https://courses.mooc.fi/org/o/courses/c/osa-1",
+        }),
+        exercise("b", { chapter: { name: "Osa 2", number: 2 } }),
+      ],
+    })
+
+    const [first, second] = courseScreen(build(contextFor({ courses: [of] }))).parts
+
+    expect(first?.unlistedExercises).toEqual({
+      count: 2,
+      url: "https://courses.mooc.fi/org/o/courses/c/osa-1#a",
+    })
+    expect(second?.unlistedExercises).toBeNull()
+  })
+
+  test("browser exercises left out add to the count of exercises not in VS Code", function () {
+    const of = moocLocalCourse({
+      exercises: [
+        exercise("a", { chapter: { ...BASICS, unservedExerciseCount: 1 } }),
+        exercise("b", { chapter: { ...BASICS, unservedExerciseCount: 1 }, browserOnly: true }),
+      ],
+    })
+
+    const [part] = courseScreen(build(contextFor({ courses: [of] }))).parts
+
+    expect(part?.unlistedExercises?.count).toBe(2)
   })
 })
 

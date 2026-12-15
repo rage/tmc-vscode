@@ -50,6 +50,7 @@ function moocGrading(
           tries_left: null,
           pending_teacher_review: null,
           exercise_locked: false,
+          exercise_number: null,
           reviewing_stage: null,
           teacher_review: null,
         }

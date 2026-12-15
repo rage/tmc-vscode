@@ -2,7 +2,7 @@ import { Err, Ok } from "ts-results"
 
 import type { LocalCourseData } from "../../../shared/lib"
 import { makeMoocKind } from "../../../shared/lib"
-import { refreshLocalExercises } from "../../actions/refreshLocalExercises"
+import { moocExerciseLayouts, refreshLocalExercises } from "../../actions/refreshLocalExercises"
 import type { ReadyActionContext } from "../../actions/types"
 import type Langs from "../../api/langs"
 import type WorkspaceManager from "../../api/workspaceManager"
@@ -54,7 +54,7 @@ suite("refreshLocalExercises action", function () {
     expect(result).toBe(Ok.EMPTY)
     expect(tmcMock.listLocalExercises).not.toHaveBeenCalled()
     expect(tmcMock.listSettings).not.toHaveBeenCalled()
-    expect(workspaceManagerMock.setExercises).toHaveBeenCalledWith([], true)
+    expect(workspaceManagerMock.setExercises).toHaveBeenCalledWith([], true, false)
   })
 
   test("should work without any courses", async function () {
@@ -73,6 +73,7 @@ suite("refreshLocalExercises action", function () {
         expect.objectContaining({ exerciseSlug: "other_world", status: ExerciseStatus.Closed }),
       ],
       false,
+      false,
     )
   })
 
@@ -86,6 +87,7 @@ suite("refreshLocalExercises action", function () {
         expect.objectContaining({ status: ExerciseStatus.Open }),
       ],
       false,
+      false,
     )
   })
 
@@ -98,6 +100,7 @@ suite("refreshLocalExercises action", function () {
     expect(workspaceManagerMock.setExercises).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ status: ExerciseStatus.Open })]),
       true,
+      false,
     )
   })
 
@@ -109,6 +112,7 @@ suite("refreshLocalExercises action", function () {
         expect.objectContaining({ exerciseSlug: "other_world", status: ExerciseStatus.Closed }),
       ]),
       true,
+      false,
     )
   })
 
@@ -125,6 +129,58 @@ suite("refreshLocalExercises action", function () {
     workspaceManagerMockValues.setExercises = Err(new Error())
     const result = await refreshLocalExercises(actionContext())
     expect(result.val).toBeInstanceOf(Error)
+  })
+
+  test("passes the numbered name and material order of a mooc exercise, and the refresh flag", async function () {
+    userDataMockValues.getCourses = [
+      makeMoocKind(
+        moocCourseData({
+          id: "course-uuid-1",
+          exerciseNumbering: "per_chapter",
+          exercises: [
+            {
+              id: "exercise-uuid-1",
+              name: "Hello",
+              availablePoints: 1,
+              awardedPoints: 0,
+              deadline: null,
+              passed: false,
+              exerciseNumber: 3,
+              chapter: { name: "Basics", number: 2 },
+            },
+          ],
+        }),
+      ) as LocalCourseData,
+    ]
+    tmcMockValues.listLocalExercises = Ok([
+      {
+        backend: "mooc",
+        "course-slug": "c",
+        "course-id": "course-uuid-1",
+        "exercise-slug": "hello",
+        "exercise-id": "exercise-uuid-1",
+        "exercise-path": "/mooc/hello",
+      },
+      {
+        backend: "mooc",
+        "course-slug": "c",
+        "course-id": "course-uuid-1",
+        "exercise-slug": "removed_one",
+        "exercise-id": "exercise-uuid-2",
+        "exercise-path": "/mooc/removed",
+      },
+    ])
+
+    await refreshLocalExercises(actionContext(), undefined, true)
+
+    expect(workspaceManagerMock.setExercises).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ exerciseSlug: "hello", displayName: "2.3 Hello", order: 0 }),
+        expect.not.objectContaining({ displayName: expect.anything() }),
+      ],
+      true,
+      true,
+    )
   })
 
   test("should set mooc course exercises with the mooc backend", async function () {
@@ -161,6 +217,7 @@ suite("refreshLocalExercises action", function () {
         }),
       ],
       true,
+      false,
     )
   })
 
@@ -173,5 +230,77 @@ suite("refreshLocalExercises action", function () {
     await refreshLocalExercises(actionContext())
     expect(tmcMock.listSettings).toHaveBeenCalledTimes(1)
     expect(tmcMock.getSetting).not.toHaveBeenCalled()
+  })
+})
+
+const moocExercise = (id: string, name: string, exerciseNumber?: number) => ({
+  id,
+  name,
+  availablePoints: 1,
+  awardedPoints: 0,
+  deadline: null,
+  passed: false,
+  ...(exerciseNumber === undefined ? {} : { exerciseNumber }),
+})
+const courseOf = (data: Partial<MoocLocalCourseData>): LocalCourseData =>
+  makeMoocKind(moocCourseData(data)) as LocalCourseData
+
+suite("moocExerciseLayouts", function () {
+  test("orders the listed exercises by material order, under their numbered names", function () {
+    const layouts = moocExerciseLayouts(
+      courseOf({
+        exerciseNumbering: "course_wide",
+        exercises: [moocExercise("b", "Second", 2), moocExercise("a", "First", 1)],
+      }),
+    )
+
+    expect([...layouts]).toEqual([
+      ["b", { displayName: "2 Second", order: 0 }],
+      ["a", { displayName: "1 First", order: 1 }],
+    ])
+  })
+
+  test("puts a closed chapter's exercises after the listed ones, by chapter and number", function () {
+    const closed = (number: number, exercises: ReturnType<typeof moocExercise>[]) => ({
+      name: `Chapter ${number}`,
+      number,
+      opensAt: "2100-01-01T00:00:00Z",
+      exercises,
+    })
+    const layouts = moocExerciseLayouts(
+      courseOf({
+        exerciseNumbering: "per_chapter",
+        exercises: [moocExercise("open", "Open", 1)],
+        closedChapters: [
+          closed(5, [moocExercise("later", "Later", 1)]),
+          closed(4, [moocExercise("second", "Second", 2), moocExercise("first", "First", 1)]),
+        ],
+      }),
+    )
+
+    expect([...layouts].map(([id, layout]) => [id, layout.order])).toEqual([
+      ["open", 0],
+      ["first", 1],
+      ["second", 2],
+      ["later", 3],
+    ])
+    expect(layouts.get("first")?.displayName).toBe("4.1 First")
+  })
+
+  test("leaves out an exercise of a closed chapter that was never seen open", function () {
+    const layouts = moocExerciseLayouts(
+      courseOf({
+        closedChapters: [
+          {
+            name: "",
+            number: 2,
+            opensAt: "2100-01-01T00:00:00Z",
+            exercises: [moocExercise("unseen", "")],
+          },
+        ],
+      }),
+    )
+
+    expect(layouts.size).toBe(0)
   })
 })

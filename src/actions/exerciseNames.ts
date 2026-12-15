@@ -8,7 +8,7 @@ export function exerciseName(
 ): string {
   const stored = actionContext.startup.userData.getExercise(exerciseId)
   return stored.ok
-    ? LocalCourseExercise.getSlug(stored.val.exercise)
+    ? LocalCourseExercise.getDisplayName(stored.val.course, stored.val.exercise)
     : ExerciseIdentifier.toString(exerciseId)
 }
 

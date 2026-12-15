@@ -6,6 +6,7 @@ import type { OldSubmission } from "../actions"
 import { checkAiUse, restoreOldSubmission } from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import type { ActionRun } from "../ui/actionRegistry"
 import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { confirmSubmitBeforeDestructiveAction } from "../window/confirmSubmitBeforeDestructiveAction"
@@ -26,7 +27,7 @@ export async function restoreSubmission(
   onConfirmed: () => void = () => {},
 ): Promise<Result<RestoreOutcome, Error>> {
   // Started before the kept-copy check, which runs the CLI ahead of the modal.
-  const spec = exerciseOperation(exercise.id, "restoring", `Checking ${exercise.exerciseSlug}`, {
+  const spec = exerciseOperation(exercise.id, "restoring", `Checking ${displayNameOf(exercise)}`, {
     kind: "screen",
     screen: resultsScreenOf(exercise),
   })
@@ -47,7 +48,7 @@ async function restoreIn(
     actionContext,
     exercise,
     {
-      message: `Restore this submission of ${exercise.exerciseSlug}?`,
+      message: `Restore this submission of ${displayNameOf(exercise)}?`,
       replacement: "the submission",
       verb: "Restore",
       backend: id.kind,
@@ -58,7 +59,7 @@ async function restoreIn(
     return Ok("cancelled")
   }
   onConfirmed()
-  run.relabel(`Restoring a submission of ${exercise.exerciseSlug}`)
+  run.relabel(`Restoring a submission of ${displayNameOf(exercise)}`)
   if (submitFirst) {
     // The student presses Restore again once trusted, so nothing is held back to retry.
     const untrusted = actionContext.startup.trustGate.refusal()

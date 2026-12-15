@@ -18,6 +18,7 @@ import {
 } from "../../shared/lib"
 import type WorkspaceManager from "../api/workspaceManager"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import type { UserData } from "../config/userdata"
 import { getExerciseIncludingClosedChapters } from "../config/userdata"
 import { pointsText } from "./points"
@@ -74,7 +75,7 @@ export class ExerciseStatusBarItem implements vscode.Disposable {
       command: "tmc.revealExerciseInSidebar",
       arguments: [exercise.uri],
     }
-    const slug = exercise.exerciseSlug
+    const slug = displayNameOf(exercise)
     const storedResult = getExerciseIncludingClosedChapters(this._sources.userData, exercise.id)
     const stored = storedResult.ok ? storedResult.val.exercise : undefined
     const arePointsHeld =

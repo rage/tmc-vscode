@@ -4,7 +4,13 @@ import { z } from "zod"
 
 import type { LocalExercise } from "../../shared/langsSchema"
 import type { ExerciseIdentifier } from "../../shared/lib"
-import { LocalCourseData, makeMoocKind, makeTmcKind, match } from "../../shared/lib"
+import {
+  LocalCourseData,
+  LocalCourseExercise,
+  makeMoocKind,
+  makeTmcKind,
+  match,
+} from "../../shared/lib"
 import type Langs from "../api/langs"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { ExerciseStatus } from "../api/workspaceManager"
@@ -38,15 +44,57 @@ export async function scanLocalExercises(langs: Langs): Promise<LocalExerciseSca
   return { localExercises, settings }
 }
 
+/** What a mooc course's stored data says about an exercise's name and place in Explorer. */
+export interface ExerciseLayout {
+  displayName: string
+  order: number
+}
+
+/**
+ * The Explorer name and order of each of a mooc course's exercises, by exercise id: the open
+ * chapters' exercises in material order, then those of chapters not open yet by chapter and
+ * number. Exercises the course no longer lists are absent.
+ */
+export function moocExerciseLayouts(course: LocalCourseData): Map<string, ExerciseLayout> {
+  const layouts = new Map<string, ExerciseLayout>()
+  if (course.kind !== "mooc") {
+    return layouts
+  }
+  const { exercises, closedChapters = [] } = course.data
+  exercises.forEach((exercise, order) => {
+    layouts.set(exercise.id, {
+      displayName: LocalCourseExercise.getDisplayName(course, makeMoocKind(exercise)),
+      order,
+    })
+  })
+  const closed = closedChapters
+    .toSorted((a, b) => a.number - b.number)
+    .flatMap((chapter) =>
+      chapter.exercises
+        .filter((exercise) => exercise.name !== "")
+        .toSorted((a, b) => (a.exerciseNumber ?? Infinity) - (b.exerciseNumber ?? Infinity)),
+    )
+  closed.forEach((exercise, rank) => {
+    layouts.set(exercise.id, {
+      displayName: LocalCourseExercise.getDisplayName(course, makeMoocKind(exercise)),
+      order: exercises.length + rank,
+    })
+  })
+  return layouts
+}
+
 /**
  * Passes the local exercises of every stored course to WorkspaceManager.
  *
  * @param scan A scan read since the last change on disk or to the settings; read afresh
  * when omitted.
+ * @param isExplorerRefresh Whether Explorer takes the stored names and order now; see
+ * `WorkspaceManager.setExercises`.
  */
 export async function refreshLocalExercises(
   actionContext: ReadyActionContext,
   scan?: LocalExerciseScan,
+  isExplorerRefresh = false,
 ): Promise<Result<void, Error>> {
   const { langs, userData, workspaceManager } = actionContext.startup
   Logger.info("Refreshing local exercises")
@@ -99,6 +147,7 @@ export async function refreshLocalExercises(
     )
 
     const courseId = LocalCourseData.getCourseId(course)
+    const layouts = moocExerciseLayouts(course)
     workspaceExercises.push(
       ...localExercises.map<WorkspaceExercise>((x) => {
         const id: ExerciseIdentifier =
@@ -108,12 +157,14 @@ export async function refreshLocalExercises(
         const isClosed = settingsResult.ok
           ? closedExercises.has(x["exercise-slug"])
           : workspaceManager.getExercise(id)?.status === ExerciseStatus.Closed
+        const layout = layouts.get(String(x["exercise-id"]))
         return {
           id,
           courseId,
           backend: x.backend,
           courseSlug,
           exerciseSlug: x["exercise-slug"],
+          ...(layout ? layout : {}),
           status: isClosed ? ExerciseStatus.Closed : ExerciseStatus.Open,
           uri: vscode.Uri.file(x["exercise-path"]),
         }
@@ -121,5 +172,5 @@ export async function refreshLocalExercises(
     )
   }
 
-  return workspaceManager.setExercises(workspaceExercises, settingsResult.ok)
+  return workspaceManager.setExercises(workspaceExercises, settingsResult.ok, isExplorerRefresh)
 }

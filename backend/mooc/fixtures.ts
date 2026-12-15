@@ -75,6 +75,9 @@ export interface ExerciseSlide {
   exam_id?: string | null
   exercise_name: string
   exercise_order_number: number
+  /** Counted by the mock from the course's `exercise_numbering`; absent for none. */
+  exercise_number?: number | null
+  model_solution_revealed?: boolean
   deadline: string | null
   tasks: ExerciseTask[]
   page_url: string | null
@@ -84,6 +87,7 @@ export interface ExerciseSlide {
     chapter_number: number
     locking_status: "unlocked" | "completed_and_locked" | "not_unlocked_yet" | null
     lock?: ChapterLock | null
+    unserved_exercise_count?: number | null
   } | null
 }
 
@@ -114,6 +118,8 @@ export interface Course {
   organization_name: string
   /** Absent, as from a host that predates it, means `not_set`. */
   ai_policy?: "not_set" | "no_ai" | "planning_only" | "limited" | "full_use" | "required"
+  /** Absent, as from a host that predates it, means `off`. */
+  exercise_numbering?: "per_chapter" | "course_wide" | "off"
   language_code?: string | null
   language_group_id?: string | null
   moved_to_course_id?: string | null

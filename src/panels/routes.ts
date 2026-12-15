@@ -1,7 +1,12 @@
 import type * as vscode from "vscode"
 
 import type { ErrorHelpPanel, ExerciseSubmissionPanel, Panel } from "../../shared/lib"
-import { assertUnreachable, BaseError, LocalCourseData, unwrap } from "../../shared/lib"
+import {
+  assertUnreachable,
+  BaseError,
+  LocalCourseData,
+  LocalCourseExercise,
+} from "../../shared/lib"
 import type { ActionContext, StartupStep } from "../actions/types"
 import { errorDetails } from "../api/errorDetails"
 import type { WorkspaceExercise } from "../api/workspaceManager"
@@ -50,7 +55,7 @@ export function exerciseSubmissionPanel(
     type: "ExerciseSubmission",
     exerciseId: exercise.id,
     backend: exercise.backend,
-    exerciseName: unwrap(courseExercise).name,
+    exerciseName: LocalCourseExercise.getDisplayName(course, courseExercise),
     courseTitle: LocalCourseData.getCourseTitle(course),
     ...(course.kind === "mooc" ? { organization: course.data.organization } : {}),
   }

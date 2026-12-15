@@ -24,6 +24,8 @@ export interface CourseUpdateOptions {
    * unprompted refresh: access rarely comes back within hours, and the student can refresh it.
    */
   skipsRecentlyLostCourses?: boolean | undefined
+  /** Also moves Explorer's exercise folders to the fetched names and order. */
+  isExplorerRefresh?: boolean | undefined
 }
 
 /** What a pass of {@link checkForCourseUpdates} left behind. */
@@ -50,7 +52,7 @@ export async function checkForCourseUpdates(
   options: CourseUpdateOptions = {},
 ): Promise<Result<CourseUpdates, Error>> {
   const { langs, userData } = actionContext.startup
-  const { courseId, onProgress, skipsRecentlyLostCourses } = options
+  const { courseId, onProgress, skipsRecentlyLostCourses, isExplorerRefresh } = options
   let courses: LocalCourseData[]
   if (courseId) {
     const courseResult = userData.getCourse(courseId)
@@ -92,7 +94,7 @@ export async function checkForCourseUpdates(
   })
   // Once for the whole pass, not once per course: a course update can drop exercises the
   // backend no longer has, and only a rescan stops those still showing as open.
-  const rescanned = await refreshLocalExercises(actionContext)
+  const rescanned = await refreshLocalExercises(actionContext, undefined, isExplorerRefresh)
   const updatedCourses = refreshed
     .map((x) => x.updated)
     .filter((x): x is LocalCourseData => x !== undefined)

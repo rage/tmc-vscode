@@ -47,6 +47,41 @@
     }
   ],
   "$defs": {
+    "AnswerSlowdown": {
+      "description": "How much slower than usual an answer is to send; mirrors [`api::Slowdown`].",
+      "oneOf": [
+        {
+          "description": "Nothing beyond a busy indicator is called for.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "A neutral note, without a reason.",
+          "type": "string",
+          "const": "mild"
+        },
+        {
+          "description": "The reason and the expected wait.",
+          "type": "string",
+          "const": "strong"
+        }
+      ]
+    },
+    "AnswerSlowdownReason": {
+      "description": "Why an answer is slower than usual to send; mirrors [`api::SlowdownReason`].",
+      "oneOf": [
+        {
+          "description": "The user has sent many answers to this exercise service recently.",
+          "type": "string",
+          "const": "user"
+        },
+        {
+          "description": "Many users are sending answers to this exercise service right now.",
+          "type": "string",
+          "const": "surge"
+        }
+      ]
+    },
     "BrowserTestRuntime": {
       "type": "string",
       "enum": [
@@ -1945,13 +1980,23 @@
         },
         "name": {
           "type": "string"
+        },
+        "unserved_exercise_count": {
+          "description": "How many of the chapter's exercises on pages the user can see the course's exercise list\nleaves out because this client cannot answer them. Set by the course's exercise list only.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32",
+          "default": null
         }
       },
       "required": [
         "id",
         "name",
         "chapter_number",
-        "locking_status"
+        "locking_status",
+        "unserved_exercise_count"
       ]
     },
     "ExerciseDesc": {
@@ -2030,6 +2075,31 @@
         "unlocked_at",
         "deadline",
         "submissions"
+      ]
+    },
+    "ExerciseNumbering": {
+      "description": "How a course numbers its exercises, which the course material shows too.",
+      "oneOf": [
+        {
+          "description": "The chapter number, then the position in the chapter: `3.2`.",
+          "type": "string",
+          "const": "per_chapter"
+        },
+        {
+          "description": "The position among all the course's chaptered exercises: `17`.",
+          "type": "string",
+          "const": "course_wide"
+        },
+        {
+          "description": "No numbers.",
+          "type": "string",
+          "const": "off"
+        },
+        {
+          "description": "A value newer than this client; read it as `off`.",
+          "type": "string",
+          "const": "unrecognized"
+        }
       ]
     },
     "ExercisePackagingConfiguration": {
@@ -2122,6 +2192,15 @@
           "type": "boolean",
           "default": false
         },
+        "exercise_number": {
+          "description": "The exercise's current number as `TmcExerciseSlide::exercise_number`, also for exercises of\nchapters that are no longer open.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32",
+          "default": null
+        },
         "max_tries": {
           "description": "How many graded submissions the exercise accepts per slide; `None` when unlimited.",
           "type": [
@@ -2210,7 +2289,8 @@
         "pending_teacher_review",
         "exercise_locked",
         "reviewing_stage",
-        "teacher_review"
+        "teacher_review",
+        "exercise_number"
       ]
     },
     "ExerciseSlideSubmissionListItem": {
@@ -2812,6 +2892,31 @@
           "const": "exercise-locked"
         },
         {
+          "description": "Sending the answer takes more proof-of-work than this machine is expected to finish\nbefore courses.mooc.fi's challenge expires. The work drops as the user sends fewer answers,\nso waiting and trying again later helps.",
+          "type": "string",
+          "const": "answer-proof-out-of-time"
+        },
+        {
+          "description": "The proof-of-work challenge went stale twice: sending answers got harder after each was\nissued (backend `message_key: \"answer_proof_stale\"`, HTTP 409).",
+          "type": "string",
+          "const": "answer-proof-stale"
+        },
+        {
+          "description": "courses.mooc.fi got no proof of work with the answer\n(backend `message_key: \"answer_proof_missing\"`, HTTP 422). A client bug.",
+          "type": "string",
+          "const": "answer-proof-missing"
+        },
+        {
+          "description": "courses.mooc.fi rejected the answer's proof of work: wrong, expired, for another exercise\nor user, or already used (backend `message_key: \"answer_proof_invalid\"`, HTTP 422).",
+          "type": "string",
+          "const": "answer-proof-invalid"
+        },
+        {
+          "description": "The answer named an upload bound to another proof-of-work challenge that no answer has\nused (backend `message_key: \"upload_awaits_answer_proof\"`, HTTP 422). A client bug.",
+          "type": "string",
+          "const": "upload-awaits-answer-proof"
+        },
+        {
           "description": "The server refused the request as invalid (a 4xx with no more specific kind); retrying\nthe same request cannot help.",
           "type": "string",
           "const": "invalid-request"
@@ -3045,7 +3150,7 @@
       ]
     },
     "MoocClientUpdateData": {
-      "description": "Per-exercise download progress, mirroring TMC's `ClientUpdateData`. Surfaced\nby the CLI as a `mooc-client-update-data` status update; `id` is a [`Uuid`]\nsince mooc exercises are UUID-keyed.",
+      "description": "Progress of mooc operations, surfaced by the CLI as a `mooc-client-update-data` status\nupdate: per-exercise downloads, mirroring TMC's `ClientUpdateData` with a [`Uuid`] `id`, and\nthe proof of work before an answer is sent.",
       "oneOf": [
         {
           "type": "object",
@@ -3066,6 +3171,52 @@
             "client-update-data-kind",
             "id",
             "path"
+          ]
+        },
+        {
+          "description": "Starts the stage in which an answer's proof of work is solved, before the answer is sent;\nits finish ends the solve. The frontend decides what to show from `slowdown`.",
+          "type": "object",
+          "properties": {
+            "client-update-data-kind": {
+              "type": "string",
+              "const": "answer-proof"
+            },
+            "exercise_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_seconds": {
+              "description": "The expected solve time on this machine.",
+              "type": "number",
+              "format": "double"
+            },
+            "expected_work": {
+              "description": "Key derivations the solve is expected to take.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AnswerSlowdownReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "slowdown": {
+              "$ref": "#/$defs/AnswerSlowdown"
+            }
+          },
+          "required": [
+            "client-update-data-kind",
+            "exercise_id",
+            "slowdown",
+            "reason",
+            "expected_work",
+            "expected_seconds"
           ]
         }
       ]
@@ -3092,6 +3243,11 @@
             "string",
             "null"
           ]
+        },
+        "exercise_numbering": {
+          "description": "How the course numbers its exercises; `off` from a host that predates the field.",
+          "$ref": "#/$defs/ExerciseNumbering",
+          "default": "off"
         },
         "id": {
           "type": "string",
@@ -3177,7 +3333,8 @@
         "closed_at",
         "successor_course_id",
         "is_enrolled",
-        "is_staff"
+        "is_staff",
+        "exercise_numbering"
       ]
     },
     "MoocCurrentUser": {
@@ -4994,9 +5151,23 @@
         "exercise_name": {
           "type": "string"
         },
+        "exercise_number": {
+          "description": "Formatted as the course's `exercise_numbering` says. Counts exercises this API does not\nserve, so it can have gaps. `None` when the course does not number exercises, and from a\nhost that predates the field.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32",
+          "default": null
+        },
         "exercise_order_number": {
           "type": "integer",
           "format": "int32"
+        },
+        "model_solution_revealed": {
+          "description": "`true` when the user may see the exercise's model solution now. Course lists strip the\nsolution itself; `exercise` serves it once this is `true`.",
+          "type": "boolean",
+          "default": false
         },
         "page_url": {
           "description": "The course material page the exercise is on, which also shows the student's latest\nsubmission. `None` from a host that does not report it.",
@@ -5037,7 +5208,9 @@
         "deadline",
         "tasks",
         "page_url",
-        "chapter"
+        "chapter",
+        "model_solution_revealed",
+        "exercise_number"
       ]
     },
     "TmcExerciseTask": {

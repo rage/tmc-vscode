@@ -69,6 +69,7 @@ const chapter = (lockingStatus: "NotUnlockedYet" | "Unlocked") => ({
   name: "Loops",
   locking_status: lockingStatus,
   lock: null,
+  unserved_exercise_count: null,
 })
 const storedAs = (lockingStatus: "NotUnlockedYet" | "Unlocked"): MoocLocalCourseData => ({
   ...storedMoocCourse,
@@ -269,6 +270,7 @@ suite("updateCourse action (mooc)", function () {
               tries_left: null,
               pending_teacher_review: null,
               exercise_locked: false,
+              exercise_number: null,
               reviewing_stage: null,
               teacher_review: null,
             },

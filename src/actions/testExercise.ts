@@ -5,6 +5,7 @@ import type * as vscode from "vscode"
 import type { RunResult, StyleValidationResult } from "../../shared/langsSchema"
 import { LocalCourseData } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import { actionRegistry, exerciseOperation } from "../ui/actionRegistry"
 import { Logger } from "../utilities"
 import { resolvePythonInterpreter } from "../window"
@@ -70,7 +71,7 @@ export async function testExercise(
   const exercisePath = exercise.uri.fsPath
   return actionRegistry.start(
     {
-      ...exerciseOperation(exercise.id, "testing", `Testing ${exercise.exerciseSlug}`, {
+      ...exerciseOperation(exercise.id, "testing", `Testing ${displayNameOf(exercise)}`, {
         kind: "statusBar",
       }),
       screen: { kind: "testResults" },

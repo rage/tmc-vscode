@@ -53,7 +53,7 @@ vsCodeTest(
       const dialog = page.locator(".monaco-dialog-box")
       await expect(dialog.getByRole("button", { name: "Back Up and Reset" })).toHaveCount(0)
       await dialog.getByRole("button", { name: "Reset", exact: true }).click()
-      await expect(statusBarText(page, "Reset exercise-1.")).toBeVisible()
+      await expect(statusBarText(page, `Reset ${exerciseName}.`)).toBeVisible()
       await expect(editor.getByText(edit)).toBeHidden()
     })
 

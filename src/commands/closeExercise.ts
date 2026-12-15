@@ -5,6 +5,7 @@ import { ActionKeys } from "../../shared/lib"
 import * as actions from "../actions"
 import type { ReadyActionContext } from "../actions/types"
 import { failure } from "../api/withOperation"
+import { displayNameOf } from "../api/workspaceManager"
 import { closeExerciseEditors } from "../window/exerciseDocuments"
 import { runForExercise } from "./runForExercise"
 
@@ -29,7 +30,7 @@ export async function closeExercise(
       action: (exercise) => ({
         key: ActionKeys.exerciseFolder(exercise.id),
         operation: "closing",
-        label: `Closing ${exercise.exerciseSlug}`,
+        label: `Closing ${displayNameOf(exercise)}`,
         feedback: { kind: "statusBar" },
         whenRunning: "join",
       }),

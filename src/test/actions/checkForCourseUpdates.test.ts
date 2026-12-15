@@ -116,7 +116,11 @@ suite("checkForCourseUpdates action", function () {
 
     await checkForCourseUpdates(actionContext)
 
-    expect(refreshLocalExercises).toHaveBeenCalledExactlyOnceWith(actionContext)
+    expect(refreshLocalExercises).toHaveBeenCalledExactlyOnceWith(
+      actionContext,
+      undefined,
+      undefined,
+    )
   })
 
   test("names a rescan that fails as the pass's failure", async function () {

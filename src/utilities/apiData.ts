@@ -70,6 +70,7 @@ export function combineMoocApiExerciseData(
     const previous = previousById.get(slide.exercise_id)
     const lockingStatus = slide.chapter?.locking_status
     const lock = slide.chapter?.lock
+    const unservedExerciseCount = slide.chapter?.unserved_exercise_count ?? null
     return {
       id: slide.exercise_id,
       name: slide.exercise_name,
@@ -81,6 +82,7 @@ export function combineMoocApiExerciseData(
             chapter: {
               name: slide.chapter.name,
               number: slide.chapter.chapter_number,
+              ...(unservedExerciseCount === null ? {} : { unservedExerciseCount }),
               ...(lockingStatus ? { lockingStatus } : {}),
               ...(lock ? { lock } : {}),
             },
@@ -92,9 +94,8 @@ export function combineMoocApiExerciseData(
         ? { isBrowserTask: true }
         : {}),
       ...instructionsOf(slide),
-      ...(slide.tasks.some((task) => task.model_solution_spec !== null)
-        ? { hasModelSolution: true }
-        : {}),
+      ...(slide.model_solution_revealed ? { hasModelSolution: true } : {}),
+      ...(slide.exercise_number === null ? {} : { exerciseNumber: slide.exercise_number }),
       ...reviewOf(exerciseProgress),
     }
   })
@@ -138,7 +139,8 @@ function storedPoints(
 
 /**
  * The course's chapters that have not opened yet, each exercise as `previousExercises` last
- * stored it with the points `progress` reports now.
+ * stored it with the points and number `progress` reports now. The number and the model solution
+ * flag are never carried over: a closed chapter's exercise has no slide to refresh them.
  */
 export function combineMoocClosedChapters(
   progress: CourseProgress,
@@ -151,11 +153,22 @@ export function combineMoocClosedChapters(
     opensAt: chapter.opens_at,
     exercises: chapter.exercises.map((exerciseProgress) => {
       const previous = previousById.get(exerciseProgress.exercise_id)
+      const {
+        exerciseNumber: _number,
+        hasModelSolution: _solution,
+        ...kept
+      } = previous ?? {
+        name: "",
+        deadline: null,
+      }
       return {
-        ...(previous ?? { name: "", deadline: null }),
+        ...kept,
         id: exerciseProgress.exercise_id,
         ...moocStoredStanding(exerciseProgress, previous),
         ...storedPoints(exerciseProgress, previous),
+        ...(exerciseProgress.exercise_number === null
+          ? {}
+          : { exerciseNumber: exerciseProgress.exercise_number }),
       }
     }),
   }))
@@ -325,6 +338,7 @@ export function toStoredMoocCourse(
     description: course.description,
     organization: course.organization_name,
     aiPolicy: course.ai_policy,
+    exerciseNumbering: course.exercise_numbering,
     exercises,
     ...moocCoursePoints(progress, [
       ...exercises,

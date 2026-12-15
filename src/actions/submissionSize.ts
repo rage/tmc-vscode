@@ -7,8 +7,9 @@ import type {
   SubmissionSizePanel,
   SubmissionSizeReport,
 } from "../../shared/lib"
-import { findSubmissionSizeEntry, toError, unwrap } from "../../shared/lib"
+import { findSubmissionSizeEntry, LocalCourseExercise, toError } from "../../shared/lib"
 import type { WorkspaceExercise } from "../api/workspaceManager"
+import { displayNameOf } from "../api/workspaceManager"
 import { nextPanelId } from "../panels/routes"
 import { submissionSizeScreens } from "../ui/submissionSizeScreens"
 import { storedExerciseOf } from "./storedExercise"
@@ -37,7 +38,9 @@ export function showSubmissionSize(
     id: nextPanelId(),
     type: "SubmissionSize",
     exerciseId: exercise.id,
-    exerciseName: stored.ok ? unwrap(stored.val.exercise).name : exercise.exerciseSlug,
+    exerciseName: stored.ok
+      ? LocalCourseExercise.getDisplayName(stored.val.course, stored.val.exercise)
+      : displayNameOf(exercise),
     isSubmitBlocked,
   }
   submissionSizeScreens.open(panel)

@@ -39,6 +39,7 @@ const MOOC_COURSE: MoocCourse = {
   organization_name: "University of Helsinki",
   description: "  Everything, briefly.  ",
   ai_policy: "not_set",
+  exercise_numbering: "off",
   closed_at: null,
   is_enrolled: null,
   is_staff: false,

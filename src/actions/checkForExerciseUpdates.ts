@@ -103,7 +103,7 @@ export async function checkForExerciseUpdates(
       .map((x) => ({
         courseId,
         exerciseId: LocalCourseExercise.getId(x),
-        exerciseName: LocalCourseExercise.getSlug(x),
+        exerciseName: LocalCourseExercise.getDisplayName(course, x),
       }))
   })
   Logger.info(

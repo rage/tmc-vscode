@@ -13,9 +13,12 @@ function namedFor(text: string): RegExp {
   return new RegExp(`^${escaped(text)}(,|$)`)
 }
 
-/** A part row's name: the part's name, then its deadline and points, or ", locked". */
+/**
+ * A part row's name: the part's name, led by its chapter number ("1. Loops") when it has one,
+ * then its deadline and points, or ", locked".
+ */
 function partNamed(text: string): RegExp {
-  return new RegExp(`^${escaped(text)}([ ,]|$)`)
+  return new RegExp(`^(\\d+\\. )?${escaped(text)}([ ,]|$)`)
 }
 
 /** The first-run screen's login button, "Log In with Your MOOC.fi Account". */

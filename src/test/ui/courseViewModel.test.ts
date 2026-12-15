@@ -15,6 +15,8 @@ import {
   exercisesToDownload,
   nextExerciseAfter,
   onDiskByCourse,
+  partHeading,
+  unlistedExercisesOf,
 } from "../../ui/courseViewModel"
 import {
   MOOC_COURSE_ID,
@@ -205,6 +207,82 @@ suite("buildCourseView", () => {
     expect(parts.at(-1)?.exercises.map((ex) => [ex.name, ex.status, ex.passed])).toEqual([
       ["part01-09_gone", "removed", false],
     ])
+  })
+
+  test("names a mooc exercise as the course's numbering reads, a closed chapter's by its own chapter number", () => {
+    const courseData = moocLocalCourse({
+      exerciseNumbering: "per_chapter",
+      exercises: [
+        moocExercise("a", "hello", { chapter: { name: "Basics", number: 1 }, exerciseNumber: 2 }),
+      ],
+      closedChapters: [
+        {
+          name: "Recursion",
+          number: 3,
+          opensAt: "2100-01-01T00:00:00Z",
+          exercises: [
+            moocExercise("b", "on_disk", {
+              chapter: { name: "Recursion", number: 2 },
+              exerciseNumber: 4,
+            }),
+          ],
+        },
+      ],
+    })
+    const parts = build(courseData, [
+      onDisk(0, "on_disk", ExerciseStatus.Closed, {
+        id: idOfMoocExercise("b"),
+        courseId: idOfMoocCourse(MOOC_COURSE_ID),
+        backend: "mooc",
+      }),
+    ])
+
+    expect(parts.flatMap((part) => part.exercises.map((ex) => [ex.name, ex.slug]))).toEqual([
+      ["1.2 hello", "hello"],
+      ["3.4 on_disk", "on_disk"],
+    ])
+  })
+
+  test("names an exercise on disk that the course no longer lists by its folder, without a number", () => {
+    const gone = onDisk(0, "gone_one", ExerciseStatus.Open, {
+      id: idOfMoocExercise("z"),
+      courseId: idOfMoocCourse(MOOC_COURSE_ID),
+      backend: "mooc",
+      displayName: "9.9 Stale",
+    })
+    const parts = build(moocLocalCourse({ exerciseNumbering: "per_chapter" }), [gone])
+
+    expect(parts.at(-1)?.exercises.map((ex) => ex.name)).toEqual(["gone_one"])
+  })
+
+  test("heads a mooc chapter with its number, and leaves other parts as named", () => {
+    expect(partHeading({ name: "Loops", number: 3, isUngrouped: false })).toBe("3. Loops")
+    expect(partHeading({ name: "Chapter 3", number: 3, isUngrouped: false })).toBe("Chapter 3")
+    expect(partHeading({ name: "My course", isUngrouped: true })).toBe("My course")
+    expect(partHeading({ name: "part02", isUngrouped: false })).toBe("Part 2")
+  })
+
+  test("counts a chapter's unserved exercises with its hidden browser exercises", () => {
+    const loops = { name: "Loops", number: 2, unservedExerciseCount: 3 }
+    const [part] = build(
+      moocCourse([
+        moocExercise("a", "for_loop", { chapter: loops, pageUrl: "https://courses.mooc.fi/loops" }),
+        moocExercise("b", "quiz", { chapter: loops, browserOnly: true }),
+      ]),
+    )
+
+    expect(part?.unservedExerciseCount).toBe(3)
+    expect(unlistedExercisesOf(part!)).toEqual({
+      count: 4,
+      url: "https://courses.mooc.fi/loops#a",
+    })
+    expect(
+      unlistedExercisesOf({
+        ...part!,
+        unservedExerciseCount: undefined,
+        hiddenBrowserExercises: undefined,
+      }),
+    ).toBeUndefined()
   })
 
   test("lists an exercise on disk whose chapter has not opened under that chapter, unsubmittable", () => {

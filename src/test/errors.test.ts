@@ -1,4 +1,5 @@
 import { langsError } from "../api/langsErrors"
+import type { ErrorPresentation } from "../errors"
 import {
   BrowserOnlyExerciseError,
   CertificateError,
@@ -41,6 +42,10 @@ import { Logger, LogLevel } from "../utilities/logger"
 
 const sentence = (kind: "rate-limited" | "paste-rate-limited" | "share-rate-limited"): string =>
   presentationFor(langsError({ kind, retryAfterSeconds: 300 }, "429", "", "mooc")).message
+
+const presented = (
+  kind: "answer-proof-out-of-time" | "answer-proof-stale" | "answer-proof-invalid",
+): ErrorPresentation => presentationFor(langsError({ kind }, "the CLI's message", "", "mooc"))
 
 const pasteWaitSentence = (retryAfterSeconds?: number): string =>
   presentationFor(langsError({ kind: "paste-rate-limited", retryAfterSeconds }, "429", "", "mooc"))
@@ -317,7 +322,7 @@ suite("presentationFor", function () {
 
   test("a rate limit says how long to wait and names what was limited", function () {
     expect(sentence("rate-limited")).toBe(
-      "Too many requests from your network. Try again in 5 minutes.",
+      "Too many requests or answers were sent in a short time. Try again in 5 minutes.",
     )
     expect(sentence("paste-rate-limited")).toBe(
       "You have used Get Help on this exercise too often. Try again in 5 minutes.",
@@ -328,6 +333,21 @@ suite("presentationFor", function () {
     expect(langsError({ kind: "paste-rate-limited" }, "429", "", "mooc")).toBeInstanceOf(
       PasteRateLimitedError,
     )
+  })
+
+  test("a slowed-down answer says to wait, and a refused proof to update", function () {
+    expect(presented("answer-proof-out-of-time")).toEqual({
+      message:
+        "Sending answers is slowed down right now, and this one would take too long. Wait a " +
+        "few minutes and try again.",
+      actions: [],
+    })
+    expect(presented("answer-proof-stale").message).toBe(
+      "Sending answers slowed down while this one was being prepared. Try again in a moment.",
+    )
+    expect(presented("answer-proof-invalid").actions.map((action) => action.label)).toEqual([
+      "Update Extension",
+    ])
   })
 
   test("short waits are counted in seconds and an unknown one in a few minutes", function () {

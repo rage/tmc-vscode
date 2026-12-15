@@ -99,7 +99,7 @@ export async function refreshCourses(actionContext: ReadyActionContext): Promise
       failure: { failure: REFRESH_FAILED },
       isRetryable: true,
     },
-    (run) => runRefresh(actionContext, { silent: false }, run),
+    (run) => runRefresh(actionContext, { silent: false, isExplorerRefresh: true }, run),
   )
 }
 
@@ -114,6 +114,7 @@ async function runRefresh(
     courseId,
     onProgress: (done, total) => run.report(total === 0 ? 1 : done / total),
     skipsRecentlyLostCourses: options.skipsRecentlyLostCourses,
+    isExplorerRefresh: options.isExplorerRefresh,
   })
   if (refreshed.ok) {
     reportRefreshWarnings(actionContext, refreshed.val.warnings)
