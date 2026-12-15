@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.9.6] - 2026-12-15
+
+### Added
+
+- Exercises on courses.mooc.fi carry the numbers the course material gives them, such as 3.4, in the sidebar, the Explorer and messages, and each part's heading leads with its chapter number.
+- A part in the sidebar counts the exercises it has that VS Code does not list, such as browser exercises, as "N more not in VS Code".
+- courses.mooc.fi may make an answer take longer to send when many are being sent. Submitting and Get Help show "Preparing your answer…" when it is slower than usual, and when it is much slower, why and about how long it takes.
+
+### Changed
+
+- Updated TMC-langs to 0.47.0. Earlier versions of TestMyCode can no longer send answers to courses.mooc.fi.
+
 ## [3.9.5] - 2026-12-09
 
 ### Added
