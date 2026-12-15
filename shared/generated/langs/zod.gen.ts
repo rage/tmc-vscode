@@ -2,6 +2,23 @@
 
 import * as z from 'zod';
 
+/**
+ * How much slower than usual an answer is to send; mirrors [`api::Slowdown`].
+ */
+export const zAnswerSlowdown = z.union([
+    z.literal('none'),
+    z.literal('mild'),
+    z.literal('strong')
+]);
+
+/**
+ * Why an answer is slower than usual to send; mirrors [`api::SlowdownReason`].
+ */
+export const zAnswerSlowdownReason = z.union([
+    z.literal('user'),
+    z.literal('surge')
+]);
+
 export const zBrowserTestRuntime = z.enum(['python']);
 
 /**
@@ -315,6 +332,11 @@ export const zKind = z.union([
     z.literal('chapter-not-unlocked-yet'),
     z.literal('chapter-completed-and-locked'),
     z.literal('exercise-locked'),
+    z.literal('answer-proof-out-of-time'),
+    z.literal('answer-proof-stale'),
+    z.literal('answer-proof-missing'),
+    z.literal('answer-proof-invalid'),
+    z.literal('upload-awaits-answer-proof'),
     z.literal('invalid-request'),
     z.literal('unexpected-response'),
     z.literal('connection-timeout'),
@@ -386,15 +408,25 @@ export const zModelSolutionSpec = z.object({
 });
 
 /**
- * Per-exercise download progress, mirroring TMC's `ClientUpdateData`. Surfaced
- * by the CLI as a `mooc-client-update-data` status update; `id` is a [`Uuid`]
- * since mooc exercises are UUID-keyed.
+ * Progress of mooc operations, surfaced by the CLI as a `mooc-client-update-data` status
+ * update: per-exercise downloads, mirroring TMC's `ClientUpdateData` with a [`Uuid`] `id`, and
+ * the proof of work before an answer is sent.
  */
-export const zMoocClientUpdateData = z.object({
-    'client-update-data-kind': z.literal('exercise-download'),
-    id: z.uuid(),
-    path: z.string()
-});
+export const zMoocClientUpdateData = z.union([
+    z.object({
+        'client-update-data-kind': z.literal('exercise-download'),
+        id: z.uuid(),
+        path: z.string()
+    }),
+    z.object({
+        'client-update-data-kind': z.literal('answer-proof'),
+        exercise_id: z.uuid(),
+        expected_seconds: z.number(),
+        expected_work: z.int().gte(0).max(4294967295, { error: 'Invalid value: Expected uint32 to be <= 4294967295' }),
+        reason: zAnswerSlowdownReason.nullable(),
+        slowdown: zAnswerSlowdown
+    })
+]);
 
 export const zMoocCourse = z.object({
     ai_policy: zCourseAiPolicy.default('not_set'),

@@ -3,6 +3,8 @@
 import * as z from 'zod';
 
 import {
+    zAnswerSlowdown,
+    zAnswerSlowdownReason,
     zBrowserTestRuntime,
     zBrowserTestSpec,
     zChapterLock,
@@ -107,6 +109,18 @@ import {
     zUncheckedMoocCourse,
     zUpdateResult,
 } from './zod.gen';
+
+/**
+ * How much slower than usual an answer is to send; mirrors [`api::Slowdown`].
+ */
+export const AnswerSlowdown = zAnswerSlowdown;
+export type AnswerSlowdown = z.infer<typeof AnswerSlowdown>;
+
+/**
+ * Why an answer is slower than usual to send; mirrors [`api::SlowdownReason`].
+ */
+export const AnswerSlowdownReason = zAnswerSlowdownReason;
+export type AnswerSlowdownReason = z.infer<typeof AnswerSlowdownReason>;
 
 export const BrowserTestRuntime = zBrowserTestRuntime;
 export type BrowserTestRuntime = z.infer<typeof BrowserTestRuntime>;
@@ -352,9 +366,9 @@ export const ModelSolutionSpec = zModelSolutionSpec;
 export type ModelSolutionSpec = z.infer<typeof ModelSolutionSpec>;
 
 /**
- * Per-exercise download progress, mirroring TMC's `ClientUpdateData`. Surfaced
- * by the CLI as a `mooc-client-update-data` status update; `id` is a [`Uuid`]
- * since mooc exercises are UUID-keyed.
+ * Progress of mooc operations, surfaced by the CLI as a `mooc-client-update-data` status
+ * update: per-exercise downloads, mirroring TMC's `ClientUpdateData` with a [`Uuid`] `id`, and
+ * the proof of work before an answer is sent.
  */
 export const MoocClientUpdateData = zMoocClientUpdateData;
 export type MoocClientUpdateData = z.infer<typeof MoocClientUpdateData>;

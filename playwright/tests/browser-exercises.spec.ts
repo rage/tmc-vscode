@@ -27,7 +27,7 @@ vsCodeTest(
       await sidebar.addNewMoocCourse(COURSE_TITLE)
       await sidebar.expandPart("Exercises")
       await expect(sidebar.row("mixed_task_exercise")).toBeVisible()
-      await sidebar.expectRowStatus("1 exercise", "on the course page")
+      await expect(sidebar.row("1 more not in VS Code")).toBeVisible()
       await expect(browserRow).toHaveCount(0)
       await expect(sidebar.block()).not.toContainText("browser_exercise")
     })
@@ -54,7 +54,7 @@ vsCodeTest(
         JSON.stringify({ ...settings, "testMyCode.showBrowserExercises": true }),
       )
       await sidebar.goto()
-      await expect(sidebar.row("1 exercise")).toHaveCount(0)
+      await expect(sidebar.row("1 more not in VS Code")).toHaveCount(0)
       await sidebar.expectRowStatus("browser_exercise", "not started")
       await sidebar.openExercise("browser_exercise")
     })

@@ -1,7 +1,7 @@
 {
   "//": "Provenance stamp for the vendored exercise-services client OpenAPI spec. Written by bin/updateLangsOpenapi.sh; do not hand-edit. CI asserts the vendored spec's sha256 matches the value below via 'bin/updateLangsOpenapi.sh --check-stamp', catching a hand-edit that never went through re-vendoring.",
   "source_repo": "secret-project-331",
-  "source_rev": "a953b9f6a7cf06a38358a305bbfe18e452f55d26",
+  "source_rev": "ac785a658a4bdb6d251443fb8bf1ae3671f7659e",
   "source_url": "https://raw.githubusercontent.com/rage/secret-project-331/{rev}/services/headless-lms/server/openapi/exercise-services-client.openapi.generated.json",
-  "sha256": "357eb90838f39aff0a9e4d2fa2f740edbbd6cbc5d7e3fe77cc614ec291f6776d"
+  "sha256": "ccd6645870858444a7540b18140d16244e415bf08f3767229eab97fcfecc44d2"
 }
