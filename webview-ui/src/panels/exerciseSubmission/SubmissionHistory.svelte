@@ -118,7 +118,10 @@
     announce(restoreNote ?? "")
   }
 
-  function iconOf(entry: SubmissionHistoryEntry): { name: string; tone?: "passed" } {
+  function iconOf(entry: SubmissionHistoryEntry): {
+    name: string
+    tone?: "passed" | "failed" | "warning"
+  } {
     switch (entry.kind) {
       case "paste":
         return { name: "comment-discussion" }
@@ -127,7 +130,15 @@
       case "unrecognized":
         return { name: "question" }
       case "submission":
-        return entry.isPassed ? { name: "pass", tone: "passed" } : { name: "circle-large-outline" }
+        if (entry.isPassed) {
+          return { name: "pass", tone: "passed" }
+        }
+        if (entry.points === undefined) {
+          return { name: "circle-large-outline" }
+        }
+        return entry.points.given > 0
+          ? { name: "warning", tone: "warning" }
+          : { name: "error", tone: "failed" }
     }
   }
 
@@ -148,6 +159,8 @@
         <vscode-icon
           class="icon"
           class:passed={icon.tone === "passed"}
+          class:failed={icon.tone === "failed"}
+          class:warning={icon.tone === "warning"}
           name={icon.name}
           aria-hidden="true"
         ></vscode-icon>
@@ -238,6 +251,12 @@
   }
   .passed {
     color: var(--tmc-status-passed);
+  }
+  .failed {
+    color: var(--tmc-status-failed);
+  }
+  .warning {
+    color: var(--tmc-status-warning);
   }
   .text {
     display: flex;

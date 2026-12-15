@@ -75,6 +75,22 @@ suite("SubmissionHistory component", () => {
     expect(screen.getByText("Loading submissions…")).toBeInTheDocument()
   })
 
+  test("marks a submission passed, partly passed, failed or not yet graded by its icon", async () => {
+    render(SubmissionHistory, { props: { sourcePanel } })
+    listWith([
+      passed,
+      entry(),
+      entry({ key: "sub-3", points: { given: 0, max: 2 } }),
+      entry({ key: "sub-4", points: undefined }),
+    ])
+    await screen.findByText("Latest submission")
+
+    const icons = screen
+      .getAllByRole("listitem")
+      .map((item) => (item.querySelector("vscode-icon") as { name?: string } | null)?.name)
+    expect(icons).toEqual(["pass", "warning", "error", "circle-large-outline"])
+  })
+
   test("lists each entry's date, kind, score out of the maximum and outcome, marking the latest", async () => {
     render(SubmissionHistory, { props: { sourcePanel } })
     listWith([passed, entry()])

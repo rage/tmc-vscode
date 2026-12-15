@@ -320,6 +320,15 @@ suite("Restoring a submission from the History", function () {
     expect(revertExerciseDocuments).toHaveBeenCalledExactlyOnceWith(moocExercise)
   })
 
+  test("names what is restored, a backup as a backup, in the confirmation", async function () {
+    const context = actionContext()
+    const backup: OldSubmission = { ...(await firstListed(context)), kind: "backup" }
+
+    await restoreSubmission(context, moocExercise, backup)
+
+    expect(vi.mocked(context.dialog.choose).mock.calls[0]?.[0]).toMatch(/^Restore this backup of /)
+  })
+
   test("backs up the current code first when the student asks for it", async function () {
     const context = actionContext({ answer: "Back Up and Restore" })
 
