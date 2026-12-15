@@ -9,6 +9,7 @@ import { zstdDecompressSync } from "node:zlib"
 import type { Express } from "express"
 
 import { MOCK_SEEDED_ACCESS_TOKEN, MOCK_SEEDED_NOSCOPE_ACCESS_TOKEN } from "../mockSession"
+import { solveChallenge, type AltchaChallenge } from "./answerProof"
 import { API_ERRORS, type ApiErrorMessageKey } from "./apiErrors"
 import type { MoocExerciseFixture } from "./fixtures"
 import {
@@ -1914,6 +1915,61 @@ const read = async (res: Response): Promise<ErrorResponse> => ({
   body: (await res.json()) as Record<string, unknown>,
 })
 
+// Runs `answer` against a mock requiring answer proofs: `proof()` solves a fresh challenge for
+// the passing exercise, `upload(proof)` stores a file under it and returns its id.
+const onProofHost = async (
+  answer: (tools: {
+    mock: MoocMockControls
+    proof: () => Promise<string>
+    upload: (proof: string) => Promise<string>
+    submit: (fileId: string, proof: string | undefined) => Promise<Response>
+  }) => Promise<Response>,
+): Promise<ErrorResponse> => {
+  const host = await listen(createMoocApp({ isAnswerProofRequired: true }))
+  const exerciseApi = (p: string): string =>
+    clientApi(host.base, `/exercises/${passingExercise.slide.exercise_id}${p}`)
+  try {
+    return await read(
+      await answer({
+        mock: host.mock,
+        proof: async () => {
+          const issued = (await (await authFetch(exerciseApi("/answer-challenge"))).json()) as {
+            challenge: AltchaChallenge
+          }
+          return solveChallenge(issued.challenge)
+        },
+        upload: async (proof) => {
+          const form = new FormData()
+          form.append(randomUUID(), new Blob([new Uint8Array([1])]), "submission.tar.zst")
+          const res = await authFetch(exerciseApi("/files"), {
+            method: "POST",
+            headers: { "x-answer-proof": proof },
+            body: form,
+          })
+          const { data_files } = (await res.json()) as { data_files: { id: string }[] }
+          return data_files[0]!.id
+        },
+        submit: (fileId, proof) =>
+          authFetch(exerciseApi("/submit"), {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              ...(proof === undefined ? {} : { "x-answer-proof": proof }),
+            },
+            body: JSON.stringify({
+              exercise_slide_id: passingExercise.slide.slide_id,
+              exercise_task_id: passingExercise.slide.tasks[0]!.task_id,
+              answer_kind: "file",
+              data_files: [fileId],
+            }),
+          }),
+      }),
+    )
+  } finally {
+    host.server.close()
+  }
+}
+
 // The vendored spec's ApiErrorResponse constrains no member, so response validation proves
 // only that the status is documented. This walk pins the envelope of every error the client
 // API can answer with, against the contract transcribed from the host in ./apiErrors.
@@ -1960,6 +2016,40 @@ describe("mooc mock error envelopes", () => {
     messageKey: ApiErrorMessageKey
     run: () => Promise<ErrorResponse>
   }[] = [
+    {
+      name: "a submit without its proof of work",
+      messageKey: "answer_proof_missing",
+      run: () =>
+        onProofHost(async ({ proof, upload, submit }) =>
+          submit(await upload(await proof()), undefined),
+        ),
+    },
+    {
+      name: "a submit with an unsolved proof of work",
+      messageKey: "answer_proof_invalid",
+      run: () =>
+        onProofHost(async ({ proof, upload, submit }) =>
+          submit(await upload(await proof()), "not a proof"),
+        ),
+    },
+    {
+      name: "a submit naming an upload made under another unspent challenge",
+      messageKey: "upload_awaits_answer_proof",
+      run: () =>
+        onProofHost(async ({ proof, upload, submit }) =>
+          submit(await upload(await proof()), await proof()),
+        ),
+    },
+    {
+      name: "a submit whose challenge the host's difficulty has outgrown",
+      messageKey: "answer_proof_stale",
+      run: () =>
+        onProofHost(async ({ mock: host, proof, upload, submit }) => {
+          host.armNextStaleAnswerProof()
+          const solved = await proof()
+          return submit(await upload(solved), solved)
+        }),
+    },
     {
       name: "no bearer at all",
       messageKey: "unauthorized",

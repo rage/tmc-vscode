@@ -16,7 +16,10 @@ app.use((req, _res, next) => {
 })
 app.use("/langs", langsRouter)
 
-const mooc = registerMoocRoutes(app, { baseUrl: `http://localhost:${PORT}` })
+const mooc = registerMoocRoutes(app, {
+  baseUrl: `http://localhost:${PORT}`,
+  isAnswerProofRequired: true,
+})
 registerV8Routes(app, { introspectMoocToken: mooc.introspect })
 
 app.use((_req, res) => {

@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "crypto"
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "crypto"
 import fs from "fs"
 import path from "path"
 
@@ -8,6 +8,13 @@ import multer from "multer"
 import type { Context, Document } from "openapi-backend"
 import { OpenAPIBackend } from "openapi-backend"
 
+import {
+  ANSWER_PROOF_HEADER,
+  createChallenge,
+  openProof,
+  type AnswerTerms,
+  type OpenedProof,
+} from "./answerProof"
 import { API_ERRORS, type ApiErrorMessageKey } from "./apiErrors"
 import { buildTarZst } from "./archive"
 import {
@@ -103,6 +110,24 @@ interface UploadRecord {
   exerciseId: string
   /** Soft-deleted (reaped): a submit naming it gets `upload_expired`, not `unknown_upload`. */
   expired: boolean
+  /** The challenge it was uploaded under; only the answer spending that one may name it until then. */
+  proof?: { signature: string; expiresAtMs: number }
+}
+
+/** What the next `answer-challenge` reports, set by {@link MoocMockControls.armNextAnswerChallenge}. */
+export interface ArmedAnswerChallenge {
+  slowdown?: "none" | "mild" | "strong"
+  reason?: "user" | "surge"
+  /** Seconds the challenge lives; 0 is one the client cannot finish in time. */
+  expiresInSeconds?: number
+  /** Key derivations the solve takes, drawn within half to one and a half times this. */
+  work?: number
+}
+
+/** Issued and spent answer challenges, as {@link MoocMockControls.answerProofState} reports. */
+export interface AnswerProofState {
+  issued: number
+  spent: number
 }
 
 interface MoocMockState {
@@ -153,6 +178,15 @@ interface MoocMockState {
   uploadBytesByStoredName: Map<string, Buffer>
   /** One-shot: the next upload batch is stored already reaped. */
   expireNextUpload: boolean
+  /** Signs the answer challenges; they verify only against the mock that issued them. */
+  answerProofSecret: string
+  /** Signatures of the challenges a stored answer has used, with their expiry. */
+  spentAnswerProofs: Map<string, number>
+  issuedAnswerProofCount: number
+  /** One-shot: the next challenge issued looks like this. */
+  armedAnswerChallenge: ArmedAnswerChallenge | undefined
+  /** One-shot: the next answer with a valid proof is refused as stale, spending the proof. */
+  isNextAnswerProofStale: boolean
   /** One-shot per entry: the next call to this operationId answers with this status. */
   failNextByOperation: Map<string, number>
   /** One-shot: the next exercise archive download fails, this late. */
@@ -234,6 +268,11 @@ const createMoocMockState = (baseUrl: string): MoocMockState => ({
   uploadsById: new Map(),
   uploadBytesByStoredName: new Map(),
   expireNextUpload: false,
+  answerProofSecret: randomBytes(32).toString("hex"),
+  spentAnswerProofs: new Map(),
+  issuedAnswerProofCount: 0,
+  armedAnswerChallenge: undefined,
+  isNextAnswerProofStale: false,
   failNextByOperation: new Map(),
   failNextArchive: undefined,
   delayNextArchiveMs: undefined,
@@ -308,6 +347,19 @@ export interface MoocMockControls {
    * `upload_expired`; the race the CLI's upload retry exists for is otherwise unreachable.
    */
   expireNextUpload: () => void
+  /**
+   * Arms the next `answer-challenge` to report this `slowdown`, `reason` and lifetime, as the
+   * host does under load; an `expiresInSeconds` of 0 is one a client reports as out of time.
+   */
+  armNextAnswerChallenge: (armed: ArmedAnswerChallenge) => void
+  /**
+   * Arms the next answer carrying a valid proof to be refused 409 `answer_proof_stale`, as when
+   * the host's difficulty rose since the challenge was issued. The proof is spent, so a client
+   * fetches a new one; {@link failNext} cannot reach this, as it would leave the proof unspent.
+   */
+  armNextStaleAnswerProof: () => void
+  /** How many answer challenges the mock has issued and how many stored answers spent. */
+  answerProofState: () => AnswerProofState
   /**
    * Arms a one-shot failure: the next call to `operationId` answers with the host error for
    * `status` without running its handler. Returns why it could not be armed, else undefined.
@@ -557,6 +609,10 @@ const createMoocMockControls = (
     state.uploadsById.clear()
     state.uploadBytesByStoredName.clear()
     state.expireNextUpload = false
+    state.spentAnswerProofs.clear()
+    state.issuedAnswerProofCount = 0
+    state.armedAnswerChallenge = undefined
+    state.isNextAnswerProofStale = false
     state.failNextByOperation.clear()
     state.failNextArchive = undefined
     state.delayNextArchiveMs = undefined
@@ -593,6 +649,16 @@ const createMoocMockControls = (
   expireNextUpload: () => {
     state.expireNextUpload = true
   },
+  armNextAnswerChallenge: (armed) => {
+    state.armedAnswerChallenge = armed
+  },
+  armNextStaleAnswerProof: () => {
+    state.isNextAnswerProofStale = true
+  },
+  answerProofState: () => ({
+    issued: state.issuedAnswerProofCount,
+    spent: state.spentAnswerProofs.size,
+  }),
   failNext: (operationId, status) => {
     if (!knownOperation(operationId)) {
       return "unknown-operation"
@@ -842,6 +908,12 @@ interface CreateMoocApiOptions {
    * exercised. With one set, a missing or unparseable header counts as obsolete.
    */
   minimumClientVersion?: string | undefined
+  /**
+   * Whether an answer without `X-Answer-Proof` is refused (`answer_proof_missing`), as on every
+   * host but the plain-HTTP development one. A proof that is sent is verified either way.
+   * Defaults to off so suites posting raw answers need none; the standalone server turns it on.
+   */
+  isAnswerProofRequired?: boolean
   /**
    * Bearer validation, on by default: missing/unknown/expired -> 401 `unauthorized`, lacking
    * the `exercise-services` scope -> 403 `forbidden`. `false` serves without auth.
@@ -1532,6 +1604,90 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       return undefined
     }
 
+  /** A solved challenge's verdict: its refusal, or the proof (none when not required and unsent). */
+  type ProofCheck = MockResponse | { proof: OpenedProof | undefined }
+
+  /**
+   * The host's `open`: the `X-Answer-Proof` must carry a solved, unexpired, unspent challenge
+   * issued to this user for this exercise. Unsent is `answer_proof_missing` only when required.
+   */
+  const openAnswerProof = (req: Request, exerciseId: string): ProofCheck => {
+    const header = req.headers[ANSWER_PROOF_HEADER]
+    if (typeof header !== "string" || header === "") {
+      return options.isAnswerProofRequired
+        ? apiError(
+            "answer_proof_missing",
+            "Storing an answer needs a solved challenge in the X-Answer-Proof header.",
+          )
+        : { proof: undefined }
+    }
+    const proof = openProof(state.answerProofSecret, header, Date.now())
+    if (
+      !proof ||
+      proof.terms.user_id !== state.currentUserId ||
+      proof.terms.exercise_id !== exerciseId ||
+      state.spentAnswerProofs.has(proof.signature)
+    ) {
+      return apiError(
+        "answer_proof_invalid",
+        "The answer's challenge solution was not accepted. Fetch a new challenge.",
+      )
+    }
+    return { proof }
+  }
+
+  /**
+   * The host's `verify` for a stored answer: its proof must be for `kind`, and no named upload
+   * may await another unspent challenge.
+   */
+  const verifyAnswerProof = (
+    req: Request,
+    exerciseId: string,
+    kind: AnswerTerms["kind"],
+    namedFileIds: readonly string[],
+  ): ProofCheck => {
+    const opened = openAnswerProof(req, exerciseId)
+    if ("status" in opened || !opened.proof) {
+      return opened
+    }
+    if (opened.proof.terms.kind !== kind) {
+      return apiError(
+        "answer_proof_invalid",
+        "The answer's challenge solution was not accepted. Fetch a new challenge.",
+      )
+    }
+    if (state.isNextAnswerProofStale) {
+      state.isNextAnswerProofStale = false
+      spendAnswerProof(opened.proof)
+      return apiError(
+        "answer_proof_stale",
+        "Sending answers takes more work than when the challenge was issued. Fetch a new challenge and send the answer again.",
+      )
+    }
+    const now = Date.now()
+    const isAwaiting = namedFileIds.some((fileId) => {
+      const awaited = state.uploadsById.get(fileId)?.proof
+      return (
+        awaited !== undefined &&
+        awaited.signature !== opened.proof?.signature &&
+        !state.spentAnswerProofs.has(awaited.signature) &&
+        awaited.expiresAtMs > now
+      )
+    })
+    return isAwaiting
+      ? apiError(
+          "upload_awaits_answer_proof",
+          "The answer names an upload whose challenge has not been spent. Upload the files again with this answer's challenge.",
+        )
+      : opened
+  }
+
+  const spendAnswerProof = (proof: OpenedProof | undefined): void => {
+    if (proof) {
+      state.spentAnswerProofs.set(proof.signature, proof.expiresAtMs)
+    }
+  }
+
   const mintShareUrl = (record: SubmissionRecord): string => {
     record.isShared = true
     return `${state.baseUrl}/shared-submissions/${randomUUID()}`
@@ -1540,6 +1696,7 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
   /** Shared checks and storage of `pastes` and `backups`; a paste also claims a share link. */
   const storeAnswerCopy = (
     c: Context,
+    req: Request,
     kind: "paste" | "backup",
   ): MockResponse | SubmissionRecord => {
     const exerciseId = String(c.request.params.id)
@@ -1569,6 +1726,15 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
     if ("status" in target) {
       return target
     }
+    const checked = verifyAnswerProof(
+      req,
+      exerciseId,
+      kind === "paste" ? "answer" : "backup",
+      body.data_files,
+    )
+    if ("status" in checked) {
+      return checked
+    }
     const uploadError = namedUploadsError(state, exerciseId, body.data_files)
     if (uploadError) {
       return uploadError
@@ -1578,6 +1744,7 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
     if (refused) {
       return refused
     }
+    spendAnswerProof(checked.proof)
     return retainSubmission(state, exerciseId, body.data_files, "caller", kind)
   }
 
@@ -1750,6 +1917,51 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       return ok(slide)
     },
 
+    // GET /api/v0/exercise-services/client/exercises/{id}/answer-challenge
+    getClientAnswerChallenge: (c: Context): MockResponse => {
+      const exerciseId = String(c.request.params.id)
+      if (!findExercise(state, exerciseId)) {
+        return apiError("not_found", `no such exercise: ${exerciseId}`)
+      }
+      const refused =
+        examRefusal(state, exerciseId) ??
+        exerciseCourseRefusal(state, exerciseId) ??
+        chapterRefusal(state, exerciseId, false)
+      if (refused) {
+        return refused
+      }
+      const armed = state.armedAnswerChallenge
+      state.armedAnswerChallenge = undefined
+      const work = armed?.work ?? ANSWER_CHALLENGE_WORK
+      // As the host draws it: within half to one and a half times the expected work.
+      const counter = Math.floor(work / 2 + Math.random() * (work + 1))
+      const lifetime = armed?.expiresInSeconds ?? ANSWER_CHALLENGE_LIFETIME_SECONDS
+      const expiresAtSeconds = Math.floor(Date.now() / 1000) + lifetime
+      const challenge = createChallenge({
+        secret: state.answerProofSecret,
+        cost: ANSWER_CHALLENGE_COST,
+        counter,
+        expiresAtSeconds,
+        terms: {
+          kind: c.request.query.kind === "backup" ? "backup" : "answer",
+          challenge_id: randomUUID(),
+          user_id: state.currentUserId,
+          exercise_id: exerciseId,
+          work,
+          is_free: false,
+        },
+      })
+      state.issuedAnswerProofCount += 1
+      return ok({
+        challenge,
+        expected_work: work,
+        expires_at: new Date(expiresAtSeconds * 1000).toISOString(),
+        expires_in_seconds: lifetime,
+        slowdown: armed?.slowdown ?? "none",
+        ...(armed?.reason ? { reason: armed.reason } : {}),
+      })
+    },
+
     // POST /api/v0/exercise-services/client/exercises/{id}/files  (multipart)
     uploadClientExerciseFiles: (c: Context, req: Request): MockResponse => {
       const exerciseId = String(c.request.params.id)
@@ -1780,6 +1992,11 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
         (isSnapshot ? undefined : answerRefusal(state, exercise))
       if (refusal) {
         return refusal
+      }
+
+      const checked = openAnswerProof(req, exerciseId)
+      if ("status" in checked) {
+        return checked
       }
 
       // Multipart rule violations are `controller_err!(BadRequest, …)` on the host: 422
@@ -1827,11 +2044,17 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       const reaped = state.expireNextUpload
       state.expireNextUpload = false
       const stored = files.map((file) => retainUpload(state, exerciseId, file, reaped))
+      const { proof } = checked
+      if (proof) {
+        for (const record of stored) {
+          record.proof = { signature: proof.signature, expiresAtMs: proof.expiresAtMs }
+        }
+      }
       return ok({ data_files: stored.map((record) => answerFile(state, record)) })
     },
 
     // POST /api/v0/exercise-services/client/exercises/{id}/submit  (JSON)
-    submitClientExercise: (c: Context): MockResponse => {
+    submitClientExercise: (c: Context, req: Request): MockResponse => {
       const exerciseId = String(c.request.params.id)
       const exercise = findExercise(state, exerciseId)
       if (!exercise) {
@@ -1896,11 +2119,17 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
       if (uploadError) {
         return uploadError
       }
-      // Last, as on the host, where grading enforces the deadline and try limit.
+      const checked = verifyAnswerProof(req, exerciseId, "answer", namedFiles)
+      if ("status" in checked) {
+        return checked
+      }
+      // After the proof check, as on the host, where grading enforces the deadline and try
+      // limit before the proof is spent.
       const refusal = answerRefusal(state, exercise)
       if (refusal) {
         return refusal
       }
+      spendAnswerProof(checked.proof)
       const record = retainSubmission(state, exerciseId, namedFiles)
       return ok({
         task_submission_id: record.taskSubmissionId,
@@ -1909,8 +2138,8 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
     },
 
     // POST /api/v0/exercise-services/client/exercises/{id}/pastes  (JSON)
-    createClientAnswerPaste: (c: Context): MockResponse => {
-      const stored = storeAnswerCopy(c, "paste")
+    createClientAnswerPaste: (c: Context, req: Request): MockResponse => {
+      const stored = storeAnswerCopy(c, req, "paste")
       if ("status" in stored) {
         return stored
       }
@@ -1918,8 +2147,8 @@ const createMoocApi = (state: MoocMockState, options: CreateMoocApiOptions): Ope
     },
 
     // POST /api/v0/exercise-services/client/exercises/{id}/backups  (JSON)
-    createClientAnswerBackup: (c: Context): MockResponse => {
-      const stored = storeAnswerCopy(c, "backup")
+    createClientAnswerBackup: (c: Context, req: Request): MockResponse => {
+      const stored = storeAnswerCopy(c, req, "backup")
       if ("status" in stored) {
         return stored
       }
@@ -2148,6 +2377,14 @@ const CLIENT_UPLOAD_PATH_PREFIX = "exercise-services-client"
 // even past the cap, as the host's reaper spares them (`NOT EXISTS …
 // exercise_task_submission_files`): evicting one would turn a later restore into a no-op.
 const MAX_RETAINED_UPLOADS = 32
+
+const isOptionalNumber = (value: unknown): boolean =>
+  value === undefined || typeof value === "number"
+
+// Minimal cost and work keep a client's solve instant.
+const ANSWER_CHALLENGE_COST = 1
+const ANSWER_CHALLENGE_WORK = 4
+const ANSWER_CHALLENGE_LIFETIME_SECONDS = 300
 
 /**
  * An upload as the wire reports it. `orderNumber` is the file's position in its answer, null
@@ -2638,6 +2875,33 @@ export const registerMoocRoutes = (
   app.post("/mooc-mock/expire-next-upload", (_req, res) => {
     controls.expireNextUpload()
     res.status(204).end()
+  })
+
+  app.post("/mooc-mock/arm-next-answer-challenge", json, (req, res) => {
+    const armed = (req.body ?? {}) as ArmedAnswerChallenge
+    if (
+      ![undefined, "none", "mild", "strong"].includes(armed.slowdown) ||
+      ![undefined, "user", "surge"].includes(armed.reason) ||
+      !isOptionalNumber(armed.expiresInSeconds) ||
+      !isOptionalNumber(armed.work)
+    ) {
+      res.status(400).json({
+        error:
+          "slowdown must be none, mild or strong, reason user or surge, expiresInSeconds and work numbers",
+      })
+      return
+    }
+    controls.armNextAnswerChallenge(armed)
+    res.status(204).end()
+  })
+
+  app.post("/mooc-mock/arm-next-stale-answer-proof", (_req, res) => {
+    controls.armNextStaleAnswerProof()
+    res.status(204).end()
+  })
+
+  app.get("/mooc-mock/answer-proof-state", (_req, res) => {
+    res.json(controls.answerProofState())
   })
 
   // Spec-exempt fault injection for out-of-process consumers, which otherwise can reach no
