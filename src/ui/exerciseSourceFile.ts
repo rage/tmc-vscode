@@ -8,9 +8,9 @@ import { registeredSidebar } from "./sidebar/sidebarView"
 
 /**
  * Opens the exercise's main source file in an editor, and shows it in the Explorer unless
- * `testMyCode.revealOpenedExerciseInExplorer` is off or the TestMyCode sidebar is showing, which
- * the student is working from. Never rejects: opening the exercise does
- * not depend on it, so a file that cannot be shown is only logged.
+ * `testMyCode.revealOpenedExerciseInExplorer` is off or the TestMyCode sidebar is showing. Never
+ * rejects: opening the exercise does not depend on it, so a file that cannot be shown is only
+ * logged.
  *
  * @param mayRevealInExplorer False in a window that has just opened the course workspace, which
  * keeps the view the student had.

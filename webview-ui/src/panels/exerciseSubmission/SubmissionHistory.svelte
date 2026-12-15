@@ -133,7 +133,7 @@
         if (entry.isPassed) {
           return { name: "pass", tone: "passed" }
         }
-        if (entry.points === undefined) {
+        if (!entry.isGraded || entry.points === undefined || entry.points.max <= 0) {
           return { name: "circle-large-outline" }
         }
         return entry.points.given > 0
@@ -156,14 +156,7 @@
       {@const icon = iconOf(entry)}
       {@const score = scoreOf(entry)}
       <li class="row">
-        <vscode-icon
-          class="icon"
-          class:passed={icon.tone === "passed"}
-          class:failed={icon.tone === "failed"}
-          class:warning={icon.tone === "warning"}
-          name={icon.name}
-          aria-hidden="true"
-        ></vscode-icon>
+        <vscode-icon class={["icon", icon.tone]} name={icon.name} aria-hidden="true"></vscode-icon>
         <span class="text">
           <span class="date">
             <time datetime={entry.createdAt}>{entry.dateLabel}</time>

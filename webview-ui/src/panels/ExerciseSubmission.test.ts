@@ -1233,6 +1233,16 @@ suite("ExerciseSubmission panel (results hub)", () => {
     expect(await screen.findByText(/Open the exercise again to restore/)).toBeInTheDocument()
   })
 
+  test("while logged out, lists the History without Restore", async () => {
+    render(ExerciseSubmission, { props: { panel } })
+    showView(panel.id, { ...standingView(tmcExercise(false), undefined), isLoggedOut: true })
+    await screen.findByRole("heading", { name: "Not passed" })
+
+    openSection("history", 1)
+
+    expect(await screen.findByText("Log in to restore a submission.")).toBeInTheDocument()
+  })
+
   test("an exercise removed from its course has no History", async () => {
     render(ExerciseSubmission, { props: { panel } })
     showView(panel.id, { ...standingView(tmcExercise(false), undefined), exerciseState: "removed" })

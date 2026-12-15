@@ -394,7 +394,9 @@
   const restoreRefusal = $derived(
     view?.exerciseState === "notOnDisk"
       ? "Open the exercise again to restore a submission over it."
-      : undefined,
+      : view?.isLoggedOut
+        ? "Log in to restore a submission."
+        : undefined,
   )
 
   // svelte-ignore state_referenced_locally -- the panel identity (id/type)

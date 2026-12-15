@@ -5,7 +5,7 @@ import * as vscode from "vscode"
 import { createAuthState } from "../../api/authState"
 import type Langs from "../../api/langs"
 import { ConnectionError } from "../../errors"
-import { Logger, LogLevel } from "../../utilities"
+import { Logger, LogLevel, sleep } from "../../utilities"
 
 function harness(
   answers: boolean[] = [],
@@ -138,6 +138,22 @@ suite("AuthState", function () {
     expect(authState.loggedIn).toBe(false)
     expect(loggedInContext()).toEqual([true, false])
     expect(setLoggedIn.mock.calls).toEqual([[true], [false]])
+  })
+
+  test("setting a session already being set waits for the subscribers of the first", async function () {
+    const { authState, setLoggedIn } = harness()
+    const contextApplied = Promise.withResolvers<undefined>()
+    vi.mocked(vscode.commands.executeCommand).mockReturnValueOnce(contextApplied.promise as never)
+
+    const first = authState.set(true)
+    const second = authState.set(true)
+    const settledFirst = await Promise.race([second.then(() => "second"), sleep(10)])
+    expect(settledFirst).toBeUndefined()
+    expect(setLoggedIn).not.toHaveBeenCalled()
+
+    contextApplied.resolve(undefined)
+    await Promise.all([first, second])
+    expect(setLoggedIn).toHaveBeenCalledExactlyOnceWith(true)
   })
 
   test("an expiry lasts through later checks until a login, telling the subscribers", async function () {

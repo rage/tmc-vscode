@@ -15,6 +15,10 @@ function menuItem(page: Page, name: string): Locator {
   return page.locator(".monaco-menu").getByRole("menuitem", { name, exact: true })
 }
 
+function failingExerciseTab(page: Page): Locator {
+  return page.getByRole("tab", { name: /^failing_exercise\.py/ })
+}
+
 /** A synthetic click on a monaco menu item does not activate it; Enter on the hovered one does. */
 async function chooseMenuItem(page: Page, name: string): Promise<void> {
   const item = menuItem(page, name)
@@ -42,7 +46,7 @@ vsCodeTest(
       await sidebar.expandPart("Part 1")
       await sidebar.row("02_failing_exercise").click()
 
-      await expect(page.getByRole("tab", { name: /^failing_exercise\.py/ })).toBeVisible({
+      await expect(failingExerciseTab(page)).toBeVisible({
         timeout: 30_000,
       })
       await expect(page.locator(".explorer-folders-view")).toBeHidden()
@@ -97,7 +101,7 @@ vsCodeTest(
       await sidebar.openCourseWorkspace()
       await sidebar.expandPart("Part 1")
       await sidebar.row("02_failing_exercise").click()
-      await expect(page.getByRole("tab", { name: /^failing_exercise\.py/ })).toBeVisible({
+      await expect(failingExerciseTab(page)).toBeVisible({
         timeout: 30_000,
       })
       await page.keyboard.press("Control+Shift+E")

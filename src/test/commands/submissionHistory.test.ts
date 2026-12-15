@@ -71,6 +71,7 @@ function actionContext(
     restore?: MoocOldSubmissionRestore
     listed?: unknown
     availablePoints?: number
+    isInClosedChapter?: boolean
     /** The button to press in the confirmation; `undefined` cancels it. */
     answer?: string | undefined
   } = {},
@@ -84,14 +85,15 @@ function actionContext(
   )
   restoreInLangs = vi.fn(async () => Ok(options.restore ?? "restored"))
   const langs = { getOldSubmissions, restoreSubmission: restoreInLangs } as unknown as Langs
+  const stored = Ok({
+    exercise: makeMoocKind(
+      moocCourseExercise({ id: "mooc-ex-uuid", availablePoints: options.availablePoints ?? 1 }),
+    ),
+    course: makeMoocKind(moocCourseData({ id: "mooc-course-uuid" })),
+  })
   const userData = {
-    getExercise: () =>
-      Ok({
-        exercise: makeMoocKind(
-          moocCourseExercise({ id: "mooc-ex-uuid", availablePoints: options.availablePoints ?? 1 }),
-        ),
-        course: makeMoocKind(moocCourseData({ id: "mooc-course-uuid" })),
-      }),
+    getExercise: () => (options.isInClosedChapter ? Err(new Error("closed")) : stored),
+    getExerciseInClosedChapter: () => stored,
     getCourse: () => Ok({}),
   } as unknown as UserData
   const workspaceManager = {
@@ -163,6 +165,7 @@ suite("Submission history", function () {
         points: { given: 1, max: 1 },
         status: "Passed",
         isPassed: true,
+        isGraded: true,
         isNewestGraded: true,
         isShared: false,
       },
@@ -174,6 +177,7 @@ suite("Submission history", function () {
         points: { given: 0, max: 1 },
         status: "Grading failed",
         isPassed: false,
+        isGraded: false,
         isNewestGraded: false,
         isShared: false,
       },
@@ -193,6 +197,25 @@ suite("Submission history", function () {
       status: "Some tests failed",
       points: { given: 0.5, max: 1 },
       isPassed: false,
+    })
+  })
+
+  test("scores an exercise in a closed chapter out of its maximum too", async function () {
+    const context = actionContext({
+      availablePoints: 1,
+      isInClosedChapter: true,
+      listed: makeMoocKind({
+        exerciseId: "mooc-ex-uuid",
+        submissions: [{ ...moocSubmissions[0], score_given: 1, grading_progress: "FullyGraded" }],
+      }),
+    })
+
+    const [submission] = await listed(context)
+
+    expect(submission).toMatchObject({
+      points: { given: 1, max: 1 },
+      isPassed: true,
+      isGraded: true,
     })
   })
 

@@ -402,6 +402,8 @@ export const SubmissionHistoryEntrySchema = z.object({
   status: z.string(),
   /** All tests passed on tmc; full points on courses.mooc.fi. */
   isPassed: z.boolean(),
+  /** Grading has finished, so `points` is final; a pending manual review has not. */
+  isGraded: z.boolean(),
   /** The newest graded submission, which a fresh download restores. */
   isNewestGraded: z.boolean(),
   /** A help request whose link has been shared. */
