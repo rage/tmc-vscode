@@ -162,7 +162,7 @@ suite("the sidebar", () => {
       expect(
         within(screen.getByRole("region", { name: "Current exercise" })).getByRole("heading", {
           level: 1,
-          name: "Risulaatikko",
+          name: "4.3 Risulaatikko",
         }),
       ).toBeInTheDocument()
       expect(screen.getAllByText("due in 6 days")[0]?.closest("time")).toHaveAttribute(
@@ -253,7 +253,7 @@ suite("the sidebar", () => {
       expect(runTests).toHaveAccessibleDescription(
         "You can run the tests again once the grading is done.",
       )
-      expect(screen.getByLabelText("Submitting Risulaatikko")).toBeInTheDocument()
+      expect(screen.getByLabelText("Submitting 4.3 Risulaatikko")).toBeInTheDocument()
       expect(screen.getByText("Submitted. Grading takes a moment.")).toBeInTheDocument()
     })
 
@@ -284,7 +284,7 @@ suite("the sidebar", () => {
       await renderSidebar(outOfTriesState())
       expect(screen.getByText("Out of tries, 0 of 1 points")).toBeInTheDocument()
       expect(
-        screen.getByText("You have no tries left on Kolmio, so it can no longer be submitted."),
+        screen.getByText("You have no tries left on 4.6 Kolmio, so it can no longer be submitted."),
       ).toBeInTheDocument()
       for (const due of screen.getAllByText("due in 6 hours")) {
         expect(due).toHaveClass("is-soon")
@@ -293,7 +293,7 @@ suite("the sidebar", () => {
 
     test("leaves out Get Help, Submit and Reset once the exercise is closed", async () => {
       await renderSidebar(deadlinePassedState())
-      expect(screen.getByRole("heading", { level: 1, name: "Kertoma" })).toBeInTheDocument()
+      expect(screen.getByRole("heading", { level: 1, name: "3.5 Kertoma" })).toBeInTheDocument()
       expect(screen.queryByRole("button", { name: "Get Help" })).not.toBeInTheDocument()
       await fireEvent.click(button("More Actions"))
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
@@ -301,7 +301,7 @@ suite("the sidebar", () => {
         "Submission History",
         "Submission Size",
       ])
-      expect(screen.getByRole("treeitem", { name: "Kertoma, closed" })).toHaveAttribute(
+      expect(screen.getByRole("treeitem", { name: "3.5 Kertoma, closed" })).toHaveAttribute(
         "aria-current",
         "true",
       )
@@ -319,7 +319,7 @@ suite("the sidebar", () => {
     test("leads back into the course from another folder, saying that folder closes", async () => {
       await renderSidebar(outsideWorkspaceState())
       expect(
-        screen.getByRole("heading", { level: 1, name: "Continue with Risulaatikko" }),
+        screen.getByRole("heading", { level: 1, name: "Continue with 4.3 Risulaatikko" }),
       ).toBeInTheDocument()
       expect(
         screen.getByText("The folder you have open now closes when the course opens."),
@@ -349,7 +349,7 @@ suite("the sidebar", () => {
   suite("the exercise list", () => {
     test("names each row with its state for screen readers", async () => {
       await renderSidebar(courseState())
-      const current = screen.getByRole("treeitem", { name: "Risulaatikko, in progress" })
+      const current = screen.getByRole("treeitem", { name: "4.3 Risulaatikko, in progress" })
       expect(current).toHaveAttribute("aria-current", "true")
       expect(within(current).getByText("2 of 4 tests")).toBeInTheDocument()
       expect(screen.getByRole("treeitem", { name: "Osa 4 due in 6 days" })).toHaveAttribute(
@@ -363,15 +363,15 @@ suite("the sidebar", () => {
       const focusable = screen
         .getAllByRole("treeitem")
         .filter((item) => item.getAttribute("tabindex") === "0")
-      expect(focusable).toEqual([screen.getByRole("treeitem", { name: /^Risulaatikko,/ })])
+      expect(focusable).toEqual([screen.getByRole("treeitem", { name: /^4\.3 Risulaatikko,/ })])
     })
 
     test("moves with the arrow keys, closes a part with Left and opens rows with Enter", async () => {
       await renderSidebar(courseState())
-      const current = screen.getByRole("treeitem", { name: /^Risulaatikko,/ })
+      const current = screen.getByRole("treeitem", { name: /^4\.3 Risulaatikko,/ })
       current.focus()
       await fireEvent.keyDown(current, { key: "ArrowDown" })
-      const next = screen.getByRole("treeitem", { name: /^Risuneliö,/ })
+      const next = screen.getByRole("treeitem", { name: /^4\.4 Risuneliö,/ })
       expect(next).toHaveFocus()
       await fireEvent.keyDown(next, { key: "Enter" })
       expect(sentActions()).toEqual([exerciseAction("Risuneliö", "open")])
@@ -381,7 +381,7 @@ suite("the sidebar", () => {
       expect(part).toHaveFocus()
       await fireEvent.keyDown(part, { key: "ArrowLeft" })
       expect(part).toHaveAttribute("aria-expanded", "false")
-      expect(screen.queryByRole("treeitem", { name: /^Risuneliö,/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole("treeitem", { name: /^4\.4 Risuneliö,/ })).not.toBeInTheDocument()
       await fireEvent.keyDown(part, { key: "ArrowRight" })
       expect(part).toHaveAttribute("aria-expanded", "true")
 
@@ -391,9 +391,9 @@ suite("the sidebar", () => {
 
     test("opens a part from its header and remembers it", async () => {
       await renderSidebar(courseState())
-      expect(screen.queryByRole("treeitem", { name: /^Hymiö,/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole("treeitem", { name: /^1\.1 Hymiö,/ })).not.toBeInTheDocument()
       await fireEvent.click(screen.getByText("Osa 1"))
-      expect(screen.getByRole("treeitem", { name: /^Hymiö,/ })).toBeInTheDocument()
+      expect(screen.getByRole("treeitem", { name: /^1\.1 Hymiö,/ })).toBeInTheDocument()
     })
 
     test("lists a locked part with the reason it is locked", async () => {
@@ -410,7 +410,7 @@ suite("the sidebar", () => {
 
     test("shows a spinner on a row from its click until the host answers", async () => {
       await renderSidebar(courseState())
-      const row = screen.getByRole("treeitem", { name: /^Risuneliö,/ })
+      const row = screen.getByRole("treeitem", { name: /^4\.4 Risuneliö,/ })
       expect(row).not.toHaveAttribute("aria-busy")
       await fireEvent.click(row)
       expect(row).toHaveAttribute("aria-busy", "true")
@@ -429,11 +429,11 @@ suite("the sidebar", () => {
       state.parts[3] = {
         ...part,
         exercises: part.exercises.map((row) =>
-          row.name === "Kolmio" ? { ...row, status: "testsPass" } : row,
+          row.name === "4.6 Kolmio" ? { ...row, status: "testsPass" } : row,
         ),
       }
       await renderSidebar(state)
-      const row = screen.getByRole("treeitem", { name: /^Kolmio,/ })
+      const row = screen.getByRole("treeitem", { name: /^4\.6 Kolmio,/ })
       expect(iconNames(row)).toEqual(["check"])
     })
 
@@ -505,7 +505,7 @@ suite("the sidebar", () => {
       expect(notices.queryByRole("button", { name: "Download" })).not.toBeInTheDocument()
       await fireEvent.click(notices.getByRole("button", { name: "Show" }))
       await tick()
-      expect(screen.getByRole("treeitem", { name: /^Arvosanatilasto,/ })).toHaveFocus()
+      expect(screen.getByRole("treeitem", { name: /^4\.36 Arvosanatilasto,/ })).toHaveFocus()
     })
 
     test("offer Download only when the new exercises wait for one", async () => {

@@ -1,5 +1,6 @@
 // Sidebar states for the component tests and the visual harness, after the design mockups: a
-// mooc course of seven parts, Osa 4 with its 38 exercises, the student at Risulaatikko.
+// mooc course of seven parts numbered per chapter, Osa 4 with its 38 exercises, the student at
+// Risulaatikko.
 
 import type {
   SidebarBlock,
@@ -102,6 +103,18 @@ export const OSA4 = [
   "Sanaruudukko",
 ]
 
+const PART_EXERCISES = [OSA1, OSA2, OSA3, OSA4]
+
+/** `name` as the host shows it in a course numbered per chapter, such as `4.3 Risulaatikko`. */
+function numbered(name: string): string {
+  for (const [partIndex, names] of PART_EXERCISES.entries()) {
+    if (names.includes(name)) {
+      return `${partIndex + 1}.${names.indexOf(name) + 1} ${name}`
+    }
+  }
+  throw new Error(`No fixture part lists ${name}`)
+}
+
 const ACCESSIBLE: Record<SidebarExerciseStatus, string> = {
   notStarted: "not started",
   inProgress: "in progress",
@@ -123,7 +136,7 @@ export function exerciseRow(
 ): SidebarExerciseRow {
   return {
     id: exerciseId(name),
-    name,
+    name: numbered(name),
     status,
     statusText: null,
     isCurrent: false,
@@ -171,7 +184,7 @@ function part(
 
 function withCurrent(rows: SidebarExerciseRow[], current: Current | undefined) {
   return rows.map((row) =>
-    current && row.name === current.name
+    current && row.name === numbered(current.name)
       ? {
           ...row,
           status: current.status,
@@ -250,7 +263,7 @@ export const NEW_EXERCISES_NOTICE: Extract<SidebarNotice, { kind: "newExercises"
 export const WORKING_BLOCK: Extract<SidebarBlock, { kind: "exercise" }> = {
   kind: "exercise",
   exerciseId: exerciseId("Risulaatikko"),
-  name: "Risulaatikko",
+  name: numbered("Risulaatikko"),
   partName: "Osa 4",
   due: DUE_IN_6_DAYS,
   status: "inProgress",
@@ -260,7 +273,7 @@ export const WORKING_BLOCK: Extract<SidebarBlock, { kind: "exercise" }> = {
   isRunTestsHeld: false,
   buttons: ["runTests", "exercisePage", "getHelp", "modelSolution"],
   nextSteps: ["nextExercise"],
-  nextExercise: { id: exerciseId("Risuneliö"), name: "Risuneliö" },
+  nextExercise: { id: exerciseId("Risuneliö"), name: numbered("Risuneliö") },
   menu: ["open", "runTests", "submit", "showResults", "revealInExplorer"],
   actions: ["showResults", "submissionHistory", "submissionSize", "submit", "reset"],
 }
@@ -362,13 +375,13 @@ export function outOfTriesState(): CourseState {
       block: {
         ...WORKING_BLOCK,
         exerciseId: exerciseId("Kolmio"),
-        name: "Kolmio",
+        name: numbered("Kolmio"),
         due: DUE_IN_6_HOURS,
         status: "closed",
         statusLine: "Out of tries, 0 of 1 points",
-        note: "You have no tries left on Kolmio, so it can no longer be submitted.",
+        note: "You have no tries left on 4.6 Kolmio, so it can no longer be submitted.",
         buttons: SETTLED_BUTTONS,
-        nextExercise: { id: exerciseId("Kuvio"), name: "Kuvio" },
+        nextExercise: { id: exerciseId("Kuvio"), name: numbered("Kuvio") },
         actions: [...SETTLED_ACTIONS],
       },
     },
@@ -389,14 +402,14 @@ export function deadlinePassedState(): CourseState {
       block: {
         ...WORKING_BLOCK,
         exerciseId: exerciseId("Kertoma"),
-        name: "Kertoma",
+        name: numbered("Kertoma"),
         partName: "Osa 3",
         due: null,
         status: "closed",
         statusLine: "Deadline passed 2 days ago, 0 of 1 points",
-        note: "The deadline of Kertoma has passed, so it can no longer be submitted.",
+        note: "The deadline of 3.5 Kertoma has passed, so it can no longer be submitted.",
         buttons: SETTLED_BUTTONS,
-        nextExercise: { id: exerciseId("Vuorottele"), name: "Vuorottele" },
+        nextExercise: { id: exerciseId("Vuorottele"), name: numbered("Vuorottele") },
         actions: [...SETTLED_ACTIONS],
       },
     },
@@ -485,7 +498,7 @@ export function outsideWorkspaceState(): CourseState {
         kind: "continue",
         exercise: {
           id: exerciseId("Risulaatikko"),
-          name: "Risulaatikko",
+          name: numbered("Risulaatikko"),
           partName: "Osa 4",
           due: DUE_IN_6_DAYS,
         },
