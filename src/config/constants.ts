@@ -261,7 +261,7 @@ export const WORKSPACE_SETTINGS = {
     "files.exclude": { ...HIDE_META_FILES },
     "files.watcherExclude": { ...WATCHER_EXCLUDE },
     "problems.decorations.enabled": false,
-    "testing.openTesting": "neverOpen",
+    "testing.automaticallyOpenTestResults": "neverOpen",
     "workbench.editor.closeOnFileDelete": true,
   },
 }

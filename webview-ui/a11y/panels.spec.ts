@@ -282,10 +282,10 @@ test("the sidebar's exercise list is one tab stop walked with the arrow keys", a
   // Past the notice's dismiss button.
   await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
-  const current = page.getByRole("treeitem", { name: "Risulaatikko, in progress", exact: true })
+  const current = page.getByRole("treeitem", { name: "4.3 Risulaatikko, in progress", exact: true })
   await expect(current).toBeFocused()
   await page.keyboard.press("ArrowDown")
-  await expect(page.getByRole("treeitem", { name: /^Risuneliö,/ })).toBeFocused()
+  await expect(page.getByRole("treeitem", { name: /^4\.4 Risuneliö,/ })).toBeFocused()
   await page.keyboard.press("Tab")
   await expect(page.getByRole("tree")).not.toBeFocused()
   expect(await page.evaluate(() => document.activeElement?.closest("[role=tree]") === null)).toBe(

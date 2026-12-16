@@ -938,7 +938,7 @@ suite("WorkspaceManager class", function () {
       "explorer.decorations.colors": false,
       "explorer.decorations.badges": true,
       "problems.decorations.enabled": false,
-      "testing.openTesting": "neverOpen",
+      "testing.automaticallyOpenTestResults": "neverOpen",
     }
     let update: Mock<UpdateSetting>
 
@@ -974,7 +974,7 @@ suite("WorkspaceManager class", function () {
           "files.watcherExclude",
           "explorer.decorations.colors",
           "problems.decorations.enabled",
-          "testing.openTesting",
+          "testing.automaticallyOpenTestResults",
         ]),
       )
       expect(sectionsWritten().filter((section) => section.startsWith("testMyCode."))).toEqual([])

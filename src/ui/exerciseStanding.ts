@@ -117,7 +117,10 @@ export function standingOf(exercise: ExerciseView, now: Date): Standing {
     default:
       break
   }
-  if (latest?.phase === "uploading" || latest?.phase === "grading") {
+  if (latest?.phase === "uploading") {
+    return plain("grading", "Sending…", "Sending your submission…")
+  }
+  if (latest?.phase === "grading") {
     return plain("grading", "Grading…", "Submitted. Grading takes a moment.")
   }
   if (exercise.passed) {
@@ -171,6 +174,9 @@ export function standingOf(exercise: ExerciseView, now: Date): Standing {
   }
   if (exercise.awardedPoints > 0) {
     return plain("inProgress", shortPoints, `Submitted, ${points}`)
+  }
+  if (latest?.phase === "finished" && latest.tone === "failed") {
+    return plain("inProgress", `Not passed ${shortPoints}`, `Not passed, ${points}`)
   }
   const isSubmitted =
     latest?.phase === "finished" ||

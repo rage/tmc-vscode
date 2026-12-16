@@ -1,6 +1,7 @@
 import type { Result } from "ts-results"
 import { Err, Ok } from "ts-results"
 
+import type { SubmissionKind } from "../../shared/langsSchema"
 import type { RestoreOutcome } from "../../shared/lib"
 import type { OldSubmission } from "../actions"
 import { checkAiUse, restoreOldSubmission } from "../actions"
@@ -11,6 +12,13 @@ import type { ActionRun } from "../ui/actionRegistry"
 import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { confirmSubmitBeforeDestructiveAction } from "../window/confirmSubmitBeforeDestructiveAction"
 import { revertExerciseDocuments } from "../window/exerciseDocuments"
+
+const KIND_NOUNS: Record<SubmissionKind, string> = {
+  submission: "submission",
+  paste: "help request",
+  backup: "backup",
+  unrecognized: "copy",
+}
 
 /**
  * Restores `submission` over the exercise once the student confirms it in a modal, which also
@@ -44,12 +52,13 @@ async function restoreIn(
   run: ActionRun,
 ): Promise<Result<RestoreOutcome, Error>> {
   const { id } = exercise
+  const noun = KIND_NOUNS[submission.kind]
   const submitFirst = await confirmSubmitBeforeDestructiveAction(
     actionContext,
     exercise,
     {
-      message: `Restore this submission of ${displayNameOf(exercise)}?`,
-      replacement: "the submission",
+      message: `Restore this ${noun} of ${displayNameOf(exercise)}?`,
+      replacement: `the ${noun}`,
       verb: "Restore",
       backend: id.kind,
     },
@@ -59,7 +68,7 @@ async function restoreIn(
     return Ok("cancelled")
   }
   onConfirmed()
-  run.relabel(`Restoring a submission of ${displayNameOf(exercise)}`)
+  run.relabel(`Restoring a ${noun} of ${displayNameOf(exercise)}`)
   if (submitFirst) {
     // The student presses Restore again once trusted, so nothing is held back to retry.
     const untrusted = actionContext.startup.trustGate.refusal()

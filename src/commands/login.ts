@@ -102,6 +102,8 @@ export async function login(
     return "failed"
   }
 
+  // Before Add Course opens, which would otherwise redraw for this very login.
+  await actionContext.authState.set(true).catch((e) => Logger.warn("Could not record the login", e))
   loginScreens.update(panel, { phase: "loggedIn" })
   dialog.statusMessage("Logged in.")
   void handOverExercises(actionContext).catch((e) =>

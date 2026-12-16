@@ -30,7 +30,10 @@ export interface AuthState {
    * the previous answer. Calls made while a check runs share it.
    */
   refresh: (options?: { timeout: number }) => Promise<Result<boolean, Error>>
-  /** Records what a login or logout just did to the session. */
+  /**
+   * Records what a login or logout just did to the session; resolves once the listeners of this
+   * and every earlier change have run.
+   */
   set: (loggedIn: boolean) => Promise<void>
   /**
    * A session this run had ended without a logout. Stays set until the next login: a later
@@ -85,7 +88,14 @@ export function createAuthState(langs: Result<Langs, Error>): AuthState {
   const accountKey = (): string | undefined =>
     session && JSON.stringify(session.kind === "mooc" ? (session.account ?? null) : "tmc")
 
-  const apply = async (): Promise<void> => {
+  // Applied one at a time, so that awaiting a change also awaits the listeners of an earlier one.
+  let applying = Promise.resolve()
+  const apply = (): Promise<void> => {
+    applying = applying.catch(() => {}).then(applyNow)
+    return applying
+  }
+
+  const applyNow = async (): Promise<void> => {
     if (loggedIn !== applied) {
       applied = loggedIn
       appliedAccountKey = accountKey()

@@ -17,6 +17,7 @@ function entry(overrides: Partial<SubmissionHistoryEntry> = {}): SubmissionHisto
     points: { given: 1, max: 2 },
     status: "Some tests failed",
     isPassed: false,
+    isGraded: true,
     isNewestGraded: false,
     isShared: false,
     ...overrides,
@@ -73,6 +74,31 @@ suite("SubmissionHistory component", () => {
       sourcePanel,
     })
     expect(screen.getByText("Loading submissions…")).toBeInTheDocument()
+  })
+
+  test("marks a submission passed, partly passed, failed or not yet graded by its icon", async () => {
+    render(SubmissionHistory, { props: { sourcePanel } })
+    listWith([
+      passed,
+      entry(),
+      entry({ key: "sub-3", points: { given: 0, max: 2 } }),
+      entry({ key: "sub-4", points: undefined }),
+      entry({ key: "sub-5", points: { given: 0, max: 2 }, isGraded: false }),
+      entry({ key: "sub-6", points: { given: 2, max: 0 } }),
+    ])
+    await screen.findByText("Latest submission")
+
+    const icons = screen
+      .getAllByRole("listitem")
+      .map((item) => (item.querySelector("vscode-icon") as { name?: string } | null)?.name)
+    expect(icons).toEqual([
+      "pass",
+      "warning",
+      "error",
+      "circle-large-outline",
+      "circle-large-outline",
+      "circle-large-outline",
+    ])
   })
 
   test("lists each entry's date, kind, score out of the maximum and outcome, marking the latest", async () => {

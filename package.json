@@ -1,7 +1,7 @@
 {
   "name": "test-my-code",
   "displayName": "TestMyCode",
-  "version": "3.9.6",
+  "version": "3.9.7",
   "description": "TestMyCode extension for Visual Studio Code",
   "categories": [
     "Education",
@@ -493,7 +493,7 @@
         "testMyCode.revealOpenedExerciseInExplorer": {
           "type": "boolean",
           "default": true,
-          "description": "When you open an exercise, also show its files in the Explorer: collapse its folders and select the opened file.",
+          "description": "When you open an exercise while the TestMyCode sidebar is hidden, also show its files in the Explorer: collapse its folders and select the opened file.",
           "order": 7
         }
       }

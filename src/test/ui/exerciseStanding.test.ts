@@ -95,6 +95,27 @@ describe("standingOf", function () {
     expect(standingOf(view({ status: "removed" }), NOW).status).toBe("removed")
   })
 
+  test("a submission is sending until the backend has it, then grading", function () {
+    showTestRun({ ...testedLocallyView(1), phase: "uploading" })
+    expect(standingOf(view(), NOW)).toMatchObject({ status: "grading", word: "Sending…" })
+    showTestRun({ ...testedLocallyView(1), phase: "grading" })
+    expect(standingOf(view(), NOW)).toMatchObject({ status: "grading", word: "Grading…" })
+  })
+
+  test("a graded submission that did not pass says so with its points", function () {
+    showTestRun({
+      ...testedLocallyView(1),
+      phase: "finished",
+      tone: "failed",
+      headline: "Not passed",
+    })
+    expect(standingOf(view(), NOW)).toMatchObject({
+      status: "inProgress",
+      word: "Not passed 0/2",
+      sentence: "Not passed, 0 of 2 points",
+    })
+  })
+
   test("a failed local run counts its tests", function () {
     const failed = failedLocallyView(
       {

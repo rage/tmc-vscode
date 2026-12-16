@@ -15,6 +15,16 @@ suite("Button component", () => {
     expect(button.tagName).toBe("VSCODE-BUTTON")
   })
 
+  test("drops the spinner entirely, without an empty icon, once a pending button without an icon is done", async () => {
+    const { rerender } = render(Button, { props: { pending: true, children: label("Submit") } })
+    const button = await screen.findByRole("button", { name: /Submit/ })
+    expect((button as HTMLElement & { icon: string }).icon).toBe("loading")
+
+    await rerender({ pending: false, children: label("Submit") })
+
+    expect((button as HTMLElement & { icon: string }).icon).toBe("")
+  })
+
   test("fires onclick exactly once per click", async () => {
     const onclick = vi.fn()
     render(Button, { props: { onclick, children: label("Go") } })

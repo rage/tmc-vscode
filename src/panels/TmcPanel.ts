@@ -799,7 +799,7 @@ function submissionViewMessage(
         : undefined,
     solutionUrl: exercise && stored.ok ? modelSolutionUrl(stored.val) : undefined,
     materialUrl: exercise && stored.ok ? materialUrlOf(stored.val) : undefined,
-    isLoggedOut: !actionContext.authState.loggedIn,
+    isLoggedOut: !actionContext.authState.loggedIn && !actionContext.authState.isLoginUnknown,
     arePointsHeld:
       exercise?.kind === "mooc" &&
       arePointsHeldForReview(exercise.data.pendingReview, exercise.data.awardedPoints),

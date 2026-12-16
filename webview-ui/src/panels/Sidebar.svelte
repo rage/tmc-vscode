@@ -185,6 +185,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* A scrollbar coming and going would rewrap the notices and move every row under them. */
+    scrollbar-gutter: stable;
     padding-bottom: 10px;
   }
   .footnote {

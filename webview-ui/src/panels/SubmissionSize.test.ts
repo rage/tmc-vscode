@@ -106,6 +106,12 @@ suite("SubmissionSize panel", () => {
     expect(screen.queryByText("Submit")).toBeNull()
   })
 
+  test("maps the files only when there is more than one to compare", async () => {
+    await measured(report({ ...folder("", [file("main.py", 3400)]), name: "hello" }))
+    expect(screen.queryByRole("group", { name: /^Map of/ })).toBeNull()
+    expect(contents()).toEqual([["main.py", "3.4 kB", "100%"]])
+  })
+
   test("under the limit after a stopped submit, offers to submit", async () => {
     await measured(report({ ...folder("", [file("main.py", 3400)]), name: "hello" }), true)
 

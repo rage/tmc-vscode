@@ -227,13 +227,16 @@
         </ol>
       </nav>
 
-      <Treemap
-        {folder}
-        {totalBytes}
-        selectedPath={selectedPath.current ?? undefined}
-        onopenfolder={openFolder}
-        onselectfile={(file) => (selectedPath.current = file.path)}
-      />
+      <!-- One file would fill the whole map, which then says nothing the table does not. -->
+      {#if report.root.fileCount > 1}
+        <Treemap
+          {folder}
+          {totalBytes}
+          selectedPath={selectedPath.current ?? undefined}
+          onopenfolder={openFolder}
+          onselectfile={(file) => (selectedPath.current = file.path)}
+        />
+      {/if}
 
       {#if selectedFile && !selectedFile.isFolder}
         <div class="selection">

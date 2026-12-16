@@ -10,6 +10,7 @@ import { assertUnreachable, makeMoocKind, makeTmcKind, match, unwrap } from "../
 import type { RestoreTarget } from "../api/langs"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { displayNameOf } from "../api/workspaceManager"
+import { getExerciseIncludingClosedChapters } from "../config/userdata"
 import type { ActionRun } from "../ui/actionRegistry"
 import { actionRegistry, exerciseOperation, resultsScreenOf } from "../ui/actionRegistry"
 import { formatTimestamp, parseDate } from "../utilities/dateDeadline"
@@ -28,6 +29,8 @@ export interface OldSubmission {
   points?: { given: number; max: number } | undefined
   /** Passed all tests on tmc; graded to full points on mooc. */
   isPassed: boolean
+  /** Grading has finished, so `points` is final. */
+  isGraded: boolean
   /** Only courses.mooc.fi keeps ungraded pastes and backups beside the submissions. */
   kind: SubmissionKind
   isShared: boolean
@@ -78,7 +81,7 @@ export async function listOldSubmissions(
   id: ExerciseIdentifier,
 ): Promise<Result<OldSubmission[], Error>> {
   const { langs, userData } = actionContext.startup
-  const stored = userData.getExercise(id)
+  const stored = getExerciseIncludingClosedChapters(userData, id)
   // The list does not carry the maximum, which the course's progress does.
   const maxPoints = stored.ok ? unwrap(stored.val.exercise).availablePoints : 0
   const listed = await langs.getOldSubmissions(id)
@@ -98,6 +101,7 @@ export async function listOldSubmissions(
             ? { given: tmcPointNames(submission.points).length, max: maxPoints }
             : undefined,
           isPassed: submission.all_tests_passed,
+          isGraded: submission.processed,
           kind: "submission",
           isShared: false,
         })),
@@ -111,6 +115,8 @@ export async function listOldSubmissions(
             submission.grading_progress === "FullyGraded" &&
             maxPoints > 0 &&
             (submission.score_given ?? 0) >= maxPoints,
+          isGraded:
+            submission.kind === "submission" && submission.grading_progress === "FullyGraded",
           kind: submission.kind,
           isShared: submission.is_shared,
         })),
@@ -153,6 +159,7 @@ export function submissionHistory(
     ...(submission.points ? { points: submission.points } : {}),
     status: submission.status,
     isPassed: submission.isPassed,
+    isGraded: submission.isGraded,
     isNewestGraded: submission === newestGraded,
     isShared: submission.isShared,
   }))

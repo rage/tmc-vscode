@@ -118,7 +118,10 @@
     announce(restoreNote ?? "")
   }
 
-  function iconOf(entry: SubmissionHistoryEntry): { name: string; tone?: "passed" } {
+  function iconOf(entry: SubmissionHistoryEntry): {
+    name: string
+    tone?: "passed" | "failed" | "warning"
+  } {
     switch (entry.kind) {
       case "paste":
         return { name: "comment-discussion" }
@@ -127,7 +130,15 @@
       case "unrecognized":
         return { name: "question" }
       case "submission":
-        return entry.isPassed ? { name: "pass", tone: "passed" } : { name: "circle-large-outline" }
+        if (entry.isPassed) {
+          return { name: "pass", tone: "passed" }
+        }
+        if (!entry.isGraded || entry.points === undefined || entry.points.max <= 0) {
+          return { name: "circle-large-outline" }
+        }
+        return entry.points.given > 0
+          ? { name: "warning", tone: "warning" }
+          : { name: "error", tone: "failed" }
     }
   }
 
@@ -145,12 +156,7 @@
       {@const icon = iconOf(entry)}
       {@const score = scoreOf(entry)}
       <li class="row">
-        <vscode-icon
-          class="icon"
-          class:passed={icon.tone === "passed"}
-          name={icon.name}
-          aria-hidden="true"
-        ></vscode-icon>
+        <vscode-icon class={["icon", icon.tone]} name={icon.name} aria-hidden="true"></vscode-icon>
         <span class="text">
           <span class="date">
             <time datetime={entry.createdAt}>{entry.dateLabel}</time>
@@ -238,6 +244,12 @@
   }
   .passed {
     color: var(--tmc-status-passed);
+  }
+  .failed {
+    color: var(--tmc-status-failed);
+  }
+  .warning {
+    color: var(--tmc-status-warning);
   }
   .text {
     display: flex;

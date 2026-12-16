@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.9.7] - 2026-12-15
+
+### Changed
+
+- Opening an exercise from the sidebar keeps the sidebar showing instead of switching to the Explorer.
+- While an answer is being sent, its sidebar row says "Sending…", and after a failed grading it says "Not passed" with the points.
+- History marks failed and partly passed submissions, and restoring a backup or a help request says which it is.
+- History offers no Restore while you are logged out.
+- The submission size view maps the files only when there is more than one.
+
+### Fixed
+
+- Logging in no longer opens the add-course screen twice.
+- Sidebar rows no longer move when the sidebar's scrollbar appears or disappears.
+- Buttons no longer keep an empty gap where their loading spinner was.
+- Course workspaces use VS Code's current name for the setting that keeps Test Results from opening on every run.
+
 ## [3.9.6] - 2026-12-15
 
 ### Added
