@@ -14,6 +14,7 @@ import {
   isProgramCandidate,
   mainBlockLine,
 } from "../../actions/findExerciseSourceFile"
+import { fingerprintStudentFiles } from "../../actions/keptCopies"
 import type { ReadyActionContext } from "../../actions/types"
 import type Langs from "../../api/langs"
 import { createMockActionContext } from "../mocks/actionContext"
@@ -104,7 +105,19 @@ suite("findExerciseSourceFile", function () {
     fs.rmSync(path.join(root, "src/hello.py"))
 
     expect(await find()).toBe(path.join(root, "src/zzz.py"))
-    expect(getStudentFilePaths).toHaveBeenCalledTimes(3)
+    // A gone file is looked for again among the student files already known.
+    expect(getStudentFilePaths).toHaveBeenCalledTimes(2)
+  })
+
+  test("shares one tmc-langs run among the program, the source file and the kept copy", async function () {
+    const exercise = { uri: vscode.Uri.file(root), exerciseSlug: "hello" }
+    await Promise.all([
+      find(),
+      findExerciseProgramFile(actionContext, exercise),
+      fingerprintStudentFiles(actionContext, exercise),
+    ])
+
+    expect(getStudentFilePaths).toHaveBeenCalledOnce()
   })
 
   test("asks tmc-langs again after it failed", async function () {

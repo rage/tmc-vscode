@@ -5,6 +5,7 @@ import { ActionKeys } from "../../shared/lib"
 import {
   bringBackMovedExercises,
   findAccountSwitch,
+  moocAccountIdOf,
   moveExercisesAside,
   refreshLocalExercises,
 } from "../actions"
@@ -35,8 +36,11 @@ export function handOverExercises(actionContext: ReadyActionContext): Promise<vo
 
 const handOverQueue = new SerialQueue()
 
-async function handOverOnce(actionContext: ReadyActionContext): Promise<void> {
-  const accountSwitch = await findAccountSwitch(actionContext)
+async function handOverOnce(
+  actionContext: ReadyActionContext,
+  knownAccountId?: string,
+): Promise<void> {
+  const accountSwitch = await findAccountSwitch(actionContext, knownAccountId)
   if (accountSwitch.err) {
     Logger.warn("Could not tell which account logged in", accountSwitch.val)
     return
@@ -65,8 +69,10 @@ export function handOverExercisesOnAccountChange(
 ): Promise<void> {
   // Checked in the queue, as a check queued before this one may have covered the account.
   return handOverQueue.run(async () => {
-    if (accountId !== checkedAccountId) {
-      await handOverOnce(actionContext)
+    // The session may have changed while this waited behind another handover.
+    const isCurrent = moocAccountIdOf(actionContext.authState) === accountId
+    if (isCurrent && accountId !== checkedAccountId) {
+      await handOverOnce(actionContext, accountId)
     }
   })
 }

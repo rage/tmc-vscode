@@ -1,4 +1,4 @@
-import { first, last } from "lodash"
+import { first, last, uniq } from "lodash"
 import type { Result } from "ts-results"
 import { Err, Ok } from "ts-results"
 import { onTestFinished, vi } from "vitest"
@@ -769,6 +769,49 @@ suite("downloadOrUpdateExercises action", function () {
         "/mooc/fresh",
         false,
       )
+    })
+
+    test("keeps the progress moving while restoring, under its own label", async function () {
+      const secondId = "22222222-2222-4222-8222-222222222222"
+      const second: ExerciseDownload = { id: idOfMoocExercise(secondId), path: "/mooc/second" }
+      fakeDownloads(tmcMock, async (_ids, onDownloaded) => {
+        onDownloaded({ id: fresh.id, fraction: 0.5 })
+        onDownloaded({ id: second.id, fraction: 1 })
+        return createDownloadResult([fresh, second], [])
+      })
+      const seen: { label: string; fraction: number | undefined }[] = []
+      const subscription = actionRegistry.onDidChange(() =>
+        actionRegistry.running.forEach(({ label, fraction }) => seen.push({ label, fraction })),
+      )
+      onTestFinished(() => subscription.dispose())
+
+      await downloadOrUpdateExercises(actionContext(), [fresh.id, second.id], TEST_COURSE_ID)
+
+      const fractions = uniq(seen.map(({ fraction }) => fraction).filter((f) => f !== undefined))
+      expect(fractions).toEqual([0.25, 0.5, 0.75, 1])
+      expect(seen.map(({ label }) => label)).toContain(
+        "Restoring your latest submissions of 2 exercises",
+      )
+    })
+
+    test("looks up the submissions of several exercises at once", async function () {
+      const secondId = "22222222-2222-4222-8222-222222222222"
+      const second: ExerciseDownload = { id: idOfMoocExercise(secondId), path: "/mooc/second" }
+      tmcMockValues.downloadMoocExercises = createDownloadResult([fresh, second], [])
+      const { promise: released, resolve: release } = Promise.withResolvers<void>()
+      tmcMock.getOldSubmissions = vi.fn<Langs["getOldSubmissions"]>(async () => {
+        await released
+        return Ok({ kind: "mooc", data: { exerciseId: freshId, submissions: [] } })
+      })
+
+      const downloading = downloadOrUpdateExercises(
+        actionContext(),
+        [fresh.id, second.id],
+        TEST_COURSE_ID,
+      )
+      await vi.waitFor(() => expect(tmcMock.getOldSubmissions).toHaveBeenCalledTimes(2))
+      release()
+      await downloading
     })
 
     test("with only backups and pastes stays a template", async function () {

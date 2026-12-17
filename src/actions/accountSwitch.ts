@@ -10,12 +10,14 @@ import type { ReadyActionContext } from "./types"
  *   accounts'; otherwise having recorded the account as the exercises' owner when there were
  *   none. `undefined` when courses.mooc.fi could not name the account; errs when the CLI cannot
  *   be asked.
+ * @param knownAccountId The logged-in account, if the caller knows it; skips asking courses.mooc.fi.
  */
 export async function findAccountSwitch(
   actionContext: ReadyActionContext,
+  knownAccountId?: string,
 ): Promise<Result<{ accountId: string; isSwitch: boolean } | undefined, Error>> {
   const { accountHandover, langs, workspaceManager } = actionContext.startup
-  const account = await langs.getMoocAccountId()
+  const account = knownAccountId === undefined ? await langs.getMoocAccountId() : Ok(knownAccountId)
   if (account.err || account.val === undefined) {
     return account.map(() => undefined)
   }
