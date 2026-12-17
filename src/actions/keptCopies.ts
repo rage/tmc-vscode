@@ -5,6 +5,7 @@ import * as path from "path"
 import type { KeptCopy } from "../api/keptCopies"
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { Logger } from "../utilities"
+import { studentFilePaths } from "./findExerciseSourceFile"
 import type { ReadyActionContext } from "./types"
 
 /** The exercise's student files, relative to it and sorted; `undefined` when unreadable. */
@@ -12,7 +13,7 @@ async function listStudentFiles(
   actionContext: ReadyActionContext,
   exercisePath: string,
 ): Promise<string[] | undefined> {
-  const studentPaths = await actionContext.startup.langs.getStudentFilePaths(exercisePath)
+  const studentPaths = await studentFilePaths(actionContext, exercisePath)
   if (studentPaths.err) {
     Logger.warn("Could not read the student files", studentPaths.val)
     return undefined

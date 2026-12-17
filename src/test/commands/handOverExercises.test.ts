@@ -26,6 +26,10 @@ function moveEntries(from: string, to: string): void {
   }
 }
 
+function startSessionOf(context: ReadyActionContext, accountId: string): void {
+  Object.assign(context.authState, { session: { kind: "mooc", account: { id: accountId } } })
+}
+
 function setUp(
   loggedInAs: string | undefined,
   answer: boolean | undefined,
@@ -283,16 +287,22 @@ suite("handOverExercises", function () {
     expect(context.dialog.choose).not.toHaveBeenCalled()
     expect(context.startup.accountHandover.exercisesAccountIds).toEqual(["user-a"])
   })
-  test("an account whose check failed is checked again at its next change", async function () {
-    const { context } = setUp("user-retried", true)
+  test("an account change checks the account it names without asking for it again", async function () {
+    const { context } = setUp("user-named", true)
     const getAccountId = vi.mocked(context.startup.langs.getMoocAccountId)
-    getAccountId.mockResolvedValueOnce(Err(new Error("the CLI failed")))
+    startSessionOf(context, "user-named")
 
-    await handOverExercisesOnAccountChange(context, "user-retried")
-    await handOverExercisesOnAccountChange(context, "user-retried")
-    await handOverExercisesOnAccountChange(context, "user-retried")
+    await handOverExercisesOnAccountChange(context, "user-named")
 
-    expect(getAccountId).toHaveBeenCalledTimes(2)
-    expect(context.startup.accountHandover.exercisesAccountIds).toEqual(["user-retried"])
+    expect(getAccountId).not.toHaveBeenCalled()
+    expect(context.startup.accountHandover.exercisesAccountIds).toEqual(["user-named"])
+  })
+  test("an account change is dropped once the session belongs to someone else", async function () {
+    const { context } = setUp("user-old", true)
+    startSessionOf(context, "user-new")
+
+    await handOverExercisesOnAccountChange(context, "user-old")
+
+    expect(context.startup.accountHandover.exercisesAccountIds).toEqual([])
   })
 })

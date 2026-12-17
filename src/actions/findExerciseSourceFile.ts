@@ -1,6 +1,8 @@
 import { promises as fs } from "fs"
 import * as path from "path"
 
+import type { Result } from "ts-results"
+
 import type { WorkspaceExercise } from "../api/workspaceManager"
 import { Logger } from "../utilities"
 import type { ReadyActionContext } from "./types"
@@ -44,8 +46,8 @@ const MAX_ENTRIES = 2000
 
 // By exercise folder: finding one costs a CLI run and a walk of the folder.
 const foundSourceFiles = new Map<string, string>()
-// By exercise folder: the CodeLens asks on every edit, and each ask would cost a CLI run.
-const knownStudentPaths = new Map<string, readonly string[]>()
+// By exercise folder; promises, so that asks made at once share one CLI run.
+const knownStudentPaths = new Map<string, Promise<Result<readonly string[], Error>>>()
 // Bumped by each forget, so that a find started before one does not store its stale answer.
 let foundSourceFilesGeneration = 0
 
@@ -54,6 +56,30 @@ export function forgetExerciseSourceFiles(): void {
   foundSourceFiles.clear()
   knownStudentPaths.clear()
   foundSourceFilesGeneration++
+}
+
+/**
+ * The exercise's student files and folders, relative to it, as tmc-langs names them; asked of
+ * the CLI once per exercise folder until {@link forgetExerciseSourceFiles}. A failed ask is
+ * not kept.
+ */
+export function studentFilePaths(
+  actionContext: ReadyActionContext,
+  exercisePath: string,
+): Promise<Result<readonly string[], Error>> {
+  const known = knownStudentPaths.get(exercisePath)
+  if (known) {
+    return known
+  }
+  const asked = actionContext.startup.langs.getStudentFilePaths(exercisePath)
+  knownStudentPaths.set(exercisePath, asked)
+  const forgetUnlessAnswered = (paths?: Result<readonly string[], Error>): void => {
+    if ((!paths || paths.err) && knownStudentPaths.get(exercisePath) === asked) {
+      knownStudentPaths.delete(exercisePath)
+    }
+  }
+  void asked.then(forgetUnlessAnswered, () => forgetUnlessAnswered())
+  return asked
 }
 
 function isSourceFile(fileName: string): boolean {
@@ -132,7 +158,7 @@ export async function findExerciseSourceFile(
     return known
   }
   const generation = foundSourceFilesGeneration
-  const studentPaths = await actionContext.startup.langs.getStudentFilePaths(exercisePath)
+  const studentPaths = await studentFilePaths(actionContext, exercisePath)
   if (studentPaths.err) {
     Logger.warn(`Could not read the student files of ${exercise.exerciseSlug}`, studentPaths.val)
   }
@@ -211,17 +237,11 @@ export async function findExerciseProgramFile(
   exercise: Pick<WorkspaceExercise, "uri" | "exerciseSlug">,
 ): Promise<string | undefined> {
   const exercisePath = exercise.uri.fsPath
-  let studentPaths = knownStudentPaths.get(exercisePath)
-  if (!studentPaths) {
-    const generation = foundSourceFilesGeneration
-    const fromCli = await actionContext.startup.langs.getStudentFilePaths(exercisePath)
-    if (fromCli.err) {
-      Logger.warn(`Could not read the student files of ${exercise.exerciseSlug}`, fromCli.val)
-    } else if (generation === foundSourceFilesGeneration) {
-      knownStudentPaths.set(exercisePath, fromCli.val)
-    }
-    studentPaths = fromCli.ok ? fromCli.val : undefined
+  const fromCli = await studentFilePaths(actionContext, exercisePath)
+  if (fromCli.err) {
+    Logger.warn(`Could not read the student files of ${exercise.exerciseSlug}`, fromCli.val)
   }
+  const studentPaths = fromCli.ok ? fromCli.val : undefined
   return (
     (studentPaths && (await findPythonProgramFile(exercisePath, studentPaths))) ??
     (await findPythonProgramFile(exercisePath, DEFAULT_STUDENT_PATHS))

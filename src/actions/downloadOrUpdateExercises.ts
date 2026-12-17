@@ -114,8 +114,9 @@ export async function downloadOrUpdateExercises(
     async (run) => {
       try {
         return Ok(await download(actionContext, requested, courseId, run, options))
-      } finally {
+      } catch (error) {
         forgetExerciseSourceFiles()
+        throw error
       }
     },
   )
@@ -238,6 +239,17 @@ async function download(
       cancelled = true
       interruptDownload?.()
     })
+    const alreadyLocal = await localExerciseKeys(langs)
+    // Restoring takes longer than downloading, so it gets its own share of the bar.
+    const restoreCount =
+      !downloadTemplate && alreadyLocal
+        ? exerciseIds.filter(
+            (id) => id.kind === "mooc" && !alreadyLocal.has(ExerciseIdentifier.key(id)),
+          ).length
+        : 0
+    const totalSteps = exerciseIds.length + restoreCount
+    let restored = 0
+    const reportProgress = (): void => run.report((succeeded.size + restored) / totalSteps)
     // A leg that was still starting up when the user cancelled gets killed as
     // soon as the CLI hands back its handle.
     const registerInterrupt = (interrupt: () => void): void => {
@@ -252,7 +264,7 @@ async function download(
     // exercises is the only measure that keeps rising across both.
     const onDownloaded = (downloaded: ExerciseDownloadProgress): void => {
       succeeded.add(ExerciseIdentifier.key(downloaded.id))
-      run.report(succeeded.size / exerciseIds.length)
+      reportProgress()
       downloadFailures.record([], [downloaded.id])
       // An update holds its exercises to the end, lest a check that began before it ends
       // update them again under a second progress notification.
@@ -273,7 +285,6 @@ async function download(
         interruptDownload = undefined
       }
     }
-    const alreadyLocal = await localExerciseKeys(langs)
     const freshDownloads = (downloads: Result<ExerciseDownloads, Error>): ExerciseDownload[] =>
       alreadyLocal && downloads.ok
         ? downloads.val.downloaded.filter(({ id }) => !alreadyLocal.has(ExerciseIdentifier.key(id)))
@@ -298,11 +309,23 @@ async function download(
       )
       const freshMooc = freshDownloads(downloads)
       if (!downloadTemplate && !cancelled) {
-        unrestored.push(...(await restoreLatestSubmissions(langs, freshMooc)))
+        if (freshMooc.length > 1) {
+          run.relabel(
+            `Restoring your latest submissions of ${countOf(freshMooc.length, "exercise")}`,
+          )
+        }
+        unrestored.push(
+          ...(await restoreLatestSubmissions(langs, freshMooc, run.signal, () => {
+            restored++
+            reportProgress()
+          })),
+        )
       }
       fresh.push(...freshMooc)
       return downloads
     })
+    // Forgotten before recording, so the copies and later opens share fresh answers.
+    forgetExerciseSourceFiles()
     if (!options.isUpdate) {
       await recordDownloadedCopies(actionContext, fresh)
     }
@@ -473,50 +496,64 @@ async function recordDownloadedCopies(
   )
 }
 
+/** How many exercises' latest submissions are looked up and restored at once. */
+const RESTORE_CONCURRENCY = 8
+
 /**
  * Puts each newly downloaded mooc exercise's latest graded submission over its template, as
- * the tmc download does itself for `testMyCode.downloadOldSubmission`.
+ * the tmc download does itself for `testMyCode.downloadOldSubmission`. Once `signal` aborts,
+ * the exercises not yet started stay at their template and count as unrestored.
  *
+ * @param onRestored Called as each exercise is done with, restored or not.
  * @returns The exercises left at their template because the restore failed.
  */
 async function restoreLatestSubmissions(
   langs: Langs,
   downloads: ExerciseDownload[],
+  signal: AbortSignal,
+  onRestored: () => void,
 ): Promise<ExerciseIdentifier[]> {
   const unrestored: ExerciseIdentifier[] = []
-  for (const { id, path } of downloads) {
-    const listed = await langs.getOldSubmissions(id)
-    if (listed.err) {
-      Logger.error(
-        `Could not list the submissions of ${ExerciseIdentifier.toString(id)}`,
-        listed.val,
-      )
-      unrestored.push(id)
-      continue
+  await mapConcurrently(downloads, RESTORE_CONCURRENCY, async (exercise) => {
+    if (signal.aborted || (await restoreLatestSubmission(langs, exercise))) {
+      unrestored.push(exercise.id)
     }
-    // `get-exercise-submissions` lists newest first. A backup or paste is not restored: a
-    // backup may be code the student chose to discard by resetting.
-    const latest = match(
-      listed.val,
-      () => undefined,
-      ({ exerciseId, submissions }) => {
-        const graded = submissions.find(({ kind }) => kind === "submission")
-        return graded && makeMoocKind({ exerciseId, submissionId: graded.id })
-      },
-    )
-    if (!latest) {
-      continue
-    }
-    const restored = await langs.restoreSubmission(latest, path, false)
-    if (restored.err) {
-      Logger.error(
-        `Could not restore the latest submission of ${ExerciseIdentifier.toString(id)}`,
-        restored.val,
-      )
-      unrestored.push(id)
-    }
-  }
+    onRestored()
+  })
   return unrestored
+}
+
+/** Restores one exercise's latest graded submission; `true` when that failed. */
+async function restoreLatestSubmission(
+  langs: Langs,
+  { id, path }: ExerciseDownload,
+): Promise<boolean> {
+  const listed = await langs.getOldSubmissions(id)
+  if (listed.err) {
+    Logger.error(`Could not list the submissions of ${ExerciseIdentifier.toString(id)}`, listed.val)
+    return true
+  }
+  // `get-exercise-submissions` lists newest first. A backup or paste is not restored: a
+  // backup may be code the student chose to discard by resetting.
+  const latest = match(
+    listed.val,
+    () => undefined,
+    ({ exerciseId, submissions }) => {
+      const graded = submissions.find(({ kind }) => kind === "submission")
+      return graded && makeMoocKind({ exerciseId, submissionId: graded.id })
+    },
+  )
+  if (!latest) {
+    return false
+  }
+  const restored = await langs.restoreSubmission(latest, path, false)
+  if (restored.err) {
+    Logger.error(
+      `Could not restore the latest submission of ${ExerciseIdentifier.toString(id)}`,
+      restored.val,
+    )
+  }
+  return restored.err
 }
 
 /** An exercise tmc-langs did not download: its reasons, and why it failed. */

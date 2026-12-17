@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.9.8] - 2026-12-17
+
+### Changed
+
+- Download All keeps its progress bar moving while it restores your latest submissions, and restores several exercises at once.
+- Grading results arrive sooner after a submit, and exercises download faster.
+- Opening, running and submitting an exercise asks TMC-langs for its files once instead of each time.
+
 ## [3.9.7] - 2026-12-15
 
 ### Changed
